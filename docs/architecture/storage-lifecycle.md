@@ -14,7 +14,7 @@ fileのopen/read/write/truncate失敗は元stderrへの短いbest effort通知�
 
 ## Sealed content and decided requests (e02, 2026-11-28)
 
-Design: `/srv/bellteam/bots/bot-4366a50b/docs/approval-box/encrypted-store-20261128.md` (Owner ruling 2026-11-28). Library: login-billing 0.28.0, contract 1.64 section 12.10 "Data sets without teams" (package alias `login-billing-028`; the login itself stays on 0.22.4).
+Design: `/srv/bellteam/bots/bot-4366a50b/docs/approval-box/encrypted-store-20261128.md` (Owner ruling 2026-11-28). Library: login-billing contract 1.64 section 12.10 "Data sets without teams", provided by the `login-billing-029` development pin. The legacy pass path uses 0.22.4.
 
 ### Function diagram
 | Function | Part | Input -> output | Failure / exit |

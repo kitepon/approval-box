@@ -1,4 +1,6 @@
-# Approval Box API（アプリ・Web版向け） v0.52
+# Approval Box API（アプリ・Web版向け） v0.53 開発候補
+
+v0.53（開発候補）: login-billing 0.29.0 の契約 1.65 §11.13 に沿い、旧親を使えない場合の `POST /keys/recovery` と `POST /keys/recover` を追加する。元の接続先 ID と子の鍵を保ったまま親を交代し、旧親の鍵だけを外す。
 
 2026-11-28 v0.52（追加のみ。w01、旦那の裁定 19:28 JST「Web版は普通の子の端末」）: 端末の鍵の経路（下の「端末の鍵（keys）」）に `POST /keys/admit`（親がブラウザを子として入れる）と `POST /keys/me`（自分の鍵の entry と role）を足した。サーバーの鍵穴は login-billing 0.28.1 で動く（0.22.4 と同じ署名・文・使用済みの記録なので、今の鍵と端末はそのまま使える。データの移しは無い）。Web版はサーバーと同じoriginから配るので、CORS は足していない。Web版は子の端末として全ての `/v1` を `Login-Billing-Key` で署名し、決まった申請をブラウザのIndexedDBに保存してから `POST /decisions/{id}/stored` を送る。子の端末なので `POST /pairing/{id}/claim` は403 `parent_required`（今まで通り）、署名つきの `DELETE /me` は409（今まで通り）。d01: 印（`content_removed: true`）は今まで通り `delivery`（状態だけ、中身なし）を持ち、中身を消した時の知らせ `change: "content_removed"` にも `delivery` を足した（配送の知らせを取りこぼした端末が「AIへの配送待ち」のまま残らないように。印と知らせの `delivery` で手元の写しを直す）。署名つきの要求と `/keys/*` の回数超え（429 `rate_limited`）は `Retry-After: 60` を付ける。端末は決まった申請を、その添付（`request_attachments` と `answer.attachments`）を手元に保存してから `stored` を送る（消した後はサーバーに添付が無い）。
 
@@ -104,6 +106,8 @@ v0.10: 製品名を Approval Box に決定（契約の中身は v0.9 と同じ�
   - `/keys/accept` `{ add }` → `{ entry, role }`（親が署名した add で入る）
   - `/keys/admit` `{ add: { key, role: "child", issued, signer, s }, consent: { id, exp, s } }` → `{ entry, role: "child" }`（v0.52。呼ぶのは親。`key` はブラウザの鍵、`consent` はブラウザ自身の同意で10分有効、一度だけ。断りは `signer_not_parent`・`add_not_yours`・`add_invalid`・`consent_invalid`（403）、`add_used`（409）、`time_off`（401））
   - `/keys/me` `{}` → `{ entry, role }`（v0.52。まだ入っていない鍵は401 `not_signed_in`）
+  - `/keys/recovery` `{}` → `{ entry, role, parent }`（v0.53。登録済み端末が今の親の公開鍵または `null` を読む）
+  - `/keys/recover` `{ entry, parent }` → `{ entry, role: "parent" }`（v0.53。端末上で同じアカウントへの再サインインを検証したライブラリが、元の子の鍵で呼ぶ。署名した端末が子でなければ403 `not_child`、接続先か親が変わっていれば409 `recovery_changed`。旧親を外した時は既存の `removed` に従って通知と通信を止める。応答が届かなければ `/keys/me` で役割を読む）
   - `/keys/others` `{}`（親が自分以外の端末を外す）、`/keys/leave` `{}`（この端末が抜ける。最後の端末ならアカウントの中身も消える）
   - 誤りは `{ error: "<code>" }`（ライブラリの形）。
 - `POST /auth/logout`（Bearer必須）→ `{ ok: true }`。そのsessionを失効させる。端末の通知を止めるなら、先に `DELETE /devices/{id}`。
