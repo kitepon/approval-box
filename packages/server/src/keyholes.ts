@@ -1,5 +1,5 @@
 // The library owns signed keyhole operations, including same-entry recovery (contract 1.66, section 11.13).
-// Its 0.29.1 development pin uses the existing KeyholeStore and issues removed for each old parent after commit.
+// Its 0.29.2 development pin uses the existing KeyholeStore and issues removed for each old parent after commit.
 // Shape: docs/architecture/local-form.md (target) and docs/architecture/login-pass.md (what runs). The server knows a device only as
 // { entry, key, role }; the entry is the account (users.id). Nothing here logs an entry, a key or a body. The server never keeps K beside an
 // entry (contract 11.3) and never writes the keyholes table outside the library's store calls.

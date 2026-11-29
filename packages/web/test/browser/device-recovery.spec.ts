@@ -1,8 +1,9 @@
-import { generateKeyPairSync, sign } from "node:crypto";
+import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto";
 import { expect, test } from "@playwright/test";
+import { makeDevice } from "../../../server/test/keyhole-signer.ts";
 import { decision, signIn, stubServer } from "./child.ts";
 
-test("a registered browser keeps its key across cancelled and successful recovery", async ({ page }) => {
+test("a registered browser keeps its key through recovery and answers a replacement code", async ({ page }) => {
   const audience = "web.apps.googleusercontent.com";
   const s = await stubServer(page, {
     config: { google_client_id: audience, recovery_audiences: { apple: [], google: [audience] } },
@@ -20,15 +21,17 @@ test("a registered browser keeps its key across cancelled and successful recover
     json: { keys: [{ ...publicKey.export({ format: "jwk" }), kid: "fixture", alg: "RS256" }] },
     headers: { "access-control-allow-origin": "*" },
   }));
-  await context.route("https://accounts.google.com/**", (route) => {
-    const params = new URL(route.request().url()).searchParams;
+  function issue(nonce: string, account: string) {
     const issued = Math.floor(Date.now() / 1000);
     const fields = [
       { alg: "RS256", kid: "fixture" },
-      { iss: "https://accounts.google.com", aud: audience, sub: subject, nonce: params.get("nonce"), iat: issued, exp: issued + 60 },
+      { iss: "https://accounts.google.com", aud: audience, sub: account, nonce, iat: issued, exp: issued + 60 },
     ].map((field) => Buffer.from(JSON.stringify(field)).toString("base64url")).join(".");
-    const token = `${fields}.${sign("RSA-SHA256", Buffer.from(fields), privateKey).toString("base64url")}`;
-    const hash = new URLSearchParams({ state: params.get("state")!, id_token: token });
+    return `${fields}.${sign("RSA-SHA256", Buffer.from(fields), privateKey).toString("base64url")}`;
+  }
+  await context.route("https://accounts.google.com/**", (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const hash = new URLSearchParams({ state: params.get("state")!, id_token: issue(params.get("nonce")!, subject) });
     return route.fulfill({ status: 302, headers: { location: `${params.get("redirect_uri")}#${hash}` } });
   });
   let recovered = false;
@@ -59,9 +62,24 @@ test("a registered browser keeps its key across cancelled and successful recover
   await recover.click();
   await google.click();
   await expect(page.getByText("This browser is the parent device.")).toBeVisible();
-  await expect(page.getByLabel("New device's join code")).toBeVisible();
   expect(recovered).toBe(true);
   expect(s.leaves).toBe(0);
+
+  const app = "dev.kitepon.approvalbox";
+  const { publicKey: replacementKey } = await makeDevice();
+  const id = randomBytes(16).toString("base64url");
+  const nonce = createHash("sha256").update(["lbl2-code", id, replacementKey, "parent"].join("|")).digest("base64url");
+  const request = {
+    v: 1, id, k: randomBytes(16).toString("base64url"), a: ["192.168.1.2"], p: 4321,
+    t: issue(nonce, subject), dk: replacementKey, r: "parent", w: app,
+  };
+  const code = `https://login-billing.kitepon.dev/join/${app}#lbc1:${Buffer.from(JSON.stringify(request)).toString("base64url")}`;
+  await page.getByLabel("New device's join code").fill(code);
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Approve the new device's code" }).click();
+  await google.click();
+  await expect(page.getByLabel("Paste this reply link on the new phone.")).toHaveValue(new RegExp(`#lbr1:${id}\\.`));
+
   await page.getByRole("link", { name: "Inbox" }).click();
   await expect(page.getByText("title original")).toBeVisible();
 });

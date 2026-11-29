@@ -1,6 +1,6 @@
 # Approval Box API（アプリ・Web版向け） v0.53 開発候補
 
-v0.53（開発候補）: login-billing 0.29.1 の契約 1.66 §11.13 に沿い、旧親を使えない場合の `POST /keys/recovery` と `POST /keys/recover` を追加する。元の接続先 ID と子の鍵を保ったまま親を交代し、以前の親の鍵をすべて外す。
+v0.53（開発候補）: login-billing 0.29.2 の契約 1.66 §11.13 に沿い、旧親を使えない場合の `POST /keys/recovery` と `POST /keys/recover` を追加する。元の接続先 ID と子の鍵を保ったまま親を交代し、以前の親の鍵をすべて外す。
 
 `GET /v1/auth/config` は鍵穴を提供するサーバーで `recovery_audiences: { apple: string[], google: string[] }` を返す。決裁箱 Web が機種変更の再サインインと新端末のコードを端末内で検証するための公開クライアント ID。
 
