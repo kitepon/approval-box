@@ -490,3 +490,29 @@ test("recovering on a registered child keeps the entry's AI connection and open 
   assert.equal(typeof closed, "string");
   assert.doesNotMatch(closed as string, /decision.updated/);
 });
+
+test("recovery removes the push registration and endpoint for each legacy parent", async () => {
+  const x = setup();
+  const { device: parent, entry } = await startParent(x.app, ORIGIN);
+  const child = await joinAs(x.app, ORIGIN, parent);
+  const sibling = await joinAs(x.app, ORIGIN, parent);
+  const legacyParent = await makeDevice({ origin: ORIGIN });
+  // This second parent was already present in entries written before the one-parent rule.
+  x.keyholes.store.write({ set: [[legacyParent.publicKey, { entry, role: "parent" }]], delete: [] });
+  await x.app.request("/v1/me", { headers: await signed(child, "GET", "/v1/me") });
+  for (const device of [parent, legacyParent, sibling]) {
+    x.accounts.registerDevice(entry, { platform: "android", fcm_token: device.publicKey }, device.publicKey);
+  }
+  const parents = [parent.publicKey, legacyParent.publicKey].sort();
+  assert.deepEqual(await keysCall(x.app, child, "recovery"), { status: 200, json: { entry, role: "child", parents } });
+  assert.deepEqual(await keysCall(x.app, child, "recover", { entry, parents }), { status: 200, json: { entry, role: "parent" } });
+  assert.deepEqual(await keysCall(x.app, child, "me"), { status: 200, json: { entry, role: "parent" } });
+  assert.deepEqual(await keysCall(x.app, sibling, "me"), { status: 200, json: { entry, role: "child" } });
+  for (const device of [parent, legacyParent]) {
+    assert.deepEqual(await keysCall(x.app, device, "me"), { status: 401, json: { error: "not_signed_in" } });
+  }
+  assert.ok(x.pc.ended.every(({ k }) => k === entry));
+  assert.deepEqual(x.pc.ended.map(({ passId }) => passId).sort(), parents);
+  const pushKeys = all<{ keyhole: string }>(x.db, "select keyhole from devices where user_id = ?", entry);
+  assert.deepEqual(pushKeys.map(({ keyhole }) => keyhole), [sibling.publicKey]);
+});

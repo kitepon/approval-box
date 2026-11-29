@@ -1,7 +1,14 @@
 import { locale } from "./i18n.ts";
+import { signInApple, signInGoogle, type Provider } from "@kitepon/login-billing/web";
 
 /** The public client ids of /v1/auth/config (not secret). The browser signs in with them itself; no id token reaches the server. */
-export type Config = { google_client_id?: string; apple_services_id?: string };
+export type Config = { google_client_id?: string; apple_services_id?: string; recovery_audiences?: Record<Provider, string[]> };
+
+export function signInOnDevice(config: Config, provider: Provider, nonce: string) {
+  return provider === "google"
+    ? signInGoogle({ clientId: config.google_client_id!, redirectUri: `${location.origin}/auth/google/callback` }, nonce)
+    : signInApple({ clientId: config.apple_services_id!, redirectUri: `${location.origin}/auth/apple/callback` }, nonce);
+}
 
 declare global {
   interface Window {

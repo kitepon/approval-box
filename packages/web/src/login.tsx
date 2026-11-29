@@ -1,9 +1,9 @@
-import { signInApple, signInGoogle, type Provider, type Role } from "@kitepon/login-billing/web";
+import type { Provider, Role } from "@kitepon/login-billing/web";
 import { useEffect, useState } from "preact/hooks";
 import { CopyLine } from "./copyline";
 import { browserDevice } from "./device.ts";
 import { locale, t } from "./i18n.ts";
-import { type Config, loadAppleScript, loginConfig } from "./idlogin";
+import { type Config, loadAppleScript, loginConfig, signInOnDevice } from "./idlogin";
 import { LanguagePicker } from "./language";
 
 export const INSTALL = "npx -y approval-box@latest setup";
@@ -53,10 +53,7 @@ export function Login({ reason, onLogin }: { reason: string | null; onLogin: (wh
     setError(null);
     setBusy(true);
     try {
-      const signIn = provider === "google"
-        ? (nonce: string) => signInGoogle({ clientId: config!.google_client_id!, redirectUri: `${location.origin}/auth/google/callback` }, nonce)
-        : (nonce: string) => signInApple({ clientId: config!.apple_services_id!, redirectUri: `${location.origin}/auth/apple/callback` }, nonce);
-      const request = await browserDevice().makeRequest({ provider, signIn });
+      const request = await browserDevice().makeRequest({ provider, signIn: (nonce) => signInOnDevice(config!, provider, nonce) });
       setQr({ svg: request.svg, until: Date.now() + QR_MS });
     } catch (e) {
       const code = (e as { code?: string }).code;

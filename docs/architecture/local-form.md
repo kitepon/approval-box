@@ -8,7 +8,7 @@ Inputs: the Owner, 2026-11-24 ~14:0x JST: 「ミントに連絡し、新しい�
 
 | Part | Owner | Approval Box uses it through |
 |---|---|---|
-| Sign-in on every device, the paid check, device keys, admission, recovery and removal, signed requests and keyhole events | login-billing (Mint designs, Purika builds) | public API, pinned at 0.22.4 for the old pass and 0.29.0 for the keyholes and browser part in this development candidate (contract 1.65) |
+| Sign-in on every device, the paid check, device keys, admission, recovery and removal, signed requests and keyhole events | login-billing (Mint designs, Purika builds) | public API, pinned at 0.22.4 for the old pass and 0.29.1 for the keyholes and browser part in this development candidate (contract 1.66) |
 | Storage of entries, keyholes and used numbers (the library's storage interface) | Approval Box server (`packages/server`, SQLite) | implements the interface the JS server part defines |
 | Everything from "this request comes from a device of entry E" to the AI: connections and pairing, the peer-channel registry and sessions, push wakes, content, retention | Approval Box and peer-channel (Nayuta) | this page |
 
@@ -25,7 +25,8 @@ Inputs: the Owner, 2026-11-24 ~14:0x JST: 「ミントに連絡し、新しい�
 |---|---|---|---|
 | Device authentication on every route | server: the JS server part's signed-request check, called first in the `/v1` middleware and in `/pc/v1` authenticate | signed request -> `{ entry, key, role }` -> `userId = entry` | refused by the library: its code (401); a key in no entry: "not signed in"; wrong time: the library's retry rule |
 | Start, accept an add, admit a browser (a parent's signed request with the browser's consent), leave, sign out my other devices, who am I | JS server part, mounted by Approval Box at `/v1/keys/{start,accept,admit,others,leave,me}` (base `https://approval-box.kitepon.dev/v1`, ahead of the `/v1` device check) | library wire | library codes |
-| Replace an unavailable parent | client library verifies fresh same-account sign-in locally; JS server part handles `/v1/keys/{recovery,recover}` on the existing serial chain | signed read of current entry, role and parent → signed promotion of the same child key → same entry with parent role, event `removed` for the old parent after commit | cancellation leaves the key and registration intact; a changed parent or lost reply leads to signed role readback |
+| Replace an unavailable parent | client library verifies fresh same-account sign-in locally; JS server part handles `/v1/keys/{recovery,recover}` on the existing serial chain | signed read of current entry, role and parent → signed promotion of the same child key → same entry with parent role, one `removed` event for each old parent after commit | cancellation leaves the key and registration intact; a changed parent or lost reply leads to signed role readback |
+| Browser recovery or handoff | Approval Box Settings calls the public BrowserDevice recovery and code authorization on its already registered key | the public auth config gives Apple and Google client identifiers for local token verification. The browser signs in again when the library asks, refreshes entry and role through `keys/me`, and gives the phone the sealed reply when approving a code | cancel or wrong account preserves the current registration. A lost recovery response is resolved by reading the signed role. An expired code is replaced on the phone. |
 | Edge limits | server, before the library is called | body cap (16 KiB on `/v1/keys/*`), calls per source (existing `rateLimiter`) | 413 / 429 |
 | Keyhole events | server handler of the library's events | added: nothing; removed: close that key's peer-channel sockets and drop its push token; entries joined (A into B): move every row of A to B in one transaction; entry emptied: erase every row of E (connections, mirror, push tokens, settings) | a handler failure is logged with a code and never fails the change (library rule); the next use repairs nothing silently: an orphan row of a gone entry is erased by the retention sweep |
 | Retention of an entry no device reaches | server sweep (daily, existing scheduler) | `entries_seen.last_used_at` written at each accepted signed request; an entry unused for 90 days -> erase its rows | none (the person signs in again and starts a new entry) |
@@ -43,7 +44,9 @@ Inputs: the Owner, 2026-11-24 ~14:0x JST: 「ミントに連絡し、新しい�
 Device (any)                      signs every call with its library key
   -> /v1/keys/start | accept | admit | others | leave | me   (library wire, JS server part)
 Existing child -> keys/recovery -> fresh sign-in checked only on the device -> keys/recover -> same E, child key becomes parent
-               -> removed(old parent only) -> close old peer endpoint and remove its push registration
+               -> removed(each old parent) -> close its peer endpoint and remove its push registration
+Browser Settings -> public auth config (client identifiers) -> BrowserDevice and its existing IndexedDB key
+                 -> confirmed pasted code -> fresh local sign-in -> sealed reply copied to the phone -> signed role readback
   -> /v1/*  and  /pc/v1/*                               (signed request -> entry E)
   -> /pc/v1/registry PUT                                (signed request; server binds the pc device key to the keyhole)
   -> push token PUT                                     (signed request -> devices row under E, keyed by the keyhole key)
@@ -77,7 +80,7 @@ Every refusal above has its way out in the same row; no guard waits for a person
 ## 6. Limits (from the library, stated plainly)
 
 - The server does not know who has paid; anyone can start an entry. AI requests to an unpaid entry are delivered, and the apps refuse to show them.
-- A registered child with its original key can recover the same entry using contract 1.65. Approval Box keeps the decisions and AI connections under that entry. If no registered key survives, the new phone starts a new entry and connects its AIs again.
+- A registered child with its original key can recover the same entry using contract 1.66. Approval Box keeps the decisions and AI connections under that entry. If no registered key survives, the new phone starts a new entry and connects its AIs again.
 - A stolen only-parent cannot be cut off by our server; it is erased through Apple or Google, which is not the product's duty.
 - A Mac cannot scan a QR; on an Apple account the iPhone or iPad scans.
 - An Apple sign-in on Linux or Android needs https://login-billing.kitepon.dev/apple-return registered on Approval Box's own Services ID.

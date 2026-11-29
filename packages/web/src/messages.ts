@@ -1,5 +1,17 @@
 /** Japanese source messages are also stable catalog keys; user content never enters this catalog. */
 export const en = {
+  "前の親端末が使えないときは、この端末で引き継げます。前の親端末は外れます。": "If the old parent device is unavailable, take over on this device. The old parent will be disconnected.",
+  "このブラウザーが親端末です。": "This browser is the parent device.",
+  "新しい端末の参加コード": "New device's join code",
+  "この返信リンクを新しいスマホに貼り付けてください。": "Paste this reply link on the new phone.",
+  "返信リンクをコピー": "Copy reply link",
+  "元のアカウント": "Original account",
+  "前の親端末から引き継ぐ": "Take over from the old parent device",
+  "新しい端末のコードを承認する": "Approve the new device's code",
+  "このスマホに親を引き継ぎますか？": "Make this phone the parent device?",
+  "この端末を追加しますか？": "Add this device?",
+  "元のアカウントでサインインしてください。": "Sign in with your original account.",
+  "機種変更を続けられませんでした。もう一度お試しください。": "Device replacement could not continue. Try again.",
   "{name}: {message}": "{name}: {message}",
   "サーバーにつながりません。通信を確かめてください。": "Cannot connect to the server. Check your connection.",
   "その他": "Other", "急ぎ": "Urgent", "通常": "Normal", "低": "Low",
