@@ -379,7 +379,7 @@ test("pairing claim: a child's signed request is refused parent_required (scan w
   assert.equal(((await passed.json()) as { error: { code: string } }).error.code, "not_found");
 });
 
-test("w01: rows 0.22.4's keyholes wrote (keyholes, keyhole_used, entries_seen) still verify on 0.28.1, with no migration", async () => {
+test("rows 0.22.4 wrote still verify on the current keyhole handler, without migration", async () => {
   const x = setup();
   // The handler the server ran before w01, on the same SQLite store.
   const before = createKeyholes0224({ appId: APP_ID, origin: ORIGIN, store: new SqliteKeyholeStore(x.db), onEvent: x.entries.onEvent });
@@ -398,7 +398,7 @@ test("w01: rows 0.22.4's keyholes wrote (keyholes, keyhole_used, entries_seen) s
   assert.ok(get(x.db, "select 1 from entries_seen where entry = ?", entry));
   assert.equal(all(x.db, "select key from keyholes where entry = ?", entry).length, 2);
 
-  // The app (createAppKeyholes, 0.28.1) on the rows as they are.
+  // The app uses the current keyhole handler on the rows as they are.
   for (const device of [parent, child]) {
     const res = await x.app.request("/v1/me", { headers: await signed(device, "GET", "/v1/me") });
     assert.equal(res.status, 200);
@@ -435,4 +435,84 @@ test("w01: keys/admit and keys/me are routed: a parent admits a browser key with
   // keys/leave ends it; me is not_signed_in again.
   assert.equal((await keysCall(x.app, browser, "leave")).status, 200);
   assert.deepEqual(await keysCall(x.app, browser, "me"), { status: 401, json: { error: "not_signed_in" } });
+});
+
+test("recovering on a registered child keeps the entry's AI connection and open decision and ends the old parent's access", async () => {
+  const x = setup();
+  const { device: parent, entry } = await startParent(x.app, ORIGIN);
+  const child = await joinAs(x.app, ORIGIN, parent);
+  const sibling = await joinAs(x.app, ORIGIN, parent);
+  await x.app.request("/v1/me", { headers: await signed(child, "GET", "/v1/me") });
+  x.accounts.registerDevice(entry, { platform: "android", fcm_token: "old-parent" }, parent.publicKey);
+  x.accounts.registerDevice(entry, { platform: "android", fcm_token: "surviving-child" }, child.publicKey);
+  const connection = x.accounts.issueToken(entry, "AI", ORIGIN);
+  const connectorHeaders = { authorization: `Bearer ${connection.token}` };
+  const id = "pending-before-recovery";
+  insertDecision(x.db, entry, id);
+  run(x.db, "update decisions set connection_id = ? where id = ?", connection.id, id);
+  const heldId = "held-before-recovery";
+  insertDecision(x.db, entry, heldId);
+  run(x.db, "update decisions set connection_id = ?, status = 'held' where id = ?", connection.id, heldId);
+  const decision = `/v1/decisions/${id}`;
+  const stream = await x.app.request("/v1/events", { headers: await signed(parent, "GET", "/v1/events") });
+  assert.equal(stream.status, 200);
+  const streamText = stream.text();
+
+  assert.deepEqual(await keysCall(x.app, child, "recovery"), { status: 200, json: { entry, role: "child", parent: parent.publicKey } });
+  assert.deepEqual(await keysCall(x.app, child, "recover", { entry, parent: parent.publicKey }), { status: 200, json: { entry, role: "parent" } });
+  assert.deepEqual(await keysCall(x.app, child, "me"), { status: 200, json: { entry, role: "parent" } });
+  assert.deepEqual(await keysCall(x.app, sibling, "me"), { status: 200, json: { entry, role: "child" } });
+  assert.deepEqual(await keysCall(x.app, parent, "me"), { status: 401, json: { error: "not_signed_in" } });
+  assert.deepEqual(x.pc.ended, [{ k: entry, passId: parent.publicKey }]);
+  const pushKeys = all<{ keyhole: string }>(x.db, "select keyhole from devices where user_id = ?", entry);
+  assert.deepEqual(pushKeys.map(({ keyhole }) => keyhole), [child.publicKey]);
+
+  const pending = await x.app.request(decision, { headers: await signed(child, "GET", decision) });
+  assert.equal(pending.status, 200);
+  assert.equal((await pending.json()).id, id);
+  const answerRoute = `${decision}/answer`;
+  const body = JSON.stringify({ option_id: "a", version: 1 });
+  const answer = await x.app.request(answerRoute, {
+    method: "POST",
+    headers: { ...await signed(child, "POST", answerRoute, body), "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
+    body,
+  });
+  assert.equal(answer.status, 200);
+  const connectorRead = await x.app.request(`/connector/v1/decisions/${id}`, { headers: connectorHeaders });
+  assert.equal(connectorRead.status, 200);
+  assert.equal((await connectorRead.json()).status, "answered");
+  const heldRoute = `/v1/decisions/${heldId}`;
+  const held = await x.app.request(heldRoute, { headers: await signed(sibling, "GET", heldRoute) });
+  assert.equal(held.status, 200);
+  const heldDecision = await held.json() as { id: string; status: string };
+  assert.deepEqual([heldDecision.id, heldDecision.status], [heldId, "held"]);
+  const closed = await Promise.race([streamText, new Promise((resolve) => setTimeout(() => resolve(undefined), 2000))]);
+  assert.equal(typeof closed, "string");
+  assert.doesNotMatch(closed as string, /decision.updated/);
+});
+
+test("recovery removes the push registration and endpoint for each legacy parent", async () => {
+  const x = setup();
+  const { device: parent, entry } = await startParent(x.app, ORIGIN);
+  const child = await joinAs(x.app, ORIGIN, parent);
+  const sibling = await joinAs(x.app, ORIGIN, parent);
+  const legacyParent = await makeDevice({ origin: ORIGIN });
+  // This second parent was already present in entries written before the one-parent rule.
+  x.keyholes.store.write({ set: [[legacyParent.publicKey, { entry, role: "parent" }]], delete: [] });
+  await x.app.request("/v1/me", { headers: await signed(child, "GET", "/v1/me") });
+  for (const device of [parent, legacyParent, sibling]) {
+    x.accounts.registerDevice(entry, { platform: "android", fcm_token: device.publicKey }, device.publicKey);
+  }
+  const parents = [parent.publicKey, legacyParent.publicKey].sort();
+  assert.deepEqual(await keysCall(x.app, child, "recovery"), { status: 200, json: { entry, role: "child", parents } });
+  assert.deepEqual(await keysCall(x.app, child, "recover", { entry, parents }), { status: 200, json: { entry, role: "parent" } });
+  assert.deepEqual(await keysCall(x.app, child, "me"), { status: 200, json: { entry, role: "parent" } });
+  assert.deepEqual(await keysCall(x.app, sibling, "me"), { status: 200, json: { entry, role: "child" } });
+  for (const device of [parent, legacyParent]) {
+    assert.deepEqual(await keysCall(x.app, device, "me"), { status: 401, json: { error: "not_signed_in" } });
+  }
+  assert.ok(x.pc.ended.every(({ k }) => k === entry));
+  assert.deepEqual(x.pc.ended.map(({ passId }) => passId).sort(), parents);
+  const pushKeys = all<{ keyhole: string }>(x.db, "select keyhole from devices where user_id = ?", entry);
+  assert.deepEqual(pushKeys.map(({ keyhole }) => keyhole), [sibling.publicKey]);
 });
