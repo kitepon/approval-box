@@ -24,6 +24,10 @@
 | アプリのリンク（Webサインインの戻り） | server/applinks.ts parseAppLinks・assetLinks・appleAppSiteAssociation、http.ts、main.ts | 設定 AB_ANDROID_APP_LINKS（`パッケージ=SHA-256指紋,…`、`;`区切り）・AB_APPLE_APP_IDS（`TeamID.bundleId`、`,`区切り）→ `GET /.well-known/assetlinks.json`・`/.well-known/apple-app-site-association`（application/json、リダイレクトなし、applinks は `/app/websignin` だけ、webcredentials なし）。詳細は[login-pass.md](login-pass.md) | 設定が無い時は404。形の違う項目は名前だけ1行出して外す |
 | 配備・控え・開発生成物 | Dockerfile、tools/deploy、製品担当の通常配備入口 | [保存と実行環境の詳細](storage-lifecycle.md) | 現用＋直前のimage、NAS検証後のlocal回収。DB控えはNASに最新の1世代だけ（privacy/d04）。未知run/唯一archiveを保持 |
 
+## 診断の件数差分
+
+`Diagnostics.accept` が件数に足す受信を集約の世代と連番に結び、元診断と同じ取引に保存する。再送と参考診断は件数に入らない。BugHubは認証済みのLAN管理窓口から、保存済みの世代と件数を基準に、固定した上限までの各受信を読む。世代違い・行欠け・続きの失効は不完全として返す。元診断・集約の値や保存期間は従来どおり。[診断の契約](../diagnostics.md)
+
 ## 90066748から501c880への対応
 
 差分の機能変更は8895ff8（schema9→10、Bridge session/seq/終端/closed journalと同通話追跡）。fbf78a5はshutdown試験でtimeout時のreader取消を行う試験変更。全体の他責務/公開窓口は同じで、PR15の構造整理は含まない。容量是正は常駐ログwriter、harnessの再生成できる登録設定の失敗temp回収、対応試験・版metadataを変更する。資格・結果不明の状態は共通writerの既定でtempを保全する。詳細は[保存図](storage-lifecycle.md)を参照する。

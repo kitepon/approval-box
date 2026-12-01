@@ -10,8 +10,8 @@ import { EventHub } from "../src/events.ts";
 import { Decisions } from "../src/decisions.ts";
 import { createApp } from "../src/http.ts";
 import { Diagnostics, diagnosticFingerprint, diagnosticSchema } from "../src/diagnostics.ts";
-function setup() {
- const db=openDb(":memory:"), events=new EventHub(db), accounts=new Accounts(db,events,"off");
+function setup(file = ":memory:") {
+ const db=openDb(file), events=new EventHub(db), accounts=new Accounts(db,events,"off");
  const user=accounts.createUser(), token=accounts.issueSession(user,"test").session;
  const app=createApp({db,events,accounts,decisions:new Decisions(db,events),publicUrl:"https://example.test",diagnosticsAdminToken:"test-secret"});
  const event=()=>({event_id:randomUUID(),occurred_at:new Date().toISOString(),code:"cancelled",module:"processing",app_version:"0.1.0(14)",device_type:"iPhone",os_version:"27.0.0",diagnostic_log:{operation:"app.operation",user_visible:false,cancellation:"system"}});
@@ -75,6 +75,83 @@ test("admin report context preserves legacy acceptance, raw data, grouping and l
  const next=(await (await x.admin("/logs")).json())[0];
  assert.equal(next.status,"open");assert.equal(next.severity,"high");assert.equal(next.occurrence_count,2);
 });
+test("counted diagnostics pages pin the generation and count across equal receipt times", async (t) => {
+ const x=setup(); t.after(() => x.db.close());
+ t.mock.timers.enable({apis:["Date"], now:new Date("2026-12-01T00:00:00Z")});
+ const diagnostics = new Diagnostics(x.db);
+ const event = diagnosticSchema.parse({...x.event(),code:"api_failed",module:"api",app_version:"0.2.6(92)",
+   diagnostic_log:{operation:"decisions.detail",http_method:"GET",http_status:429,user_visible:false}});
+ const fingerprint = diagnosticFingerprint(event);
+ assert.equal((await x.send(event)).status,202);
+ const ordinary = (await (await x.admin("/logs")).json())[0];
+ const baseline = (await (await x.admin("/logs?include_group_generation=1")).json())[0];
+ assert.equal(ordinary.group_generation,undefined);
+ assert.deepEqual(baseline,{...ordinary,group_generation:baseline.group_generation});
+ assert.match(baseline.group_generation,/^[a-f0-9]{32}$/);
+ const route = `/logs/${fingerprint}/occurrences?after_count=${baseline.occurrence_count}&group_generation=${baseline.group_generation}`;
+ assert.equal((await x.admin(route,undefined,{token:"bad"})).status,401);
+ assert.equal((await x.admin(route,undefined,{headers:{"x-forwarded-for":"192.168.1.9"}})).status,403);
+ assert.equal(diagnostics.accept(x.user,event).duplicate,true);
+ const reference = {...event,event_id:randomUUID(),diagnostic_log:{...event.diagnostic_log,handling:"retry_available" as const,
+   impact_assessment:{severity:"info" as const,recovery:"recovered" as const,summary:"Fixture recovered."}}};
+ assert.equal(diagnosticFingerprint(reference),fingerprint);
+ diagnostics.accept(x.user,reference);
+ for (let i=0;i<501;i++) diagnostics.accept(`fixture-${Math.floor(i/50)}`,{...event,event_id:randomUUID()});
+ const first = await (await x.admin(route)).json();
+ assert.equal(first.group_count,502);
+ assert.equal(first.from_count,1);
+ assert.equal(first.complete,false);
+ assert.equal(first.reason,"ok");
+ assert.equal(first.rows.length,500);
+ assert.deepEqual(first.rows[0],{id:3,received_at:"2026-12-01T00:00:00.000Z",occurred_at:"2026-12-01T00:00:00.000Z",
+   marketing_version:"0.2.6",build:"92",platform:"iPhone",operation:"decisions.detail"});
+ diagnostics.accept(x.user,{...event,event_id:randomUUID(),app_version:"0.2.6(96)"});
+ const follow = `${route}&cursor=${first.next_cursor}`;
+ const last = await (await x.admin(follow)).json();
+ assert.equal(last.group_count,502);
+ assert.equal(last.complete,true);
+ assert.equal(last.next_cursor,null);
+ assert.deepEqual([...first.rows,...last.rows].map(row=>row.id),Array.from({length:501},(_,i)=>i+3));
+ assert.equal((await (await x.admin(`${follow}0`)).json()).reason,"cursor_expired");
+ run(x.db,"delete from diagnostics where id=?",first.rows[0].id);
+ const pruned = await (await x.admin(follow)).json();
+ assert.equal(pruned.complete,false);
+ assert.equal(pruned.reason,"pruned");
+ assert.deepEqual(pruned.rows,[]);
+ run(x.db,"delete from diagnostic_groups where fingerprint=?",fingerprint);
+ diagnostics.accept(x.user,{...event,event_id:randomUUID()});
+ const reset = await (await x.admin(route)).json();
+ assert.notEqual(reset.group_generation,baseline.group_generation);
+ assert.equal(reset.reason,"ambiguous");
+ assert.equal(reset.complete,false);
+});
+
+test("generation migration preserves original diagnostics and cannot certify a pre-migration interval", async (t) => {
+ const directory = mkdtempSync(join(tmpdir(),"ab-diagnostic-evidence-"));
+ const file = join(directory,"test.db");
+ let x = setup(file);
+ t.after(() => { x.db.close(); rmSync(directory,{recursive:true,force:true}); });
+ const event = diagnosticSchema.parse(x.event());
+ const fingerprint = diagnosticFingerprint(event);
+ assert.equal((await x.send(event)).status,202);
+ const original = all(x.db,"select * from diagnostics");
+ x.db.exec("drop table diagnostic_counted_receipts; drop table diagnostic_group_evidence; pragma user_version=19");
+ x.db.close();
+ x = setup(file);
+ const baseline = (await (await x.admin("/logs?include_group_generation=1")).json())[0];
+ const route = `/logs/${fingerprint}/occurrences`;
+ assert.equal((await (await x.admin(`${route}?after_count=1`)).json()).reason,"ambiguous");
+ const beforeCutover = await (await x.admin(`${route}?after_count=0&group_generation=${baseline.group_generation}`)).json();
+ assert.equal(beforeCutover.reason,"ambiguous");
+ assert.equal(beforeCutover.complete,false);
+ assert.deepEqual(all(x.db,"select * from diagnostics"),original);
+ assert.equal((await x.send({...event,event_id:randomUUID()})).status,202);
+ const afterCutover = await (await x.admin(`${route}?after_count=1&group_generation=${baseline.group_generation}`)).json();
+ assert.equal(afterCutover.complete,true);
+ assert.equal(afterCutover.group_count,2);
+ assert.equal(afterCutover.rows.length,1);
+});
+
 test("admin report describes observed failures and state without interpreting private codes", async () => {
  const x=setup();
  const cases=[
@@ -287,7 +364,7 @@ test("v3 database migration preserves diagnosis and persists independent investi
   const event=diagnosticSchema.parse({event_id:randomUUID(),occurred_at:new Date().toISOString(),code:"api_failed",module:"api",app_version:"0.1.0(18)",device_type:"Mac",os_version:"26.0.0",diagnostic_log:{operation:"events",error_domain:"NSURLErrorDomain",error_code:-1005,user_visible:true}});
   new Diagnostics(db).accept(user,event);const original={groups:all(db,"select * from diagnostic_groups"),raw:all(db,"select * from diagnostics")};
   db.exec("drop table diagnostic_investigations; pragma user_version=3");db.close();db=openDb(file);
-  assert.equal(get<{user_version:number}>(db,"pragma user_version")?.user_version, 19);assert.deepEqual({groups:all(db,"select * from diagnostic_groups"),raw:all(db,"select * from diagnostics")},original);
+  assert.equal(get<{user_version:number}>(db,"pragma user_version")?.user_version, 20);assert.deepEqual({groups:all(db,"select * from diagnostic_groups"),raw:all(db,"select * from diagnostics")},original);
   const fingerprint=diagnosticFingerprint(event);run(db,"insert into diagnostic_investigations values (?,?,?,?)",fingerprint,"未確定",JSON.stringify(["原文参照"]),"2026-10-07T03:00:00Z");db.close();db=openDb(file);
   assert.equal(get<{summary:string}>(db,"select summary from diagnostic_investigations where fingerprint=?",fingerprint)?.summary,"未確定");assert.deepEqual(all(db,"select * from diagnostics"),original.raw);
   run(db,"delete from diagnostic_groups where fingerprint=?",fingerprint);assert.equal(all(db,"select * from diagnostic_investigations").length,0);db.close();

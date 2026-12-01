@@ -111,7 +111,7 @@ test("lb_kv: 期限切れは読まず、掃除で消え、同じ鍵は上書き�
     assert.equal(await storage.get("slot:b"), "y");
     await storage.delete("slot:b");
     assert.equal(await storage.get("slot:b"), undefined);
-    assert.equal(get<{ user_version: number }>(db, "pragma user_version")?.user_version, 19);
+    assert.equal(get<{ user_version: number }>(db, "pragma user_version")?.user_version, 20);
     // take: 1回目だけ値が返り、行は消える。期限切れは返さない（行は消す）
     await storage.put("once:c", "z", 1000);
     assert.deepEqual(await Promise.all([storage.take("once:c"), storage.take("once:c")]), ["z", undefined]);
