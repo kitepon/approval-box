@@ -427,6 +427,24 @@ const MIGRATIONS: ((db: Db) => void)[] = [
       );
       create index if not exists decisions_content on decisions(content_state, status);`);
   },
+  // 20: BugHub evidence starts at each group's current count. Do not infer ordinals for past receipts.
+  (db) => {
+    db.exec(`
+      create table if not exists diagnostic_group_evidence (
+        fingerprint text primary key references diagnostic_groups(fingerprint) on delete cascade,
+        generation text not null unique,
+        base_count integer not null
+      );
+      create table if not exists diagnostic_counted_receipts (
+        fingerprint text not null references diagnostic_group_evidence(fingerprint) on delete cascade,
+        ordinal integer not null,
+        receipt_id integer not null unique references diagnostics(id) on delete cascade,
+        primary key (fingerprint, ordinal)
+      );
+      insert or ignore into diagnostic_group_evidence (fingerprint,generation,base_count)
+        select fingerprint,lower(hex(randomblob(16))),occurrence_count from diagnostic_groups;
+    `);
+  },
 ];
 
 function migrate(db: Db) {

@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
 import { getConnInfo } from "@hono/node-server/conninfo";
 import { Hono } from "hono";
@@ -139,12 +139,17 @@ export class Diagnostics {
       const group = get<{fingerprint:string}>(this.db,"select fingerprint from diagnostic_groups where fingerprint=?",fingerprint);
       if (!referenceOnly(input) && !group && (get<{n:number}>(this.db,"select count(*) n from diagnostic_groups")?.n ?? 0)>=500) throw new ApiError("rate_limited","診断の種類数の上限です。",{},3600);
       // 参考の診断は生の行だけに残し、修理の件（group）には一切触れない（フラジャイルと合意 2026-11-21。BugHubは件の変化で開き直すため）。
-      const reference = referenceOnly(input);
-      if (!reference) {
-      run(this.db,"insert into diagnostic_groups (fingerprint,severity,message_template,occurrence_count,first_seen,last_seen,status,payload) values (?,?,?,1,?,?,'open',?) on conflict(fingerprint) do update set severity=excluded.severity,occurrence_count=occurrence_count+1,last_seen=excluded.last_seen,status='open',payload=excluded.payload,resolved_at=null,resolution_note=null",fingerprint,severity(input),`${input.module}.${input.code}: ${input.diagnostic_log.operation} (${input.device_type})`,at,at,payload);
-      }
+      const counted = referenceOnly(input) ? undefined : get<{ occurrence_count: number }>(this.db,
+        "insert into diagnostic_groups (fingerprint,severity,message_template,occurrence_count,first_seen,last_seen,status,payload) values (?,?,?,1,?,?,'open',?) on conflict(fingerprint) do update set severity=excluded.severity,occurrence_count=occurrence_count+1,last_seen=excluded.last_seen,status='open',payload=excluded.payload,resolved_at=null,resolution_note=null returning occurrence_count",
+        fingerprint,severity(input),`${input.module}.${input.code}: ${input.diagnostic_log.operation} (${input.device_type})`,at,at,payload);
       run(this.db,"insert into diagnostic_receipts values (?,?,?)",input.event_id,digest,at);
-      run(this.db,"insert into diagnostics (event_id,received_at,payload,payload_hash,fingerprint,severity) values (?,?,?,?,?,?)",input.event_id,at,payload,digest,diagnosticFingerprint(input),severity(input));
+      const receipt = get<{ id: number }>(this.db,"insert into diagnostics (event_id,received_at,payload,payload_hash,fingerprint,severity) values (?,?,?,?,?,?) returning id",input.event_id,at,payload,digest,fingerprint,severity(input))!;
+      if (counted) {
+        run(this.db,"insert or ignore into diagnostic_group_evidence (fingerprint,generation,base_count) values (?,lower(hex(randomblob(16))),?)",
+          fingerprint,counted.occurrence_count - 1);
+        run(this.db,"insert into diagnostic_counted_receipts (fingerprint,ordinal,receipt_id) values (?,?,?)",
+          fingerprint,counted.occurrence_count,receipt.id);
+      }
       this.prune();
       this.perUser.counts.set(userId, mine + 1);
       return {event_id:input.event_id,accepted:true,duplicate:false};
@@ -174,6 +179,72 @@ export function adminAuthorized(auth: string, token?: string, sha256?: string) {
   }
   return false;
 }
+
+const deltaCursorSchema = z.strictObject({
+  fingerprint: z.string(), generation: z.string(), fromCount: nonnegative, toCount: nonnegative,
+  receivedAt: z.string(), id: nonnegative,
+});
+type DeltaCursor = z.infer<typeof deltaCursorSchema>;
+const deltaPageSize = 500;
+const signDeltaCursor = (body: string, key: string) =>
+  createHmac("sha256", key).update("diagnostic-delta:").update(body).digest();
+
+function readDeltaCursor(cursor: string, key: string): DeltaCursor | undefined {
+  if (!/^[a-zA-Z0-9_-]{1,768}\.[a-f0-9]{64}$/.test(cursor)) return;
+  const [body, signature] = cursor.split(".") as [string, string];
+  if (!timingSafeEqual(signDeltaCursor(body, key), Buffer.from(signature, "hex"))) return;
+  try { return deltaCursorSchema.safeParse(JSON.parse(Buffer.from(body, "base64url").toString())).data; }
+  catch { return; }
+}
+
+function countedDelta(db: Db, fingerprint: string, fromCount: number, generation: string | undefined,
+  cursor: string | undefined, cursorKey: string) {
+  return tx(db, () => {
+    const group = get<{ occurrence_count: number; generation: string | null; base_count: number | null }>(db,
+      "select g.occurrence_count,e.generation,e.base_count from diagnostic_groups g left join diagnostic_group_evidence e using(fingerprint) where g.fingerprint=?",
+      fingerprint);
+    const oldest = get<{ at: string | null }>(db, "select min(received_at) as at from diagnostics where fingerprint=?", fingerprint)?.at ?? null;
+    const currentCount = group?.occurrence_count ?? 0;
+    const previous = cursor === undefined ? undefined : readDeltaCursor(cursor, cursorKey);
+    const upper = previous?.toCount ?? currentCount;
+    const response = {
+      fingerprint, group_generation: group?.generation ?? null, group_count: upper, from_count: fromCount,
+      complete: false, reason: "ok", next_cursor: null, oldest_retained_at: oldest, rows: [],
+    };
+    if (cursor !== undefined && (!previous || previous.fingerprint !== fingerprint || previous.generation !== generation ||
+      previous.generation !== group?.generation || previous.fromCount !== fromCount || upper > currentCount)) {
+      return { ...response, reason: "cursor_expired" };
+    }
+    if (!generation || group?.generation !== generation || group.base_count === null || fromCount < group.base_count || fromCount > upper) {
+      return { ...response, reason: "ambiguous" };
+    }
+    // The ordinal is unique within this generation. Equality proves that no counted receipt in the interval was lost.
+    const range = "e.fingerprint=? and e.ordinal>? and e.ordinal<=?";
+    const bounds = [fingerprint, fromCount, upper] as const;
+    const present = get<{ count: number }>(db, `select count(*) as count from diagnostic_counted_receipts e where ${range}`, ...bounds)!.count;
+    if (present !== upper - fromCount) return { ...response, reason: "pruned" };
+    const page = all<{ id: number; received_at: string; payload: string }>(db,
+      `select d.id,d.received_at,d.payload from diagnostic_counted_receipts e join diagnostics d on d.id=e.receipt_id
+       where ${range} ${previous ? "and (d.received_at,d.id) > (?,?)" : ""}
+       order by d.received_at,d.id limit ?`,
+      ...bounds, ...(previous ? [previous.receivedAt,previous.id] : []), deltaPageSize + 1);
+    const rows = [];
+    for (const row of page.slice(0, deltaPageSize)) {
+      const payload = JSON.parse(row.payload) as Diagnostic;
+      const version = /^(\d+\.\d+\.\d+)\((\d+)\)$/.exec(payload.app_version);
+      const occurred = Date.parse(payload.occurred_at);
+      if (!version || !Number.isFinite(occurred)) return { ...response, reason: "ambiguous" };
+      rows.push({ id: row.id, received_at: row.received_at, occurred_at: new Date(occurred).toISOString(),
+        marketing_version: version[1]!, build: version[2]!, platform: payload.device_type, operation: payload.diagnostic_log.operation });
+    }
+    if (page.length <= deltaPageSize) return { ...response, complete: true, rows };
+    const last = page[deltaPageSize - 1]!;
+    const body = Buffer.from(JSON.stringify({ fingerprint, generation, fromCount, toCount: upper,
+      receivedAt: last.received_at, id: last.id })).toString("base64url");
+    return { ...response, next_cursor: `${body}.${signDeltaCursor(body, cursorKey).toString("hex")}`, rows };
+  });
+}
+
 export function diagnosticsAdmin(diagnostics: Diagnostics, token?: string, tokenSha256?: string) {
   const app = new Hono();
   app.use("*",async(c,next)=>{
@@ -191,7 +262,10 @@ export function diagnosticsAdmin(diagnostics: Diagnostics, token?: string, token
     const status = c.req.query("status") ?? "all";
     if (!["all","open","resolved"].includes(status)) throw new ApiError("validation_failed","status が正しくありません。");
     const limit = z.coerce.number().int().min(1).max(500).parse(c.req.query("limit") ?? "500");
-    const rows = all<{fingerprint:string;severity:string;message_template:string;occurrence_count:number;last_seen:string;status:string;payload:string}>(diagnostics.db,`select * from diagnostic_groups ${status === "all" ? "" : "where status=?"} order by last_seen desc,fingerprint limit ?`,...(status === "all" ? [limit] : [status,limit]));
+    const includeGeneration = c.req.query("include_group_generation") === "1";
+    const rows = all<{fingerprint:string;severity:string;message_template:string;occurrence_count:number;last_seen:string;status:string;payload:string;group_generation:string|null}>(
+      diagnostics.db,`select g.*, e.generation as group_generation from diagnostic_groups g left join diagnostic_group_evidence e using(fingerprint) ${status === "all" ? "" : "where g.status=?"} order by g.last_seen desc,g.fingerprint limit ?`,
+      ...(status === "all" ? [limit] : [status,limit]));
     return c.json(rows.map(r=>{
       const p = JSON.parse(r.payload) as Diagnostic;
       const manual = get<InvestigationRow>(diagnostics.db,"select summary,evidence,updated_at from diagnostic_investigations where fingerprint=?",r.fingerprint);
@@ -203,8 +277,14 @@ export function diagnosticsAdmin(diagnostics: Diagnostics, token?: string, token
         if (note.evidence.length < 20) note.evidence.push(source.evidence[0]!);
         note.updated_at = note.updated_at > source.updated_at ? note.updated_at : source.updated_at;
       }
-      return {fingerprint:r.fingerprint,severity:r.severity,message_template:diagnosticReportSummary(p),occurrence_count:r.occurrence_count,last_seen:r.last_seen,status:r.status,module:`${p.module}.${p.device_type}`,category:p.code,app_version:p.app_version,diagnostic_log:JSON.stringify(p.diagnostic_log),diagnostic_log_version:p.app_version,diagnostic_log_received_at:r.last_seen,diagnostic_context:{diagnostic_schema_version:1,device_type:p.device_type,os_version:p.os_version,occurred_at:p.occurred_at,event_id:p.event_id,...p.diagnostic_log},...(note ? {investigation: note} : {})};
+      return {fingerprint:r.fingerprint,severity:r.severity,message_template:diagnosticReportSummary(p),occurrence_count:r.occurrence_count,last_seen:r.last_seen,status:r.status,module:`${p.module}.${p.device_type}`,category:p.code,app_version:p.app_version,diagnostic_log:JSON.stringify(p.diagnostic_log),diagnostic_log_version:p.app_version,diagnostic_log_received_at:r.last_seen,diagnostic_context:{diagnostic_schema_version:1,device_type:p.device_type,os_version:p.os_version,occurred_at:p.occurred_at,event_id:p.event_id,...p.diagnostic_log},...(note ? {investigation: note} : {}),...(includeGeneration ? {group_generation: r.group_generation} : {})};
     }));
+  });
+  app.get("/logs/:fingerprint/occurrences",c=>{
+    const fingerprint = z.string().regex(/^[a-f0-9]{64}$/).parse(c.req.param("fingerprint"));
+    const afterCount = z.string().regex(/^\d+$/).transform(Number).pipe(nonnegative).parse(c.req.query("after_count"));
+    return c.json(countedDelta(diagnostics.db, fingerprint, afterCount, c.req.query("group_generation"),
+      c.req.query("cursor"), c.req.header("authorization")!));
   });
   app.patch("/logs/:fingerprint/investigation",async c=>{
     const fingerprint = z.string().regex(/^[a-f0-9]{64}$/).parse(c.req.param("fingerprint"));
