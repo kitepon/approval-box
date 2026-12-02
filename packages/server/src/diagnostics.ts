@@ -235,7 +235,8 @@ function countedDelta(db: Db, fingerprint: string, fromCount: number, generation
       const occurred = Date.parse(payload.occurred_at);
       if (!version || !Number.isFinite(occurred)) return { ...response, reason: "ambiguous" };
       rows.push({ id: row.id, received_at: row.received_at, occurred_at: new Date(occurred).toISOString(),
-        marketing_version: version[1]!, build: version[2]!, platform: payload.device_type, operation: payload.diagnostic_log.operation });
+        marketing_version: version[1]!, build: version[2]!, platform: payload.device_type,
+        operation: payload.diagnostic_log.operation, trigger: payload.diagnostic_log.trigger ?? null });
     }
     if (page.length <= deltaPageSize) return { ...response, complete: true, rows };
     const last = page[deltaPageSize - 1]!;
