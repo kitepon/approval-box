@@ -96,7 +96,8 @@ test("counted diagnostics pages pin the generation and count across equal receip
    impact_assessment:{severity:"info" as const,recovery:"recovered" as const,summary:"Fixture recovered."}}};
  assert.equal(diagnosticFingerprint(reference),fingerprint);
  diagnostics.accept(x.user,reference);
- for (let i=0;i<501;i++) diagnostics.accept(`fixture-${Math.floor(i/50)}`,{...event,event_id:randomUUID()});
+ for (let i=0;i<501;i++) diagnostics.accept(`fixture-${Math.floor(i/50)}`,{...event,event_id:randomUUID(),
+   diagnostic_log:i===1 ? {...event.diagnostic_log,trigger:"events"} : event.diagnostic_log});
  const first = await (await x.admin(route)).json();
  assert.equal(first.group_count,502);
  assert.equal(first.from_count,1);
@@ -104,7 +105,8 @@ test("counted diagnostics pages pin the generation and count across equal receip
  assert.equal(first.reason,"ok");
  assert.equal(first.rows.length,500);
  assert.deepEqual(first.rows[0],{id:3,received_at:"2026-12-01T00:00:00.000Z",occurred_at:"2026-12-01T00:00:00.000Z",
-   marketing_version:"0.2.6",build:"92",platform:"iPhone",operation:"decisions.detail"});
+   marketing_version:"0.2.6",build:"92",platform:"iPhone",operation:"decisions.detail",trigger:null});
+ assert.equal(first.rows[1].trigger,"events");
  diagnostics.accept(x.user,{...event,event_id:randomUUID(),app_version:"0.2.6(96)"});
  const follow = `${route}&cursor=${first.next_cursor}`;
  const last = await (await x.admin(follow)).json();
