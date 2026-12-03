@@ -10,7 +10,6 @@ import { all, get, openDb, run } from "../src/db.ts";
 import { Decisions } from "../src/decisions.ts";
 import { EventHub } from "../src/events.ts";
 import { createApp } from "../src/http.ts";
-import { createKeyholes as createKeyholes0224 } from "@kitepon/login-billing/server";
 import { APP_ID, SqliteKeyholeStore, createAppKeyholes, createEntries } from "../src/keyholes.ts";
 import { authenticate } from "../src/pc.ts";
 import { joinAs, keysCall, makeDevice, parentAdd, signed, startParent } from "./keyhole-signer.ts";
@@ -161,7 +160,7 @@ test("signed request: a child accepted with the parent's add joins the entry; re
 test("/pc/v1 authenticate: a signed request is a device of the entry with endpoint_ref = key; a child may not approve a connector; a refusal carries the library's status and body", async () => {
   const x = setup();
   const { device, entry } = await startParent(x.app, ORIGIN);
-  const auth = authenticate(x.accounts, undefined as never, ORIGIN, x.keyholes);
+  const auth = authenticate(x.accounts, x.keyholes);
   const req = (header: string) => ({ method: "GET", url: "/pc/v1/signal", headers: { "login-billing-key": header } }) as unknown as IncomingMessage;
   assert.deepEqual(await auth(req((await signed(device, "GET", "/pc/v1/signal"))["login-billing-key"])), { k: entry, kind: "device", endpoint_ref: device.publicKey, pass_kind: "keyhole" });
   assert.ok(get(x.db, "select 1 from users where id = ?", entry));
@@ -307,7 +306,7 @@ test("review fixes: a signed /me has no payment fields; a signed DELETE /me is 4
   assert.ok(get(x.db, "select 1 from decisions where id = 'K-1'"));
   assert.ok(get(x.db, "select 1 from keyholes where entry = ?", entry));
   assert.equal(get(x.db, "select 1 from sqlite_master where name = 'k_moved'"), undefined);
-  assert.equal(get<{ user_version: number }>(x.db, "pragma user_version")?.user_version, 20);
+  assert.equal(get<{ user_version: number }>(x.db, "pragma user_version")?.user_version, 21);
 });
 
 test("review fixes: calls per source and the 16 KiB cap come before verify on signed /v1 (the upload keeps its file cap) and /pc/v1", async () => {
@@ -327,7 +326,7 @@ test("review fixes: calls per source and the 16 KiB cap come before verify on si
   const counted = used();
   assert.equal((await x.app.request("/v1/me", { headers: { ...(await signed(device, "GET", "/v1/me")), "x-forwarded-for": "5.5.5.5" } })).status, 429);
   assert.equal(used(), counted);
-  const auth = authenticate(x.accounts, undefined as never, ORIGIN, x.keyholes);
+  const auth = authenticate(x.accounts, x.keyholes);
   const req = async () => ({ method: "GET", url: "/pc/v1/signal", headers: { ...(await signed(device, "GET", "/pc/v1/signal")), "x-forwarded-for": "6.6.6.6" } }) as unknown as IncomingMessage;
   for (let i = 0; i < 240; i++) assert.equal((await auth(await req()) as { kind?: string }).kind, "device");
   const pcCounted = used();
@@ -379,37 +378,26 @@ test("pairing claim: a child's signed request is refused parent_required (scan w
   assert.equal(((await passed.json()) as { error: { code: string } }).error.code, "not_found");
 });
 
-test("rows 0.22.4 wrote still verify on the current keyhole handler, without migration", async () => {
+test("s01b: lb_kv is dropped by schema 21, /auth/v1/* is 404, LEGACY_ROUTES are 410 gone, and unsigned non-client Bearer is 401", async () => {
   const x = setup();
-  // The handler the server ran before w01, on the same SQLite store.
-  const before = createKeyholes0224({ appId: APP_ID, origin: ORIGIN, store: new SqliteKeyholeStore(x.db), onEvent: x.entries.onEvent });
-  const call = async (device: Awaited<ReturnType<typeof makeDevice>>, route: string, body: unknown) => {
-    const path = `/v1/keys/${route}`, text = JSON.stringify(body);
-    return before.handle({ method: "POST", path, headers: await signed(device, "POST", path, text), body: new TextEncoder().encode(text) });
-  };
-  const parent = await makeDevice({ origin: ORIGIN });
-  const started = await call(parent, "start", { role: "parent" });
-  assert.equal(started.status, 200);
-  const { entry } = await started.json() as { entry: string };
-  const child = await makeDevice({ origin: ORIGIN });
-  assert.equal((await call(child, "accept", { add: await parentAdd(parent, child.publicKey, "child") })).status, 200);
-  const usedBefore = await signed(parent, "GET", "/v1/me");
-  await before.verify({ method: "GET", path: "/v1/me", headers: usedBefore, body: new Uint8Array() });
-  assert.ok(get(x.db, "select 1 from entries_seen where entry = ?", entry));
-  assert.equal(all(x.db, "select key from keyholes where entry = ?", entry).length, 2);
-
-  // The app uses the current keyhole handler on the rows as they are.
-  for (const device of [parent, child]) {
-    const res = await x.app.request("/v1/me", { headers: await signed(device, "GET", "/v1/me") });
-    assert.equal(res.status, 200);
-    assert.equal((await res.json() as { user_id: string }).user_id, entry);
+  assert.equal(get(x.db, "select name from sqlite_master where type = 'table' and name = 'lb_kv'"), undefined);
+  assert.equal((await x.app.request("/auth/v1/signin/nonce", { method: "POST" })).status, 404);
+  for (const path of [
+    "/v1/auth/apple", "/v1/auth/google", "/v1/auth/link",
+    "/v1/auth/apple/web/start", "/v1/auth/google/web/start",
+    "/auth/apple/callback", "/auth/google/callback",
+    "/v1/billing/appstore/verify", "/v1/billing/play/verify",
+    "/v1/appstore/notifications", "/v1/play/notifications",
+  ]) {
+    const res = await x.app.request(path, { method: "POST" });
+    assert.equal(res.status, 410, path);
+    assert.equal(((await res.json()) as { error: { code: string } }).error.code, "gone");
   }
-  // The used number 0.22.4 recorded is still spent: the same useOnce key.
-  const replay = await x.app.request("/v1/me", { headers: usedBefore });
-  assert.equal(replay.status, 401);
-  assert.equal((await replay.json() as { error: string }).error, "key_replayed");
-  assert.deepEqual(await keysCall(x.app, child, "me"), { status: 200, json: { entry, role: "child" } });
-  assert.deepEqual(await keysCall(x.app, parent, "me"), { status: 200, json: { entry, role: "parent" } });
+  const cfg = await (await x.app.request("/v1/auth/config")).json() as { library_login: boolean };
+  assert.equal(cfg.library_login, false);
+  const plainSession = x.accounts.signInWithIdentity("apple", "old-sub").session;
+  const refused = await x.app.request("/v1/me", { headers: { authorization: `Bearer ${plainSession}` } });
+  assert.equal(refused.status, 401);
 });
 
 test("w01: keys/admit and keys/me are routed: a parent admits a browser key with the browser's consent, once; me answers entry and role", async () => {

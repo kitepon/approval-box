@@ -445,6 +445,10 @@ const MIGRATIONS: ((db: Db) => void)[] = [
         select fingerprint,lower(hex(randomblob(16))),occurrence_count from diagnostic_groups;
     `);
   },
+  // 21: s01b drops the retired login-billing 0.22.4 server form and its lb_kv table (refused passes, notBefore, QR slots).
+  (db) => {
+    db.exec("drop table if exists lb_kv");
+  },
 ];
 
 function migrate(db: Db) {

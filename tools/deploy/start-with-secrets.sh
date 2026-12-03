@@ -40,14 +40,8 @@ if [ -n "${SECRETS_DIR:-}" ]; then
   put CALL_BRIDGE_HEADERS call-bridge.header
   put PLAY_PRIVATE_KEY play-private-key.pem
   put APPSTORE_PRIVATE_KEY appstore-private-key.pem pem
-  put LB_K_KEY lb-k-key
-  put LB_PASS_KEY lb-pass-key
-  put LB_PASS_KEY_PREVIOUS lb-pass-key-previous
-  put LB_GOOGLE_CODE_CLIENT_SECRET lb-google-code-client-secret
   put PC_TURN_SECRET pc-turn-secret
   put PC_TURN_CF_API_TOKEN pc-turn-cf-api-token
-  put LB_WEB_GOOGLE_CLIENT_SECRET lb-web-google-client-secret
-  put LB_WEB_APPLE_PRIVATE_KEY lb-web-apple-private-key.p8 pem
   put ABX_DATA_KEY abx-data-key
 fi
 exec "$@"

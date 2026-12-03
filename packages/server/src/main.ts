@@ -18,8 +18,6 @@ import { AppStore, appleRootCertificates } from "./appstore.ts";
 import { Play } from "./play.ts";
 import { createApp } from "./http.ts";
 import { CallBridgeDeliverer, callBridgeSender, readHeaderFile } from "./callbridge.ts";
-import { type Library, createLibrary } from "./lb.ts";
-import { purgeLegacy, rekeyToK } from "./rekey.ts";
 import { type PeerChannel, cloudflareTurn, createPeerChannel } from "./pc.ts";
 import { parseAppLinks } from "./applinks.ts";
 import { keySigner, moduleFetch, moduleSigner, type Signer } from "./auth-module.ts";
@@ -126,7 +124,6 @@ const playProducts = (env.PLAY_PRODUCT_IDS ?? "").split(",").map((s) => s.trim()
 // 鍵は保管庫の項目の2つの欄（client_email・private_key）から別々に受ける。PEMの改行が \n の文字で届いても読めるようにする。
 const playClientEmail = (env.PLAY_CLIENT_EMAIL ?? "").trim();
 const playPrivateKey = secretValue("PLAY_PRIVATE_KEY").replace(/\\n/g, "\n");
-const playServiceAccount = playClientEmail && playPrivateKey ? { client_email: playClientEmail, private_key: playPrivateKey } : undefined; // ライブラリ（0.22.4）へ渡す生の鍵の形
 const playItem = moduleItem("AUTH_ITEM_PLAY", "approvalbox-play");
 const playSigner: Signer | undefined = playItem ? moduleSigner(authSocket, playItem) : playPrivateKey ? keySigner(playPrivateKey, "RS256") : undefined;
 const playSigning = playClientEmail && playSigner ? { client_email: playClientEmail, sign: playSigner } : undefined;
@@ -166,61 +163,7 @@ if (callBridgeIds.length) {
     console.log(`approval-box-server: call-bridge で答えを届けます（接続 ${callBridgeIds.length}）`);
   }
 }
-// 共有ライブラリ（login-billing）。LB_K_KEY・LB_PASS_KEY・LB_PASS_KEY_ID が揃った時だけ /auth/v1 に置き、無ければ今まで通り。
-// ストアの鍵は上の APPLE_AUDIENCES・GOOGLE_CLIENT_IDS・APPSTORE_*・PLAY_* をそのまま使う。
-let library: Library | undefined;
-// 保管庫の鍵は普通の base64 で入っていることがある。ライブラリは base64url を受けるので、同じバイト列のまま書き直す。
-const base64url = (value: string) => value.trim().replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-const lbSettings = { LB_K_KEY: base64url(secretValue("LB_K_KEY") ?? ""), LB_PASS_KEY: base64url(secretValue("LB_PASS_KEY") ?? ""), LB_PASS_KEY_ID: (env.LB_PASS_KEY_ID ?? "").trim() };
-const lbMissing = Object.entries(lbSettings).filter(([, value]) => !value).map(([name]) => name);
-if (lbMissing.length === 3) {
-  console.log("approval-box-server: ライブラリのログインは使いません（LB_K_KEY・LB_PASS_KEY・LB_PASS_KEY_ID が未設定）");
-} else if (lbMissing.length) {
-  console.error(`approval-box-server: ライブラリのログインは使いません（${lbMissing.join("・")} が足りません）`);
-} else {
-  const previousKey = base64url(secretValue("LB_PASS_KEY_PREVIOUS") ?? "");
-  const previousId = (env.LB_PASS_KEY_PREVIOUS_ID ?? "").trim();
-  try {
-    library = createLibrary({
-      db, publicUrl, billing, kKey: lbSettings.LB_K_KEY, passKey: { id: lbSettings.LB_PASS_KEY_ID, key: lbSettings.LB_PASS_KEY },
-      ...(previousKey && previousId ? { passKeyPrevious: { id: previousId, key: previousKey } } : {}),
-      appleAudiences, googleAudiences, exemptK: [...freeAccountIds],
-      ...(env.LB_OLD_HANDOFF?.trim() === "off" ? { oldHandoff: "off" as const } : {}),
-      ...(env.LB_GOOGLE_CODE_CLIENT_ID && secretValue("LB_GOOGLE_CODE_CLIENT_SECRET") ? { googleCode: { clientId: env.LB_GOOGLE_CODE_CLIENT_ID.trim(), clientSecret: secretValue("LB_GOOGLE_CODE_CLIENT_SECRET") } } : {}),
-      ...(() => {
-        // Web サインイン（契約1.20）。Google は Web 種のクライアント、Apple は Services ID と Sign in with Apple の鍵。そろった方だけ使う。
-        const google = env.LB_WEB_GOOGLE_CLIENT_ID && secretValue("LB_WEB_GOOGLE_CLIENT_SECRET") ? { clientId: env.LB_WEB_GOOGLE_CLIENT_ID.trim(), clientSecret: secretValue("LB_WEB_GOOGLE_CLIENT_SECRET") } : undefined;
-        const appleKey = secretValue("LB_WEB_APPLE_PRIVATE_KEY").replace(/\\n/g, "\n");
-        const apple = env.LB_WEB_APPLE_SERVICES_ID && env.LB_WEB_APPLE_TEAM_ID && env.LB_WEB_APPLE_KEY_ID && appleKey ? { servicesId: env.LB_WEB_APPLE_SERVICES_ID.trim(), teamId: env.LB_WEB_APPLE_TEAM_ID.trim(), keyId: env.LB_WEB_APPLE_KEY_ID.trim(), privateKey: appleKey } : undefined;
-        return google || apple ? { webSignIn: { ...(google ? { google } : {}), ...(apple ? { apple } : {}) } } : {};
-      })(),
-      ...(appStoreApiOn && appStoreApi.privateKey ? { apple: { bundleId: env.APPSTORE_BUNDLE_ID || "dev.kitepon.approvalbox", issuerId: appStoreApi.issuerId, keyId: appStoreApi.keyId, privateKey: appStoreApi.privateKey } } : {}),
-      ...(playServiceAccount ? { google: { packageName: env.PLAY_PACKAGE_NAME?.trim() || "dev.kitepon.approvalbox", serviceAccount: playServiceAccount } } : {}),
-    });
-    // 鍵が認証モジュールだけにある時、ライブラリ（0.22.4）には生の鍵が無いので、ライブラリ自身のストア照会は置かない（s01b で形ごと外す）。
-    if ((appStoreApiOn && !appStoreApi.privateKey) || (playSigning && !playServiceAccount)) console.log("approval-box-server: ストアの鍵は認証モジュールだけにあるので、ライブラリのストア照会は使いません");
-  } catch (error) {
-    console.error(`approval-box-server: ライブラリのログインは使いません（設定が正しくありません: ${error instanceof Error ? error.message : "不明"}）`); // ライブラリの文は設定の名前だけで、値を含まない
-  }
-}
-if (library) {
-  // 利用者IDをKへ付け替える（一度きり）。前提が外れたら何も変えず、ライブラリは使わずに今まで通り動く。
-  const result = await rekeyToK(db, library.lb.deriveK, (env.LB_REKEY_DELETE_IDS ?? "").split(",").map((s) => s.trim()).filter(Boolean));
-  if ("failed" in result) {
-    console.error(`approval-box-server: アカウントの付け替えを止めました（外れた確認: ${result.failed}）。ライブラリのログインは使わず、今まで通りに動かします`);
-    library = undefined;
-  } else {
-    const lb = library.lb;
-    accounts.contract = (userId) => lb.known(userId);
-    lb.onNone((userId) => decisions.endForNoContract(userId));
-    console.log(`approval-box-server: ライブラリのログインを使います（付け替え ${result.rekeyed}、削除 ${result.deleted}）`);
-    // ライブラリだけで動く。旧いログインと契約の行を一度だけ消す（件数だけ出す。IDは出さない）。失敗しても旧い入口は閉じたままで、次の起動でやり直す。
-    const purged = purgeLegacy(db);
-    if ("failed" in purged) console.error(`approval-box-server: 旧いログインと契約の行を消せませんでした（${purged.failed}）。次の起動でやり直します`);
-    else console.log(`approval-box-server: 旧いログインと契約の行（一度だけ消した数）: ${Object.entries(purged).map(([table, n]) => `${table} ${n}`).join("、")}`);
-  }
-}
-// login-billing keyholes (local-form.md): /v1/keys/*, and a signed request on /v1 and /pc/v1 is a device of entry E. Runs beside the old pass.
+// login-billing keyholes (local-form.md): /v1/keys/*, and a signed request on /v1 and /pc/v1 is a device of entry E.
 // The events reach peer-channel, which is made below with these keyholes (hence the late reference).
 let peerChannel: PeerChannel | undefined;
 const entries = createEntries({ db, accounts, attachments, peerChannel: () => peerChannel?.part });
@@ -230,10 +173,8 @@ try {
 } catch (error) {
   console.error(`approval-box-server: keyholes are off (${error instanceof Error ? error.message : "unknown"})`); // the library's message names the setting only (origin, appId)
 }
-// peer-channel の server part（/pc/v1）。端末の通行証にライブラリを使うので、ライブラリがある時だけ置く。
-// 起こしは今の APNs・FCM の送り手で、中身の無い決まった知らせだけ。TURN は PC_TURN_SECRET と PC_TURN_URLS が揃った時だけ。
-// PC_OFFER=off は /pc/v1 を置かず peer_channel を名乗らない。今のアプリは名乗りを見て /v1 の申請を出さなくなるので、つなぎ先がそろうまで止めておく道。
-if (library && env.PC_OFFER?.trim() !== "off") {
+// peer-channel の server part（/pc/v1）。PC_OFFER=off は /pc/v1 を置かず peer_channel を名乗らない。
+if (keyholes && env.PC_OFFER?.trim() !== "off") {
   const turnSecret = secretValue("PC_TURN_SECRET");
   const turnUrls = (env.PC_TURN_URLS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   const cfKeyId = env.PC_TURN_CF_KEY_ID?.trim();
@@ -241,7 +182,7 @@ if (library && env.PC_OFFER?.trim() !== "off") {
   // Cloudflare TURN が揃っていればそれ、無ければ coturn の共有の秘密、どちらも無ければ TURN なし。
   const turn = cfKeyId && cfToken ? cloudflareTurn(cfKeyId, cfToken) : turnSecret && turnUrls.length ? { secret: turnSecret, urls: turnUrls } : undefined;
   const waker = new Waker(db, { ...(apnsSend ? { apns: apnsSend } : {}), ...(fcm ? { fcm: fcm.send } : {}) });
-  peerChannel = createPeerChannel({ accounts, library, publicUrl, mirrorPath: join(dataDir, "pc-mirror.db"), wake: waker.wake, ...(turn ? { turn } : {}), ...(keyholes ? { keyholes } : {}) });
+  peerChannel = createPeerChannel({ accounts, publicUrl, mirrorPath: join(dataDir, "pc-mirror.db"), wake: waker.wake, ...(turn ? { turn } : {}), keyholes });
   console.log(`approval-box-server: peer-channel を /pc/v1 に置きます（TURN ${!turn ? "なし" : "generate" in turn ? "Cloudflare" : `coturn ${turnUrls.length}`}）`);
 }
 // アプリのリンク（/.well-known）。AB_ANDROID_APP_LINKS・AB_APPLE_APP_IDS が無ければ 404 で答える。
@@ -253,14 +194,13 @@ const diagnosticsAdminTokenSha256 = (env.DIAGNOSTICS_ADMIN_KEY_SHA256 ?? "").tri
 if (diagnosticsAdminTokenSha256 && !/^[0-9a-f]{64}$/.test(diagnosticsAdminTokenSha256)) console.error("approval-box-server: DIAGNOSTICS_ADMIN_KEY_SHA256 は16進64文字ではないので、管理の鍵の照合には使いません");
 // 停止の合図。開いたままの更新の知らせ（SSE）を正しく閉じてから終える。
 const shutdown = new AbortController();
-const app = createApp({ shutdown: shutdown.signal, diagnosticsAdminToken, ...(diagnosticsAdminTokenSha256 ? { diagnosticsAdminTokenSha256 } : {}), db, accounts, decisions, events, publicUrl, attachments, appleAudiences, googleAudiences, webLogin, ...(appStore ? { appStore } : {}), ...(play ? { play } : {}), remoteMcp: { attachments, ...(callBridgeConnections ? { callBridgeConnections } : {}) }, ...(library ? { library } : {}), ...(peerChannel ? { peerChannel: peerChannel.part } : {}), appLinks: appLinks.links, ...(keyholes ? { keyholes } : {}) }, { staticHandler });
+const app = createApp({ shutdown: shutdown.signal, diagnosticsAdminToken, ...(diagnosticsAdminTokenSha256 ? { diagnosticsAdminTokenSha256 } : {}), db, accounts, decisions, events, publicUrl, attachments, appleAudiences, googleAudiences, webLogin, ...(appStore ? { appStore } : {}), ...(play ? { play } : {}), remoteMcp: { attachments, ...(callBridgeConnections ? { callBridgeConnections } : {}) }, ...(peerChannel ? { peerChannel: peerChannel.part } : {}), appLinks: appLinks.links, ...(keyholes ? { keyholes } : {}) }, { staticHandler });
 
 setInterval(() => {
   new Diagnostics(db).prune();
   decisions.purgeExpired();
   attachments.gc();
   accounts.prunePairings();
-  library?.storage.sweep();
   keyholes?.store.sweep();
   // Retention: the content of entries unused for 90 days (never their keyholes). Checked hourly with the other sweeps; the 90-day line moves by at most an hour.
   const erased = entries.sweep();

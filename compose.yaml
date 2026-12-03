@@ -41,30 +41,6 @@ services:
       CALL_BRIDGE_CONNECTIONS: ${CALL_BRIDGE_CONNECTIONS:-}
       CALL_BRIDGE_HEADERS_FILE: ${CALL_BRIDGE_HEADERS_FILE:-}
       FREE_ACCOUNT_IDS: ${FREE_ACCOUNT_IDS:-}
-      # 共有ライブラリ（login-billing）。LB_K_KEY・LB_PASS_KEY・LB_PASS_KEY_ID が揃った時だけ /auth/v1 で使う。docs/architecture/login-pass.md
-      LB_K_KEY: ${LB_K_KEY:-}
-      LB_K_KEY_FILE: ${LB_K_KEY_FILE:-}
-      LB_PASS_KEY: ${LB_PASS_KEY:-}
-      LB_PASS_KEY_FILE: ${LB_PASS_KEY_FILE:-}
-      LB_PASS_KEY_ID: ${LB_PASS_KEY_ID:-}
-      LB_PASS_KEY_PREVIOUS: ${LB_PASS_KEY_PREVIOUS:-}
-      LB_PASS_KEY_PREVIOUS_FILE: ${LB_PASS_KEY_PREVIOUS_FILE:-}
-      LB_PASS_KEY_PREVIOUS_ID: ${LB_PASS_KEY_PREVIOUS_ID:-}
-      # Google の id だけで入る道（試験サーバーだけ）。両方そろった時だけ有効。
-      LB_GOOGLE_CODE_CLIENT_ID: ${LB_GOOGLE_CODE_CLIENT_ID:-}
-      LB_GOOGLE_CODE_CLIENT_SECRET: ${LB_GOOGLE_CODE_CLIENT_SECRET:-}
-      LB_GOOGLE_CODE_CLIENT_SECRET_FILE: ${LB_GOOGLE_CODE_CLIENT_SECRET_FILE:-}
-      # Web サインイン（契約1.20）。Google は Web 種のクライアント、Apple は Services ID・Team ID・鍵ID・.p8。そろった方だけ。
-      LB_OLD_HANDOFF: ${LB_OLD_HANDOFF:-}
-      LB_WEB_GOOGLE_CLIENT_ID: ${LB_WEB_GOOGLE_CLIENT_ID:-}
-      LB_WEB_GOOGLE_CLIENT_SECRET: ${LB_WEB_GOOGLE_CLIENT_SECRET:-}
-      LB_WEB_GOOGLE_CLIENT_SECRET_FILE: ${LB_WEB_GOOGLE_CLIENT_SECRET_FILE:-}
-      LB_WEB_APPLE_SERVICES_ID: ${LB_WEB_APPLE_SERVICES_ID:-}
-      LB_WEB_APPLE_TEAM_ID: ${LB_WEB_APPLE_TEAM_ID:-}
-      LB_WEB_APPLE_KEY_ID: ${LB_WEB_APPLE_KEY_ID:-}
-      LB_WEB_APPLE_PRIVATE_KEY: ${LB_WEB_APPLE_PRIVATE_KEY:-}
-      LB_WEB_APPLE_PRIVATE_KEY_FILE: ${LB_WEB_APPLE_PRIVATE_KEY_FILE:-}
-      LB_REKEY_DELETE_IDS: ${LB_REKEY_DELETE_IDS:-}
       # 申請の中身を封にする鍵の窓（docs/architecture/storage-lifecycle.md「Sealed content」）。上の AUTH_MODULE_SOCKET があれば認証モジュール（項目 approvalbox-data の wrap・unwrap）、
       # 無ければ ABX_DATA_KEY（base64の32バイト）。どちらも無ければ新しい申請は503。
       ABX_DATA_KEY: ${ABX_DATA_KEY:-}

@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { MemoryKeyholeStore, createKeyholes } from "@kitepon/login-billing/server";
+import { MemoryKeyholeStore, createKeyholes } from "login-billing-029/server";
 import { addText, lowS, makeDevice, parentAdd, requestText } from "./keyhole-signer.ts";
 
 type Req = { k: string; method: string; path: string; body: string; origin: string; t: number; n: string; text: string; header: string };
