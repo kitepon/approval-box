@@ -38,6 +38,10 @@ try {
   assert.equal(entries.schema, "bellteam.harness-entries.v1");
   assert.equal(entries.version, version);
   assert.deepEqual(entries.mcpServers["approval-box"].codex.args, [join(profile, "runtime", version, "cli.mjs"), "mcp"]);
+  assert.deepEqual(entries.mcpServers["approval-box"].antigravity, {
+    command: entries.mcpServers["approval-box"].cursor.command,
+    args: [join(profile, "runtime", version, "cli.mjs"), "mcp"],
+  });
   assert.ok(!JSON.stringify(entries).includes("synthetic-launcher-fixture"));
   assert.deepEqual(readdirSync(profile).sort(), ["bin", "config.json", "runtime"]);
   // Update an existing executable through the installed CLI, preserving the profile.

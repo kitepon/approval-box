@@ -101,8 +101,8 @@ const hookRuntime = (kind: "claude" | "cursor") => ({ command: stableNode(), scr
 const cursorHookEntry = () => ({ command: steer.cursorParentHookCommand(hookRuntime("cursor")), timeout: 15 });
 
 /**
- * BellTeam's bellteam.harness-entries.v1 (v1.1, docs/architecture/harness-entries.md): exactly the native entries registerTools()
- * writes, for a host that is the single writer of the CLI files. Built from the same pieces, so the two cannot drift.
+ * Native entries for a host that owns the CLI files, including its Antigravity registration.
+ * See docs/architecture/harness-entries.md.
  */
 export function harnessEntries() {
   return {
@@ -115,6 +115,7 @@ export function harnessEntries() {
         codex: { ...registration(), env_vars: CODEX_ENV_VARS },
         cursor: registration(),
         grok: registration(),
+        antigravity: registration(),
       },
     },
     hooks: {
