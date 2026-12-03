@@ -1,4 +1,3 @@
-import { getCookie } from "hono/cookie";
 import { LOCALES } from "./locales.ts";
 import { requestLocale } from "./locale.ts";
 import { Diagnostics, diagnosticsAdmin, readDiagnostic } from "./diagnostics.ts";
@@ -18,14 +17,13 @@ import { Decisions, amendSchema, answerSchema, createSchema, routeSchema } from 
 import { now } from "./ids.ts";
 import { type RemoteMcpOptions, remoteMcpHandler } from "./remote-mcp.ts";
 import { vaultOf } from "./seal.ts";
-import { LoginBillingError, type Checked } from "@kitepon/login-billing/server";
 import { getConnInfo } from "@hono/node-server/conninfo";
-import { type Library, PRODUCT_ID, rateLimiter } from "./lb.ts";
+import { rateLimiter } from "./lb.ts";
 import { type AppKeyholes, KeyholeError, SIGNED_HEADER } from "./keyholes.ts";
 import { exportAccount } from "./export.ts";
 import { type AppLinks, appleAppSiteAssociation, assetLinks } from "./applinks.ts";
 
-export type Services = { db: Db; accounts: Accounts; decisions: Decisions; events: EventHub; publicUrl: string; diagnosticsAdminToken?: string; diagnosticsAdminTokenSha256?: string; attachments?: Attachments; appStore?: AppStore; play?: Play; appleAudiences?: string[]; googleAudiences?: string[]; idKeys?: KeySource; webLogin?: { google_client_id?: string; apple_services_id?: string }; remoteMcp?: RemoteMcpOptions; shutdown?: AbortSignal; library?: Library; peerChannel?: { forgetAccount(k: string): void; connectionRemoved(k: string, connectionId: string): void }; appLinks?: AppLinks; keyholes?: AppKeyholes };
+export type Services = { db: Db; accounts: Accounts; decisions: Decisions; events: EventHub; publicUrl: string; diagnosticsAdminToken?: string; diagnosticsAdminTokenSha256?: string; attachments?: Attachments; appStore?: AppStore; play?: Play; appleAudiences?: string[]; googleAudiences?: string[]; idKeys?: KeySource; webLogin?: { google_client_id?: string; apple_services_id?: string }; remoteMcp?: RemoteMcpOptions; shutdown?: AbortSignal; peerChannel?: { forgetAccount(k: string): void; connectionRemoved(k: string, connectionId: string): void }; appLinks?: AppLinks; keyholes?: AppKeyholes };
 
 const PARENT_REQUIRED = "AIとの接続は、スマホ（iPhone・iPad・Android）のアプリでQRコードを読み取って承認してください。";
 
@@ -39,14 +37,10 @@ const CLIENT_ROUTES: [string, RegExp][] = [
   ["GET", /^\/me$/],
 ];
 
-/** 共有ライブラリの通行証で、契約が要る経路（G1）。申請の一覧・開く・答える・保留・消す・添付、更新の知らせ。 */
 /** /events を Last-Event-ID なしで張った時に流す直近の幅。知らせは一覧を取り直す合図なので、古い履歴は要らない。 */
 const FRESH_CONNECT_WINDOW_MS = 60_000;
-const PAID_ROUTES = [/^\/decisions(\/|$)/, /^\/events$/];
-/** 契約が無くても通す、セットアップ確認の申請を読む・答える経路。 */
-const SETUP_ROUTES: [string, RegExp][] = [["GET", /^\/decisions\/([^/]+)$/], ["POST", /^\/decisions\/([^/]+)\/answer$/]];
 
-/** ライブラリだけで動く時（login-pass.md「library-only mode」）に 410 を返す、個人の識別子を作る・使う旧い入口。 */
+/** 鍵穴モードで動く時に 410 を返す、個人の識別子を作る・使う旧い入口。 */
 const LEGACY_ROUTES = [
   "/v1/auth/apple", "/v1/auth/google", "/v1/auth/link", "/v1/auth/apple/web/start", "/v1/auth/google/web/start", "/auth/apple/callback", "/auth/google/callback",
   "/v1/billing/appstore/verify", "/v1/billing/play/verify", "/v1/appstore/notifications", "/v1/play/notifications",
@@ -184,7 +178,7 @@ function fileResponse(c: Context, meta: Attachment, data: Buffer) {
 }
 
 export function createApp(services: Services, options: { staticHandler?: (c: Context) => Response | Promise<Response> } = {}) {
-  const { accounts, decisions, events, library } = services;
+  const { accounts, decisions, events } = services;
   const files = () => {
     if (!services.attachments) throw new ApiError("not_found", "このサーバーでは添付を使えません。");
     return services.attachments;
@@ -210,21 +204,13 @@ export function createApp(services: Services, options: { staticHandler?: (c: Con
     return c.json(new ApiError("internal", "サーバーで問題が起きました。時間を置いて試してください。").body(locale), 500);
   });
 
-  // 共有ライブラリ（login-billing）の受け口。署名・QR・通行証の更新など、wire v1の経路は全部ここで答える。
-  if (library) {
-    app.use("/auth/v1/*", async (c, next) => {
-      if (!library.allow(c.req.path, clientKey(c))) return library.handler.errorResponse("rate_limited", c.req.raw);
-      return (await library.handler.handle(c.req.raw)) ?? next();
-    });
-    // 旧い入口は、下の今までの処理より先に登録して閉じる（セルフホストでライブラリを使わない時は今まで通り）。
-    for (const path of LEGACY_ROUTES) app.post(path, () => { throw new ApiError("gone", "この入口はもう使えません。アプリを新しい版にしてください。"); });
-  }
-
   // Mount the library’s keyhole routes before the /v1 device check so a key can reach start and accept before joining.
   const keyholes = services.keyholes;
   // Signed /v1 requests per source (a device's normal traffic; the cheaper checks before the signature).
   const allowSigned = rateLimiter(240, 60_000);
   if (keyholes) {
+    // 旧い個人識別子の入口は、下の今までの処理より先に登録して閉じる（セルフホストで鍵穴を使わない時は今まで通り）。
+    for (const path of LEGACY_ROUTES) app.post(path, () => { throw new ApiError("gone", "この入口はもう使えません。アプリを新しい版にしてください。"); });
     const allow = rateLimiter(30, 60_000);
     app.all("/v1/keys/:route{start|accept|admit|others|leave|me|recovery|recover}", async (c) => {
       if (!allow(clientKey(c))) throw new ApiError("rate_limited", "回数が多すぎます。少し待ってから試してください。", {}, 60);
@@ -259,7 +245,7 @@ export function createApp(services: Services, options: { staticHandler?: (c: Con
   // peer_channel: /pc/v1 が置かれている（コネクタは、これと鍵の登録がそろった時だけ peer-channel の道を使う。c8c）。
   app.get("/v1/auth/config", (c) => c.json({
     ...(services.webLogin ?? {}),
-    library_login: !!library,
+    library_login: false,
     peer_channel: !!services.peerChannel,
     ...(keyholes && { recovery_audiences: { apple: services.appleAudiences ?? [], google: services.googleAudiences ?? [] } }),
   }));
@@ -327,7 +313,7 @@ export function createApp(services: Services, options: { staticHandler?: (c: Con
     return c.json(accounts.redeemAppCode(input.code, input.code_verifier));
   });
 
-  const v1 = new Hono<{ Variables: { userId: string; clientSessionId: string | undefined; pass: Checked | undefined; keyhole: string | undefined; role: "parent" | "child" | undefined } }>();
+  const v1 = new Hono<{ Variables: { userId: string; clientSessionId: string | undefined; keyhole: string | undefined; role: "parent" | "child" | undefined } }>();
   v1.use("*", async (c, next) => {
     const path = c.req.path.slice("/v1".length);
     // The new form: a request signed with the device's library key -> the entry is the account. No paid gate: the paid check is on each device.
@@ -353,33 +339,12 @@ export function createApp(services: Services, options: { staticHandler?: (c: Con
       c.set("role", who.role);
       return next();
     }
-    // ライブラリを使う時は、先にライブラリの通行証（Bearerかcookie）として確かめる。通行証でなければ（pass_invalid）、今までのsessionとして扱う。
-    const pass = library ? await library.handler.authenticate(c.req.raw).catch((error: unknown) => {
-      if (!(error instanceof LoginBillingError)) throw error;
-      return error.code === "pass_invalid" ? undefined : library.handler.errorResponse(error.code, c.req.raw);
-    }) : undefined;
-    if (pass instanceof Response) return pass;
-    if (pass) {
-      accounts.ensureUser(pass.k);
-      // 更新された通行証（Login-Billing-Pass、cookieならSet-Cookie）を、この応答に付ける。
-      for (const [name, value] of pass.headers) if (name !== "set-cookie") c.header(name, value);
-      for (const cookie of pass.headers.getSetCookie()) c.header("set-cookie", cookie, { append: true });
-      // G1: 契約（またはexemptのK）が要る経路。セットアップ確認の申請を読む・答えるだけは契約なしで通す。
-      if (PAID_ROUTES.some((p) => p.test(path)) && !pass.entitlements.some((e) => e.productId === PRODUCT_ID)
-        && !SETUP_ROUTES.some(([method, p]) => method === c.req.method && get<{ test: number }>(services.db, "select test from decisions where id = ? and user_id = ?", p.exec(path)?.[1] ?? "", pass.k)?.test)) {
-        throw new ApiError("subscription_expired", "Approval Boxの契約がありません。iPhone・Mac・Android のアプリで契約してください。");
-      }
-      c.set("userId", pass.k);
-      c.set("pass", pass);
-      return next();
-    }
     const auth = accounts.authenticate(bearer(c));
-    // ライブラリだけで動く時、通行証でないBearerは登録クライアントのsession（BellTeam）だけ。旧いログインのsessionは使えない。
-    if (library && !auth.client) throw new ApiError("unauthorized", "ログインの期限が切れました。もう一度ログインしてください。");
+    // 鍵穴モードの時、署名なし Bearer は登録クライアントの session（BellTeam）だけ。旧いログインの session は使えない。
+    if (keyholes && !auth.client) throw new ApiError("unauthorized", "ログインの期限が切れました。もう一度ログインしてください。");
     if (auth.client) {
       // 登録クライアントのsessionが通れるのは許可表の経路だけ（docs/bellteam-client.md）。ログインのsessionは制限しない。
       if (!CLIENT_ROUTES.some(([method, p]) => method === c.req.method && p.test(path))) throw new ApiError("forbidden", "この許可では、このAPIは使えません。");
-      // G2: ライブラリが「契約なし」と覚えているアカウントは、/me 以外を402にする。
       if (path !== "/me") accounts.assertContract(auth.userId);
     }
     c.set("userId", auth.userId);
@@ -502,7 +467,7 @@ export function createApp(services: Services, options: { staticHandler?: (c: Con
   });
   v1.post("/pairing/:id/reject", (c) => idempotent(c, services, c.get("userId"), () => { accounts.rejectPairing(c.get("userId"), c.req.param("id")); return { ok: true }; }));
 
-  v1.get("/me", (c) => c.json(accounts.me(c.get("userId"), c.get("pass")?.entitlements, !!c.get("keyhole"))));
+  v1.get("/me", (c) => c.json(accounts.me(c.get("userId"), undefined, !!c.get("keyhole"))));
   // 自分のアカウントに保存している全ての写し。どの端末でも（契約が切れていても）取れる。
   v1.get("/me/export", async (c) => {
     const day = now().slice(0, 10).replaceAll("-", "");
@@ -515,9 +480,6 @@ export function createApp(services: Services, options: { staticHandler?: (c: Con
     // A signed request erases nothing here: keyholes are the library's, and a device leaves through the library's keys/leave. The entry's
     // content goes when the library reports the last keyhole gone (emptied) or after 90 days unused.
     if (c.get("keyhole")) throw new ApiError("conflict", "この端末のサインアウト（keys/leave）で消してください。最後の端末が抜けた時にサーバーの記録も消えます。");
-    // 通行証で入った時は、消す前にこのアカウントの全端末のログインを止める（契約 1.32 endAllLogins、ミント 2026-11-23）。端末の後追いのサインアウトが失敗しても、他の端末が残っていても、消したアカウントの通行証は残らない。止められなければ何も消さない。
-    const token = c.get("pass") && library ? bearer(c) ?? getCookie(c, "__Host-lb_pass") : undefined;
-    if (token) await library!.lb.endAllLogins(token);
     const ids = services.attachments?.userFileIds(userId) ?? [];
     tx(services.db, () => {
       accounts.deleteUser(userId);
@@ -525,26 +487,6 @@ export function createApp(services: Services, options: { staticHandler?: (c: Con
     });
     services.peerChannel?.forgetAccount(userId); // peer-channel の登録の写し（公開鍵だけ）も消し、その K の接続を閉じる
     return c.json({ ok: true });
-  });
-  // Migration (local-form.md): the old pass in Authorization and a signed request together move every row of K to the entry, once.
-  v1.post("/me/move-to-entry", async (c) => {
-    if (!c.get("keyhole")) throw new ApiError("unauthorized", "端末の鍵で署名した要求が要ります。アプリを新しい版にしてください。");
-    const entry = c.get("userId");
-    const token = bearer(c);
-    const pass = library && token ? await library.handler.authenticate(new Request(c.req.raw.url, { headers: { authorization: `Bearer ${token}` } })).catch((error: unknown) => {
-      if (error instanceof LoginBillingError) return undefined;
-      throw error;
-    }) : undefined;
-    // On the keyholes' chain: if a join took this entry away since verify, answer 409 and the device retries as its new entry.
-    // Once-only without keeping K: the move deletes K's users row, so a second call finds nothing to move.
-    const moved = !!pass && await keyholes!.entries.serial(() => {
-      if (!get(services.db, "select 1 from users where id = ?", entry)) throw new ApiError("conflict", "端末の登録が変わりました。もう一度試してください。");
-      return keyholes!.entries.move(pass.k, entry, true);
-    });
-    if (!moved) return c.json({ entry, moved: false });
-    // The old pass of this device has done its work; end that one login (its peer-channel sockets close through onPassEnded). The move stands if this fails.
-    await library!.lb.signOut(token!).catch(() => console.error("approval-box-server: move_to_entry_signout_failed"));
-    return c.json({ entry, moved: true });
   });
   v1.get("/me/settings", (c) => c.json(accounts.settings(c.get("userId"))));
   v1.patch("/me/settings", async (c) => {

@@ -1,6 +1,21 @@
-# Approval Box login and billing with the shared library (adoption order, phases A-C)
+# Approval Box login and billing with the shared library
 
-**Superseded (2026-11-24, contract 1.42): the operator form described here retires. The target is [local-form.md](local-form.md); this page keeps describing what runs until that move ships.**
+**s01b (2026-12-03): the retired 0.22.4 operator form (`createLibrary`, `/auth/v1/*`, `lb_kv`, `POST /v1/me/move-to-entry`, `LB_*` secrets, `rekeyToK`, `purgeLegacy`) has been removed from `approval-box-server`.** Schema migration 21 drops `lb_kv`. Production runs exclusively on login-billing 0.29.3 keyholes (`createAppKeyholes` via `login-billing-029`, `/v1/keys/*`, `Login-Billing-Key` signed requests) plus registered-client sessions (BellTeam). When `keyholes` is mounted, legacy personal-identifier routes (`LEGACY_ROUTES`) return 410 `gone` and unsigned non-client Bearer tokens return 401 `unauthorized`. Self-hosted servers without `keyholes` keep the legacy routes unchanged.
+
+## Current data flow (s01b)
+
+```mermaid
+flowchart LR
+  N[iOS / Mac / Android / Linux / Web apps: library keyholes] -->|/v1/keys/start, accept, admit, others, leave, me, recovery, recover| KH[keyholes handle, before /v1]
+  KH <--> KS[(keyholes, keyhole_used)]
+  KH -.->|events: removed, joined, emptied| EV[entries: drop push tokens, move rows, erase]
+  N -->|signed request: login-billing-key| SV["/v1 and /pc/v1: keyholes verify -> entry, no paid gate"]
+  SV -->|entry| C[(content under entry)]
+  BT[BellTeam registered-client session] -->|Bearer session| SV
+  O[old app versions] -->|410 gone| X[LEGACY_ROUTES]
+```
+
+## Archived history (phases A-C, retired)
 
 Owner: Nayuta (bot-4366a50b). Status: production step 1 of reading 3 (2026-11-22): library 0.18.2 (accepted by Mint 2026-11-23 00:03 JST; contract 1.27 completes a Google client id without .apps.googleusercontent.com); old QR handoff stays on, web sign-in configured (Google Web client and Apple Services ID), so the server accepts both flows. Adoption plan, 2026-11-20, chart login-billing/baseline-20261120/t13-ab-plan; phase A (server, compatible) implemented on branch feat/library-adoption-a-20261120 (code: packages/server/src/lb.ts, rekey.ts, export.ts); production in library mode since 2026-11-21 20:32 JST; phase C built as **library-only mode** on branch feat/lb-071-library-only-20261121 (2026-11-21, library 0.7.1): when library mode is on, the old personal-identifier routes answer 410 and their rows are purged once; self-hosted servers without the LB keys keep the old paths unchanged. The mechanism is the shared login & billing library ([contract v1](/srv/bellteam/bots/bot-137fd092/docs/login-billing/library-contract.md), builder Prim, owner Mint) implementing [design-qr-pass.md](/srv/bellteam/bots/bot-137fd092/docs/login-billing/design-qr-pass.md) and the Owner's baseline (App Store + Google Play only, Apple + Google sign-in only, no linking, Stripe abolished, pass 14 days sliding, stopping one device, no QR login before a contract). Approval Box builds none of the mechanism itself; it mounts the library and keeps its product content under K. This page replaces the in-product design of PR #46.
 
