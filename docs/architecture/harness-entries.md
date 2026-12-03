@@ -2,14 +2,14 @@
 
 Public interface: `approval-box harness-entries --json`, invoked through the stable executable (`<profile>/bin/approval-box`, `/home/bell/.approval-box/bin/approval-box` for BellTeam). Consumer contract: BellTeam `docs/architecture/modules/runtime/cli-registration.md`, "One writer per CLI file" (bd14, PR kitepon/BellTeam#1396), schema `bellteam.harness-entries.v1`, shape "E1 v1.1" (PR head 35c8bc23): native entries per harness, verbatim.
 
-It prints the MCP server, hooks and Cursor tool permissions that `setup`/`register` write today, so a host that owns the CLI files (BellTeam) can write them instead. `setup --no-register` then keeps pairing, runtime install, client report and daemon, and writes no CLI file.
+It prints the native MCP entries, hooks and Cursor tool permissions for a host that owns the CLI files (BellTeam). The Antigravity MCP entry is available through this export for host-managed installation. `setup --no-register` keeps pairing, runtime install, client report and daemon while leaving CLI configuration to the host.
 
 ## Function contract
 
 | Owner / function | Input | Output / caller | Failure and next transition |
 | --- | --- | --- | --- |
 | CLI `harness-entries --json` | Explicit argv; the installed versioned runtime it runs from | One JSON object and newline on stdout, exit 0. Reads no config, state or credential; no network; writes nothing | Wrong argv: exit 1, usage on stderr. Not running from `<profile>/runtime/<version>` (npx cache, source tree): exit 1 `APPROVAL_BOX_RUNTIME_NOT_INSTALLED`, empty stdout, because the printed paths would vanish with the cache (protection: registering a wrong target). `install-runtime` then invoking the stable executable succeeds |
-| `harness.ts harnessEntries()` | `registration()`, steer `claudeParentHookEntries` / `cursorParentHookCommand`, `CURSOR_TOOLS`, `CODEX_ENV_VARS`, `HOOK_FILES` | The native values `registerTools()` writes, per harness | Pure; shares every builder with `register`, so the two cannot drift |
+| `harness.ts harnessEntries()` | `registration()`, steer `claudeParentHookEntries` / `cursorParentHookCommand`, `CURSOR_TOOLS`, `CODEX_ENV_VARS`, `HOOK_FILES` | Native entries used by `registerTools()` and the Antigravity stdio entry for host-managed registration | Pure; uses the shared registration builder |
 | CLI `setup --no-register` | Same as `setup` | Runtime install, pairing/config, `register` with no targets (only the daemon start), `PUT /connection/clients` | Same failures as `setup`; no CLI file is read or written |
 | CLI `use-hosted --socket <path>` / `--off` (a514n) | A socket path the seat user can open | Writes/removes `hosted.json` in the seat's home; the entries above stay the same, the MCP and daemon they start then use that socket (see peer-channel-adoption.md section 7, "Seats on a hosted daemon") | Wrong argv: exit 1 |
 | BellTeam CLI registration (Molly, bd14) | Captured stdout | Writes MCP through each CLI's public command, hooks/permissions through its atomic writer, merged by product | Missing/invalid output keeps that product's last good entries (BellTeam-owned) |
@@ -22,7 +22,8 @@ Output (paths from the runtime that prints them; `<node>` is the stable node exe
    "claude":{"type":"stdio","command":"<node>","args":["<runtime>/cli.mjs","mcp"]},
    "codex":{"command":"<node>","args":["<runtime>/cli.mjs","mcp"],"env_vars":["CODEX_HOME"]},
    "cursor":{"command":"<node>","args":["<runtime>/cli.mjs","mcp"]},
-   "grok":{"command":"<node>","args":["<runtime>/cli.mjs","mcp"]}}},
+   "grok":{"command":"<node>","args":["<runtime>/cli.mjs","mcp"]},
+   "antigravity":{"command":"<node>","args":["<runtime>/cli.mjs","mcp"]}}},
  "hooks":{
   "claude":{"PreToolUse":[{"matcher":"^mcp__approval-box__(request_decision|setup_test|amend_decision|resume_decision)$","hooks":[{"type":"command","command":"exec '<node>' '<runtime>/approval-box-claude-hook.mjs'","timeout":15}]}],
             "PostToolUse":[{"matcher":"<same>","hooks":[{"type":"command","command":"<same>","asyncRewake":true,"timeout":86400}]}],
@@ -35,7 +36,7 @@ Output (paths from the runtime that prints them; `<node>` is the stable node exe
  "owns":{"commandIncludes":["approval-box-claude-hook.mjs","approval-box-cursor-hook.mjs"]}}
 ```
 
-Every value is the one `register` writes: Claude MCP and hooks (`mergeClaudeParentHooks`), Codex `mcp_servers.approval-box` (`config/batchWrite`; `env_vars` are names, the seat supplies `CODEX_HOME`), Cursor `mcp.json`, hooks (`mergeCursorParentHooks`) and `cli-config.json` `permissions.allow`, Grok `grok mcp add` with command/args. No Codex or Grok hooks (Codex answers go through Aiterm's shared Steer), no settings. `owns.commandIncludes` lets the host recognise hooks an older version wrote from another `runtime/<version>`. Instruction files are not part of E1 (BellTeam's rules carry the sentence; `--no-instructions`). No secret is read or printed.
+The export shares builders with `register` for Claude MCP and hooks (`mergeClaudeParentHooks`), Codex `mcp_servers.approval-box` (`config/batchWrite`; `env_vars` forwards the name `CODEX_HOME`), Cursor `mcp.json`, hooks (`mergeCursorParentHooks`) and `cli-config.json` `permissions.allow`, and Grok `grok mcp add`. The Antigravity entry uses the same stdio command and arguments. BellTeam writes it to the seat's `~/.gemini/config/mcp_config.json` and a restarted seat reads it. It uses the existing generic MCP answer flow and BellTeam requester wake. Codex answers go through Aiterm's shared Steer. `owns.commandIncludes` lets the host recognise hooks an older runtime wrote. The export contains no credentials.
 
 ## Data flow
 
@@ -46,6 +47,8 @@ flowchart LR
   H -->|bellteam.harness-entries.v1 on stdout| B[BellTeam CLI registration]
   B -->|claude mcp add-json / codex batchWrite / grok mcp add| F1[CLI-owned MCP files]
   B -->|atomic writer| F2[hooks.json / settings.json / cursor mcp.json, cli-config.json]
+  B -->|atomic writer| G[Antigravity mcp_config.json]
+  G -->|seat start| M[Approval Box stdio MCP]
   S[setup --no-register] --> R
   S -->|pair, PUT clients, daemon| A[Approval Box server / daemon]
   U[setup without the flag: users outside BellTeam] -->|register: writes CLI files itself| F1
@@ -56,4 +59,4 @@ Switchover (BellTeam contract steps 1-3): (1) this release publishes E1; (2) Bel
 
 ## Verification scope
 
-Synthetic homes only: E1 equals what `register` writes for Claude and Cursor (same builders; Codex `env_vars` and Grok args share the constants), no credential or config is read, argv/runtime errors leave stdout empty, `setup --no-register` passes no target to `register`. The bundle check runs the stable executable from a temporary installed runtime. Real seat files are BellTeam's step 2.
+Synthetic homes cover parity with `register` for Claude and Cursor, the native Antigravity command and arguments, and empty stdout on invalid argv or an uninstalled runtime. The bundle check runs the stable executable from a temporary installed runtime. BellTeam verifies the managed entry and tool discovery on the target seat. Answer delivery is verified separately through the requesting seat.
