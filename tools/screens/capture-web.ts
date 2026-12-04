@@ -43,7 +43,7 @@ const checks = [{ connection_id: "c-pc", client: "claude-code", status: "passed"
 
 // ---- the stub --------------------------------------------------------------------------------------------------
 // The browser is a child device (login-billing 0.28.1 browser part): the library is real (its key in IndexedDB, every /v1 request signed);
-// the server and Google's pop-up are stubbed. "signedIn" is a kept key that keys/me answers as admitted.
+// the server and Google's sign-in page are stubbed. "signedIn" is a kept key that keys/me answers as admitted.
 type Opts = {
   config?: Json; signedIn?: boolean; me?: Json; open?: Json[]; closed?: Json[]; connections?: Json[]; deleteFails?: boolean; pairing?: Json; stallConfig?: boolean; tombstone?: string;
 };
@@ -54,7 +54,7 @@ const b64u = (s: string) => Buffer.from(s).toString("base64url");
 async function install(context: BrowserContext, o: Opts): Promise<Stub> {
   const s: Stub = { events: 0, tokens: 0, signedIn: o.signedIn ?? false, leaves: 0, deletes: [], answers: [], exports: 0, claims: [], stored: [], authorization: [], keys: [] };
   await context.route((url) => url.hostname !== "127.0.0.1", (route) => route.abort());
-  // Google's pop-up answers at once with a token for the nonce it was asked (the phone checks a real one; the browser only reads it).
+  // Google's sign-in page sends the tab back at once with a token for the nonce it was asked (the phone checks a real one; the browser only reads it).
   await context.route("https://accounts.google.com/**", (route) => {
     const q = new URL(route.request().url()).searchParams;
     const token = [b64u('{"alg":"none"}'), b64u(JSON.stringify({ sub: "capture-sub", nonce: q.get("nonce") })), "sig"].join(".");

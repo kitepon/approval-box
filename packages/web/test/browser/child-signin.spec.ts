@@ -19,7 +19,7 @@ test("S1: Google or Apple per /auth/config, the first-time steps, legal links an
   expect(s.calls).toEqual([]);
 });
 
-test("S2: Google in the pop-up, then a QR of 700 px or more with plain guidance; the phone's admission opens the inbox; every /v1 call is signed, never a Bearer", async ({ page }) => {
+test("S2: Google in the same tab, then a QR of 700 px or more with plain guidance; the phone's admission opens the inbox; every /v1 call is signed, never a Bearer", async ({ page }) => {
   const s = await stubServer(page, { open: [decision("K-1")] });
   await page.goto("/");
   await page.getByRole("button", { name: "Sign in with Google" }).click();

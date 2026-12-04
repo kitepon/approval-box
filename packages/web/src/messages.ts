@@ -121,7 +121,6 @@ export const en = {
   "相談": "Request",
   "この端末の時計がずれています。時計を合わせてから、もう一度試してください。": "This device's clock is off. Set the clock correctly, then try again.",
   "QRの期限が切れました。もう一度ログインしてください。": "The QR code has expired. Please sign in again.",
-  "ポップアップが止められました。このページのポップアップを許可してから、もう一度押してください。": "The pop-up was blocked. Allow pop-ups for this page, then press the button again.",
   "同じアカウントの iPhone の決裁箱でこの QR を読んでください": "Scan this QR code with Approval Box on the iPhone of the same account",
   "Google か Apple でログインすると QR が出ます。同じアカウントの iPhone の決裁箱でその QR を読むと、このブラウザが使えるようになります。": "Sign in with Google or Apple to get a QR code. Scan it with Approval Box on the iPhone of the same account, and this browser is ready to use.",
   "Googleでログイン": "Sign in with Google",

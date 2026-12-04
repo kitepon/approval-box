@@ -3,12 +3,19 @@ import { useEffect, useState } from "preact/hooks";
 import { CopyLine } from "./copyline";
 import { browserDevice } from "./device.ts";
 import { locale, t } from "./i18n.ts";
-import { type Config, loadAppleScript, loginConfig, signInOnDevice } from "./idlogin";
+import { type Config, loginConfig, redirectOptions } from "./idlogin";
 import { LanguagePicker } from "./language";
 
 export const INSTALL = "npx -y approval-box@latest setup";
 /** The QR's life: the browser's consent in it lasts 10 minutes (login-billing 1.59). */
 const QR_MS = 600_000;
+const BACK = "approval-box.signin-from"; // the address the sign-in started on (a /pair link), restored after the provider's return
+function goBack() {
+  const to = sessionStorage.getItem(BACK) ?? "/";
+  sessionStorage.removeItem(BACK);
+  history.replaceState(null, "", to.startsWith("/") && !to.startsWith("//") ? to : "/");
+  dispatchEvent(new PopStateEvent("popstate")); // the router reads the address again
+}
 const POLL_MS = 3000; // keys/me is limited to 30 calls a minute per source with the other keys routes
 
 const untilText = (ms: number) => new Intl.DateTimeFormat(locale(), { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(ms));
@@ -28,7 +35,13 @@ export function Login({ reason, onLogin }: { reason: string | null; onLogin: (wh
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => { loginConfig().then(setConfig); }, []);
-  useEffect(() => { if (config?.apple_services_id) loadAppleScript().catch(() => {}); }, [config]);
+  // Back from the provider (login-billing 1.67): the QR of the request this tab started, or nothing to finish.
+  useEffect(() => {
+    browserDevice().finishRequest().then((request) => {
+      if (location.pathname.startsWith("/auth/")) goBack(); // the callback address is only the way back
+      if (request) setQr({ svg: request.svg, text: request.qr, until: Date.now() + QR_MS });
+    }, () => { goBack(); setError(t("ログインできませんでした。")); });
+  }, []);
 
   useEffect(() => {
     if (!qr) return;
@@ -52,15 +65,9 @@ export function Login({ reason, onLogin }: { reason: string | null; onLogin: (wh
   async function start(provider: Provider) {
     setError(null);
     setBusy(true);
-    try {
-      const request = await browserDevice().makeRequest({ provider, signIn: (nonce) => signInOnDevice(config!, provider, nonce) });
-      setQr({ svg: request.svg, text: request.qr, until: Date.now() + QR_MS });
-    } catch (e) {
-      const code = (e as { code?: string }).code;
-      if (code !== "popup_closed") setError(code === "popup_blocked" ? t("ポップアップが止められました。このページのポップアップを許可してから、もう一度押してください。") : t("ログインできませんでした。"));
-    } finally {
-      setBusy(false);
-    }
+    // This tab leaves for the provider; the effect above finishes on the way back.
+    try { sessionStorage.setItem(BACK, location.pathname + location.search); await browserDevice().startRequest(redirectOptions(config!, provider)); }
+    catch { setError(t("ログインできませんでした。")); setBusy(false); }
   }
 
   if (qr) return (
