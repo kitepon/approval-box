@@ -7,7 +7,6 @@ import { LanguagePicker } from "../language";
 import { linkProps } from "../router";
 import { bump, loadMe, localHistory, useResource } from "../store";
 import { dateOnly, planStatus } from "../format";
-import { DeviceRecovery } from "./DeviceRecovery.tsx";
 
 /** S8 設定。節の順は docs/architecture/screens.md のとおり。Webには通知が無いので、「通知」の節はその旨だけを言う。
  * The browser is a child device: it cannot buy, and it cannot delete the account (a signed DELETE /me is 409); it leaves with ログアウト. */
@@ -51,7 +50,7 @@ export function Settings() {
       )}
       <div class="panel">
         <h2>{t("ほかの端末")}</h2>
-        <DeviceRecovery />
+        <p class="muted">{t("この端末は、ほかの端末をログインさせられません。止めるときは、承認したスマホの 設定 → ほかの端末 から止めます。")}</p>{/* login-billing 0.30.3: a browser is never a parent */}
       </div>
       <div class="panel">
         <h2>{t("通知")}</h2>
