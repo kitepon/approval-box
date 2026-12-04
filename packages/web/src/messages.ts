@@ -62,6 +62,7 @@ export const en = {
   "iPhone・iPad・Mac または Android の決裁箱で、Apple または Google でログインし、設定 → 契約 から契約します。": "In the Approval Box app on iPhone, iPad, Mac or Android, sign in with Apple or Google, then subscribe from Settings → Subscription.",
   "PCでコマンドを実行して、AIとつなぎます。": "Run a command on your computer to connect your AI.",
   "コマンドをコピー": "Copy command",
+  "コードをコピー": "Copy code",
   "ほかの端末（Linux・ブラウザ・もう一方のスマホ）は、この画面の「スマホの承認でログイン」を押し、契約したスマホの 設定 → ほかの端末をログインさせる で承認します。": "On other devices (Linux, a browser, or your other phone), press “Sign in with phone approval” on this screen, then approve it on the subscribed phone under Settings → Sign in other devices.",
   "プライバシーポリシー": "Privacy Policy",
   "サポート": "Support",

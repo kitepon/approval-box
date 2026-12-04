@@ -54,7 +54,7 @@ When signed out, every URL shows S1 at the same URL; after signing in you stay o
 
 **S1b** banner on S1, only after a signed-in browser got a 401 (a first visit shows no banner): `ログインが切れました。もう一度ログインしてください。` (the key was removed from the phone, or the browser lost it: `not_signed_in`). `login-banner` [390](screenshots/web/login-banner-390.png) [1280](screenshots/web/login-banner-1280.png). A clock that is off (`time_off`) is not a sign-out: the call fails with `この端末の時計がずれています。時計を合わせてから、もう一度試してください。` (and at boot S1 shows that text).
 
-**S2 `スマホの承認を待っています`** login.tsx. `同じアカウントの iPhone の決裁箱でこの QR を読んでください`; the QR (accessible name `QRコード`, 700 px wide: the token is long; on a phone-width screen it scrolls sideways); `HH:MMまで有効` (10 minutes, the browser's consent in the QR); button `やめる` (-> S1). After 10 minutes: S1 with the red `QRの期限が切れました。もう一度ログインしてください。`. Shots: `login-qr` [390](screenshots/web/login-qr-390.png) [1280](screenshots/web/login-qr-1280.png)
+**S2 `スマホの承認を待っています`** login.tsx. `同じアカウントの iPhone の決裁箱でこの QR を読んでください`; the QR (accessible name `QRコード`, 700 px wide: the token is long; on a phone-width screen it scrolls sideways); `HH:MMまで有効` (10 minutes, the browser's consent in the QR); the QR's own text (the `lbw1` link) with `コードをコピー` beside it, so a parent without a camera can paste it (login-billing 1.70 §11.12); button `やめる` (-> S1). After 10 minutes: S1 with the red `QRの期限が切れました。もう一度ログインしてください。`. Shots: `login-qr` [390](screenshots/web/login-qr-390.png) [1280](screenshots/web/login-qr-1280.png)
 
 ### Signed in
 
