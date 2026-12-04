@@ -79,7 +79,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Reject a corrupt archive and a forged checksum manifest
         run: |
-          curl --fail --location --proto '=https' --tlsv1.2 --retry 3 https://nodejs.org/dist/v24.22.1/node-v24.22.1-linux-x64.tar.xz -o "$RUNNER_TEMP/node.tar.xz"
+          curl --fail --location --proto '=https' --tlsv1.2 --retry 3 https://nodejs.org/dist/v24.23.0/node-v24.23.0-linux-x64.tar.xz -o "$RUNNER_TEMP/node.tar.xz"
           sh tools/deploy/node-release/test-verification.sh "$RUNNER_TEMP/node.tar.xz"
       - name: Build and test with the verified production Node runtime
         run: |
@@ -88,9 +88,9 @@ jobs:
           docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --entrypoint node approval-box-runtime -e '
             const tls = require("node:tls");
             const { X509Certificate } = require("node:crypto");
-            if (process.version !== "v24.22.1") throw new Error(process.version);
+            if (process.version !== "v24.23.0") throw new Error(process.version);
             const npm = require("/usr/local/lib/node_modules/npm/package.json").version;
-            if (npm !== "11.21.1") throw new Error(`npm ${npm}`);
+            if (npm !== "11.21.3") throw new Error(`npm ${npm}`);
             const roots = [...tls.rootCertificates, ...tls.getCACertificates("default")];
             if (roots.some(pem => new X509Certificate(pem).fingerprint256.replaceAll(":", "") === "86A1ECBA089C4A8D3BBE2734C612BA341D813E043CF9E8A862CD5C57A36BBE6B")) throw new Error("emSign G3 remains");
           '
