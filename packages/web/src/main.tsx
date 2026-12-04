@@ -98,5 +98,4 @@ function App() {
   );
 }
 
-// The Google and Apple sign-in pop-ups land on /auth/<provider>/callback of this origin; the opener reads the result there and closes it, so nothing runs.
-if (!location.pathname.startsWith("/auth/")) render(<App />, document.getElementById("app")!);
+render(<App />, document.getElementById("app")!);

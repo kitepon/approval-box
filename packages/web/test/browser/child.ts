@@ -1,7 +1,7 @@
 import type { Page, Route } from "@playwright/test";
 
 // A stubbed server for the browser as a child device (login-billing 0.28.1 browser part). The library is real: the key is made in
-// IndexedDB and every /v1 request is signed with it. Only the server and Google's pop-up are stubbed.
+// IndexedDB and every /v1 request is signed with it. Only the server and Google's sign-in page are stubbed.
 export type Decision = Record<string, unknown>;
 export const decision = (id: string, o: Decision = {}): Decision => ({
   id, title: `title ${id}`, context: "context", options: [{ id: "a", label: "Option A" }, { id: "b", label: "Option B" }], urgency: "normal",
@@ -22,7 +22,7 @@ const b64u = (s: string) => Buffer.from(s).toString("base64url");
 export async function stubServer(page: Page, o: Partial<Server> = {}): Promise<Server> {
   const s: Server = { admitted: false, open: [], files: new Map(), closed: [], views: new Map(), stored: [], leaves: 0, calls: [], config: { google_client_id: "web.apps.googleusercontent.com" }, lookup: { pairing_id: "p1", device_name: "BellTeam on box", clients: [], client: "bellteam", client_name: "BellTeam" }, ...o };
   const context = page.context();
-  // Google's pop-up: answers at once with an id token for the nonce it was asked (the phone checks a real token; the browser only reads it).
+  // Google's sign-in page: sends this tab back at once with an id token for the nonce it was asked (the phone checks a real token; the browser only reads it).
   await context.route("https://accounts.google.com/**", (route) => {
     const q = new URL(route.request().url()).searchParams;
     const token = [b64u('{"alg":"none"}'), b64u(JSON.stringify({ sub: "google-sub-1", nonce: q.get("nonce") })), "sig"].join(".");
