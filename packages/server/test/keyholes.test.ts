@@ -276,7 +276,7 @@ test("events: a failing handler is logged as one code line and not thrown", () =
   assert.deepEqual(lines, ["approval-box-server: keyhole_event_failed emptied"]);
 });
 
-test("retention: the content of entries unused for 90 days is erased, never their keyholes; recent ones stay", () => {
+test("retention: an entry unused for 90 days is erased with its keyholes in the same write; recent ones stay", () => {
   let at = Date.parse("2026-11-24T00:00:00Z");
   const x = setup({ now: () => at });
   for (const e of ["OLD", "NEW"]) { x.entries.signedIn(e); insertDecision(x.db, e, `K-${e}`); run(x.db, "insert into keyholes (key, entry, role) values (?, ?, 'parent')", `k-${e}`, e); }
@@ -285,7 +285,7 @@ test("retention: the content of entries unused for 90 days is erased, never thei
   at += 31 * 86400_000;
   assert.equal(x.entries.sweep(), 1);
   assert.equal(get(x.db, "select 1 from users where id = 'OLD'"), undefined);
-  assert.ok(get(x.db, "select 1 from keyholes where entry = 'OLD'"));
+  assert.equal(get(x.db, "select 1 from keyholes where entry = 'OLD'"), undefined);
   assert.ok(get(x.db, "select 1 from decisions where id = 'K-NEW'"));
   assert.ok(get(x.db, "select 1 from keyholes where entry = 'NEW'"));
   assert.deepEqual(x.pc.forgotten, ["OLD"]);
