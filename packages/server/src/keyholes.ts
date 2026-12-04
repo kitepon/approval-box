@@ -2,7 +2,7 @@
 // Its 0.29.3 development pin uses the existing KeyholeStore and issues removed for each old parent after commit.
 // Shape: docs/architecture/local-form.md (target) and docs/architecture/login-pass.md (what runs). The server knows a device only as
 // { entry, key, role }; the entry is the account (users.id). Nothing here logs an entry, a key or a body. The server never keeps K beside an
-// entry (contract 11.3) and never writes the keyholes table outside the library's store calls.
+// entry (contract 11.3) and never writes the keyholes table outside the library's store calls, but for the retention erase (contract §11.7).
 import { createKeyholes, KeyholeError, type Keyhole, type KeyholeEvent, type KeyholeOps, type KeyholeRequest, type KeyholeRole, type KeyholeStore } from "login-billing-029/server";
 import type { Accounts } from "./accounts.ts";
 import type { Attachments } from "./attachments.ts";
@@ -114,13 +114,14 @@ export function createEntries(input: EntriesInput) {
     });
   }
 
-  /** Erases an entry's content as account deletion does (rows, files, peer-channel mirror). Keyholes are the library's: never written here. */
-  function erase(entry: string) {
+  /** Erases an entry's content as account deletion does (rows, files, peer-channel mirror). withKeyholes: its keyholes go in the same transaction (the retention sweep, contract §11.7). */
+  function erase(entry: string, withKeyholes = false) {
     const ids = attachments?.userFileIds(entry) ?? [];
     tx(db, () => {
       accounts.deleteUser(entry);
       attachments?.eraseFiles(ids);
       run(db, "delete from entries_seen where entry = ?", entry);
+      if (withKeyholes) run(db, "delete from keyholes where entry = ?", entry);
     });
     input.peerChannel?.()?.forgetAccount(entry);
   }
@@ -130,11 +131,11 @@ export function createEntries(input: EntriesInput) {
     return !!get(db, "select 1 from keyholes where key = ? and entry = ?", key, entry);
   }
 
-  /** Erases the content of every entry unused for RETENTION_DAYS (never its keyholes). Returns how many. */
+  /** Erases every entry unused for RETENTION_DAYS, its keyholes in the same write (contract §11.7 "Keyholes go with it"; a returning person signs in again as a new entry). Returns how many. */
   function sweep() {
     const before = new Date(clock() - RETENTION_DAYS * 86400_000).toISOString();
     const stale = all<{ entry: string }>(db, "select entry from entries_seen where last_used_at < ?", before).map((r) => r.entry);
-    for (const entry of stale) erase(entry);
+    for (const entry of stale) erase(entry, true);
     return stale.length;
   }
 
