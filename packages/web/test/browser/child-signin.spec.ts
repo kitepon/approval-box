@@ -27,6 +27,9 @@ test("S2: Google in the pop-up, then a QR of 700 px or more with plain guidance;
   await expect(qr).toBeVisible();
   expect((await qr.boundingBox())!.width).toBeGreaterThanOrEqual(700);
   await expect(page.getByText("Scan this QR code with Approval Box on the iPhone of the same account", { exact: true })).toBeVisible();
+  // login-billing 1.70 §11.12: the QR's own text sits beside it with a copy button
+  await expect(page.locator(".copyline code")).toHaveText(/^https:\/\/.+#lbw1:|lbw1:/);
+  await expect(page.getByRole("button", { name: "Copy code" })).toBeVisible();
   await expect(page.getByText(/^Valid until \d\d:\d\d$/)).toBeVisible();
   await expect(page.getByRole("navigation")).toHaveCount(0);
   s.admitted = true;

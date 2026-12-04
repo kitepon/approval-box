@@ -24,7 +24,7 @@ function Reason({ code }: { code: string }) {
  */
 export function Login({ reason, onLogin }: { reason: string | null; onLogin: (who: { entry: string; role: Role }) => void }) {
   const [config, setConfig] = useState<Config | null>(null);
-  const [qr, setQr] = useState<{ svg: string; until: number } | null>(null);
+  const [qr, setQr] = useState<{ svg: string; text: string; until: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => { loginConfig().then(setConfig); }, []);
@@ -54,7 +54,7 @@ export function Login({ reason, onLogin }: { reason: string | null; onLogin: (wh
     setBusy(true);
     try {
       const request = await browserDevice().makeRequest({ provider, signIn: (nonce) => signInOnDevice(config!, provider, nonce) });
-      setQr({ svg: request.svg, until: Date.now() + QR_MS });
+      setQr({ svg: request.svg, text: request.qr, until: Date.now() + QR_MS });
     } catch (e) {
       const code = (e as { code?: string }).code;
       if (code !== "popup_closed") setError(code === "popup_blocked" ? t("ポップアップが止められました。このページのポップアップを許可してから、もう一度押してください。") : t("ログインできませんでした。"));
@@ -70,6 +70,7 @@ export function Login({ reason, onLogin }: { reason: string | null; onLogin: (wh
         <h2>{t("スマホの承認を待っています")}</h2>
         <p>{t("同じアカウントの iPhone の決裁箱でこの QR を読んでください")}</p>
         <div class="browser-qr" role="img" aria-label={t("QRコード")} dangerouslySetInnerHTML={{ __html: qr.svg }} />
+        <CopyLine text={qr.text} label={t("コードをコピー")} />{/* login-billing 1.70 §11.12: the QR's own text, for a phone without a camera */}
         <p class="muted">{t("{time}まで有効", { time: untilText(qr.until) })}</p>
         <button class="ghost" onClick={() => setQr(null)}>{t("やめる")}</button>
       </div>
