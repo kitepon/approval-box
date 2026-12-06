@@ -6,7 +6,7 @@ import { Decisions } from "../src/decisions.ts";
 import { EventHub } from "../src/events.ts";
 import { createApp } from "../src/http.ts";
 
-function setup(billing: "off" | "store" = "store") {
+async function setup(billing: "off" | "store" = "store") {
   const db = openDb(":memory:");
   const events = new EventHub(db);
   const entitled = new Set<string>(); // 申請を出す試験の利用者は契約済み（課金の対象外）として扱う。契約の有無の試験は appstore/play/api の課金の試験で行う。
@@ -15,7 +15,7 @@ function setup(billing: "off" | "store" = "store") {
   const app = createApp({ db, accounts, decisions, events, publicUrl: "https://kb.test" });
   const userId = accounts.createUser();
   entitled.add(userId);
-  const { session } = accounts.issueSession(userId, "test");
+  const { session } = await accounts.issueSession(userId, "test");
   const call = async (method: string, path: string, opts: { token?: string; body?: unknown; headers?: Record<string, string> } = {}) => {
     const res = await app.request(path, {
       method,
@@ -28,7 +28,7 @@ function setup(billing: "off" | "store" = "store") {
   return { db, app, accounts, call, session, userId, entitled };
 }
 
-async function paired(ctx: ReturnType<typeof setup>) {
+async function paired(ctx: Awaited<ReturnType<typeof setup>>) {
   const start = await ctx.call("POST", "/connector/v1/pairing", { body: { device_name: "dev-pc", os: "linux", clients: ["claude-code", "codex"] } });
   assert.equal(start.status, 200);
   const ahead = Date.parse(start.json.expires_at) - Date.now();
@@ -45,7 +45,7 @@ async function paired(ctx: ReturnType<typeof setup>) {
 }
 
 /** 申請する。1回目は一覧と確認の札が返るので、札を付けて出し直す。 */
-async function submit(ctx: ReturnType<typeof setup>, token: string, body: Record<string, unknown>) {
+async function submit(ctx: Awaited<ReturnType<typeof setup>>, token: string, body: Record<string, unknown>) {
   const first = await ctx.call("POST", "/connector/v1/decisions", { token, body });
   assert.equal(first.status, 409);
   assert.equal(first.json.error.code, "confirm_required");
@@ -55,7 +55,7 @@ async function submit(ctx: ReturnType<typeof setup>, token: string, body: Record
 const request = { title: "DBの移行をいま実行してよいか", context: "停止は30秒", options: [{ id: "a", label: "いま実行" }, { id: "b", label: "夜間" }], recommendation: "b", urgency: "high", session_label: "approval-box / server", client: "claude-code", route: { channel_id: "ch-1", harness: "claude" } };
 
 test("申請者の名前が無い申請は、確かめの段階で名前を入れるよう知らせる", async (t) => {
-  const ctx = setup(), token = await paired(ctx);
+  const ctx = await setup(), token = await paired(ctx);
   t.after(() => ctx.db.close());
   const nameless = await ctx.call("POST", "/connector/v1/decisions", { token, body: request });
   assert.match(nameless.json.error.message, /requester_name/);
@@ -64,7 +64,7 @@ test("申請者の名前が無い申請は、確かめの段階で名前を入�
 });
 
 test("同じIdempotency-Keyの同時回答は同じ成功応答を返し、保存は1回に留める", async (t) => {
-  const ctx = setup(), token = await paired(ctx);
+  const ctx = await setup(), token = await paired(ctx);
   t.after(() => ctx.db.close());
   const created = await submit(ctx, token, request);
   const id = created.json.decision_id;
@@ -83,7 +83,7 @@ test("同じIdempotency-Keyの同時回答は同じ成功応答を返し、保�
 
 
 test("一覧は時差と小数秒を含む期限の実時刻順にし、急ぎ度・保留・期限なし・ページ送りを保つ", async () => {
-  const ctx = setup(), token = await paired(ctx);
+  const ctx = await setup(), token = await paired(ctx);
   const cases = [
     { title: "期限なし通常", urgency: "normal" },
     { title: "一時UTC", deadline: "2026-10-27T01:00:00Z" },
@@ -125,7 +125,7 @@ test("一覧は時差と小数秒を含む期限の実時刻順にし、急ぎ�
 });
 
 test("時差付き期限の修正は一覧へ反映し、既決の一覧は更新日時の新しい順を保つ", async () => {
-  const ctx = setup(), token = await paired(ctx);
+  const ctx = await setup(), token = await paired(ctx);
   const first = await submit(ctx, token, { ...request, title: "先に出した申請", deadline: "2026-10-27T02:00:00Z" });
   const second = await submit(ctx, token, { ...request, title: "後に出した申請", deadline: "2026-10-27T01:00:00Z" });
   assert.equal(first.status, 200); assert.equal(second.status, 200);
@@ -145,7 +145,7 @@ test("時差付き期限の修正は一覧へ反映し、既決の一覧は更�
 });
 
 test("申請・重複検知・修正・回答・配送", async () => {
-  const ctx = setup();
+  const ctx = await setup();
   const token = await paired(ctx);
   const created = await submit(ctx, token, request);
   assert.equal(created.status, 200);
@@ -192,7 +192,7 @@ test("申請・重複検知・修正・回答・配送", async () => {
 });
 
 test("申請はまず一覧を返して確かめさせ、札を付けて出し直した時だけ受け付ける", async () => {
-  const ctx = setup();
+  const ctx = await setup();
   const token = await paired(ctx);
   const old = (await submit(ctx, token, { ...request, title: "npmへ0.1.5を公開する承認" })).json.decision_id;
 
@@ -224,7 +224,7 @@ test("申請はまず一覧を返して確かめさせ、札を付けて出し�
 });
 
 test("他の接続の申請は見えない", async () => {
-  const ctx = setup();
+  const ctx = await setup();
   const a = await paired(ctx);
   const b = await paired(ctx);
   const created = await submit(ctx, a, request);
@@ -233,7 +233,7 @@ test("他の接続の申請は見えない", async () => {
 });
 
 test("セットアップ確認が済むまで課金させない（契約の無いアカウントでも確認できる）", async () => {
-  const ctx = setup();
+  const ctx = await setup();
   ctx.entitled.delete(ctx.userId);
   const token = await paired(ctx);
   const blocked = await ctx.call("POST", "/v1/billing/play/verify", { token: ctx.session });
@@ -260,7 +260,7 @@ test("セットアップ確認が済むまで課金させない（契約の無�
 });
 
 test("既決の削除は未決を残す", async () => {
-  const ctx = setup();
+  const ctx = await setup();
   const token = await paired(ctx);
   const a = await submit(ctx, token, request);
   await submit(ctx, token, { ...request, title: "別の件" });
@@ -272,7 +272,7 @@ test("既決の削除は未決を残す", async () => {
 });
 
 test("接続トークンを発行・一覧・失効でき、登録手順と知らないAPIはJSONで返る", async () => {
-  const ctx = setup();
+  const ctx = await setup();
   const issued = await ctx.call("POST", "/v1/tokens", { token: ctx.session, body: { label: "server" } });
   assert.equal(issued.status, 200);
   assert.match(issued.json.setup_command, /^npx -y approval-box@latest setup --server https:\/\/kb\.test --token kbt_/);
@@ -296,7 +296,7 @@ test("接続トークンを発行・一覧・失効でき、登録手順と知�
 });
 
 test("通知の端末を登録でき、同じtokenは同じidになり、解除できる", async () => {
-  const ctx = setup();
+  const ctx = await setup();
   const a = await ctx.call("POST", "/v1/devices", { token: ctx.session, body: { platform: "ios", apns_token: "abc", apns_env: "sandbox" } });
   assert.equal(a.status, 200);
   const b = await ctx.call("POST", "/v1/devices", { token: ctx.session, body: { platform: "ios", apns_token: "abc", apns_env: "production" } });
@@ -338,7 +338,7 @@ test("Sign in with Apple: 確かめたtokenで入り、同じApple IDは同じ�
   assert.equal((await post(tampered)).status, 401);
   // Bearer付きで呼んでも結ばない（ログインはIDごと。クオの裁定）
   const other = accounts.createUser();
-  const { session } = accounts.issueSession(other, "admin");
+  const { session } = await accounts.issueSession(other, "admin");
   const viaBearer = await post(tokenFor({ sub: "apple-2" }), {}, session);
   assert.notEqual(viaBearer.json.user.id, other);
   const me = await app.request("/v1/me", { headers: { authorization: `Bearer ${viaBearer.json.session}` } });
@@ -410,7 +410,7 @@ test("ブラウザで始めるAppleのログイン: callbackで確かめ、code_
 });
 
 test("確認を求める文に札と一覧が入る（0.1.6までのコネクタは文だけをAIに見せる）", async () => {
-  const ctx = setup();
+  const ctx = await setup();
   const token = await paired(ctx);
   const created = (await submit(ctx, token, request)).json.decision_id;
   const first = await ctx.call("POST", "/connector/v1/decisions", { token, body: { ...request, title: "別の件" } });
@@ -419,7 +419,7 @@ test("確認を求める文に札と一覧が入る（0.1.6までのコネクタ
 });
 
 test("会話切替: amendは配送先も更新し、古い版の競合では更新しない", async () => {
-  const ctx = setup(); const token = await paired(ctx);
+  const ctx = await setup(); const token = await paired(ctx);
   const created = await submit(ctx, token, request); const id = created.json.decision_id;
   const route = { channel_id: "new-session", harness: "claude" };
   const amended = await ctx.call("POST", `/connector/v1/decisions/${id}/amend`, { token, body: { version: 1, note: "会話を再開", changes: { context: "更新" }, route } });
@@ -433,7 +433,7 @@ test("会話切替: amendは配送先も更新し、古い版の競合では更�
 });
 
 test("再開: 対象の申請だけ移管し、回答済みはその場で取得、他の接続と取り下げは拒否", async () => {
-  const ctx = setup(); const token = await paired(ctx); const other = await paired(ctx);
+  const ctx = await setup(); const token = await paired(ctx); const other = await paired(ctx);
   const first = await submit(ctx, token, request); const id = first.json.decision_id;
   const second = await submit(ctx, token, { ...request, title: "別の席の申請" });
   const route = { channel_id: "resumed-session", harness: "grok" };
@@ -451,7 +451,7 @@ test("再開: 対象の申請だけ移管し、回答済みはその場で取得
 });
 
 test("申請者と作業名: アプリには「誰から / 何の仕事」の一行と、分けた項目の両方を返す", async () => {
-  const ctx = setup();
+  const ctx = await setup();
   const token = await paired(ctx);
   const view = async (id: string) => (await ctx.call("GET", `/v1/decisions/${id}`, { token: ctx.session })).json.source;
 
@@ -485,7 +485,7 @@ test("申請者と作業名: アプリには「誰から / 何の仕事」の一
 });
 
 test("答えを届ける文は、利用者へ件名で伝えるようAIへ添える", async () => {
-  const ctx = setup();
+  const ctx = await setup();
   const token = await paired(ctx);
   const created = await submit(ctx, token, request);
   await ctx.call("POST", `/v1/decisions/${created.json.decision_id}/answer`, { token: ctx.session, body: { option_id: "b", version: 1 } });

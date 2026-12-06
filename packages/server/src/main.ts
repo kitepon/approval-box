@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import type { Context } from "hono";
 import { Accounts, type BillingMode } from "./accounts.ts";
 import { Attachments } from "./attachments.ts";
-import { openDb } from "./db.ts";
+import { get, openDb } from "./db.ts";
 import { ApiError } from "./errors.ts";
 import { sealExisting, vaultOf } from "./seal.ts";
 import { Decisions } from "./decisions.ts";
@@ -56,6 +56,13 @@ const sealPlaintext = () => sealExisting(db, join(dataDir, "attachments")).then(
 }, (error: unknown) => console.error(`approval-box-server: seal_existing_failed ${error instanceof ApiError ? error.code : "error"}; retried in a minute`));
 if (!vault.ready) console.error(`approval-box-server: content_store_unavailable (${vault.problem}); new requests are refused with 503`);
 else await sealPlaintext();
+// Apply retention cutoffs on startup as well (f32: diagnostic_receipts 120d, events 24h) and compact any freed pages.
+new Diagnostics(db).prune();
+events.prune(1);
+if ((get<{ freelist_count: number }>(db, "pragma freelist_count")?.freelist_count ?? 0) > 0) {
+  db.exec("vacuum");
+  db.exec("pragma wal_checkpoint(truncate)");
+}
 setInterval(() => {
   void (plaintextLeft ? sealPlaintext() : Promise.resolve())
     .then(() => decisions.sweepContent()).then((purged) => { if (purged) attachments.gc(); })
@@ -205,7 +212,8 @@ setInterval(() => {
   // Retention: entries unused for 90 days, content and keyholes together (contract §11.7). Checked hourly with the other sweeps; the 90-day line moves by at most an hour.
   const erased = entries.sweep();
   if (erased) console.log(`approval-box-server: erased ${erased} unused entries`);
-  events.prune(7);
+  accounts.pruneRevokedConnections();
+  events.prune(1);
 }, 3600_000).unref();
 
 const server = serve({ fetch: app.fetch, port, ...(peerChannel ? { createServer: peerChannel.createServer } : {}) }, () => {

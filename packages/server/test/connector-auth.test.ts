@@ -55,7 +55,7 @@ test("公開ペアリングは接続トークンなしで動き、受取りに�
   assert.equal(start.status, 200);
   const pairing = await start.json();
   const userId = accounts.createUser();
-  accounts.claimPairing(userId, pairing.pairing_id);
+  await accounts.claimPairing(userId, pairing.pairing_id);
   const path = `/connector/v1/pairing/${pairing.pairing_id}`;
   assert.equal((await app.request(path)).status, 404);
   assert.equal((await app.request(path, { headers: { "x-poll-secret": "wrong" } })).status, 404);
@@ -63,7 +63,7 @@ test("公開ペアリングは接続トークンなしで動き、受取りに�
   assert.equal(poll.status, 200);
   const claimed = await poll.json();
   assert.equal(claimed.status, "claimed");
-  assert.equal(accounts.connectionByToken(claimed.token).user_id, userId);
+  assert.equal((await accounts.connectionByToken(claimed.token)).user_id, userId);
   const again = await app.request(path, { headers: { "x-poll-secret": pairing.poll_secret } });
   assert.deepEqual(await again.json(), { status: "delivered" });
 });
@@ -72,7 +72,7 @@ test("正規接続トークンは業務経路へ進み、存在しない申請�
   const { db, accounts, app } = setup();
   t.after(() => db.close());
   const userId = accounts.createUser();
-  const { token } = accounts.createConnection(userId, "test", "linux", ["codex"]);
+  const { token } = await accounts.createConnection(userId, "test", "linux", ["codex"]);
   const headers = { authorization: `Bearer ${token}` };
   const connection = await app.request("/connector/v1/connection", { headers });
   assert.equal(connection.status, 200);

@@ -99,11 +99,22 @@ export class CallBridgeDeliverer {
   private running: Promise<void> | null = null;
   private again = false;
 
+  private recovered = false;
+
   constructor(db: Db, decisions: Decisions, events: EventHub, send: CallSender, connectionIds: Iterable<string>) {
     this.db = db;
     this.decisions = decisions;
     this.send = send;
     this.connectionIds = [...connectionIds];
+    for (const id of this.connectionIds) {
+      events.subscribeConnection(id, () => { void this.sync(); });
+    }
+    void this.sync();
+  }
+
+  private async recover() {
+    if (this.recovered) return;
+    this.recovered = true;
     for (const id of this.connectionIds) {
       // 前回の送信の途中で止まったものは、届いたか分からない。送り直さない。
       const conn = this.connection(id);
@@ -111,26 +122,24 @@ export class CallBridgeDeliverer {
       if (conn) for (const row of all<BridgeRow>(this.db, "select b.* from bridge_deliveries b join decisions d on d.id = b.decision_id where d.connection_id = ? and b.state = 'pending'", id)) {
         const state = row.seq === null ? "unknown" : "delivered";
         const detail = row.seq === null ? "legacy: response not confirmed" : "legacy: handed to Bridge";
-        tx(this.db, () => {
-          run(this.db, "update bridge_deliveries set state = ?, detail = ? where decision_id = ?", state, detail, row.decision_id);
-          this.decisions.reportDelivery(conn, row.decision_id, state, detail);
-        });
+        run(this.db, "update bridge_deliveries set state = ?, detail = ? where decision_id = ?", state, detail, row.decision_id);
+        await this.decisions.reportDelivery(conn, row.decision_id, state, detail);
       }
       if (conn) for (const decisionId of this.decisions.interruptedServerDeliveries(id)) {
-        if (!get(this.db, "select 1 from bridge_deliveries where decision_id = ?", decisionId)) this.decisions.reportDelivery(conn, decisionId, "unknown", "送信の途中でサーバーが止まりました");
+        if (!get(this.db, "select 1 from bridge_deliveries where decision_id = ?", decisionId)) await this.decisions.reportDelivery(conn, decisionId, "unknown", "送信の途中でサーバーが止まりました");
       }
-      events.subscribeConnection(id, () => { void this.sync(); });
     }
   }
 
   private connection(id: string) {
-    return get<{ id: string; user_id: string; label: string; os: string | null }>(this.db, "select id, user_id, label, os from connections where id = ? and revoked_at is null", id);
+    return get<{ id: string; user_id: string; label: string; os: string | null }>(this.db, "select id, user_id, '' as label, null as os from connections where id = ? and revoked_at is null", id);
   }
 
   /** 配送待ちを全部送る。重なって呼ばれたら、終わってからもう一周する。 */
   sync(): Promise<void> {
     if (this.running) { this.again = true; return this.running; }
     this.running = (async () => {
+      await this.recover();
       do {
         this.again = false;
         for (const id of this.connectionIds) {
@@ -154,13 +163,11 @@ export class CallBridgeDeliverer {
       },
     });
     if (outcome.state === "retry") {
-      if (!this.decisions.deferServerDelivery(id, outcome.retry_after_seconds)) this.decisions.reportDelivery(conn, id, "failed", "directory_link_down: 回答後10分の再試行期限を超えました。get_decisionで取得してください");
+      if (!this.decisions.deferServerDelivery(id, outcome.retry_after_seconds)) await this.decisions.reportDelivery(conn, id, "failed", "directory_link_down: 回答後10分の再試行期限を超えました。get_decisionで取得してください");
       return;
     }
-    tx(this.db, () => {
-      run(this.db, "update bridge_deliveries set state = ?, detail = ? where decision_id = ?", outcome.state, outcome.detail ?? null, id);
-      this.decisions.reportDelivery(conn, id, outcome.state, outcome.detail);
-    });
+    run(this.db, "update bridge_deliveries set state = ?, detail = ? where decision_id = ?", outcome.state, outcome.detail ?? null, id);
+    await this.decisions.reportDelivery(conn, id, outcome.state, outcome.detail);
     console.log(`callbridge ${id} ${outcome.state}`);
   }
 }

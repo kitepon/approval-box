@@ -41,14 +41,14 @@ test("an entry read through a session (BellTeam) is active with no store or expi
   await x.app.request("/v1/me", { headers: await signed(device, "GET", "/v1/me") }); // makes the users row and entries_seen
   let expired = 0;
   x.accounts.onExpired = () => { expired++; };
-  const me = x.accounts.me(entry) as { plan?: string; expires_at?: string; store?: string };
+  const me = await x.accounts.me(entry) as { plan?: string; expires_at?: string; store?: string };
   assert.equal(me.plan, "active");
   assert.equal(me.expires_at, undefined);
   assert.equal(me.store, undefined);
   assert.equal(expired, 0);
   // An account that is not an entry and has no contract still reads expired.
   run(x.db, "insert into users (id, created_at, plan) values ('old', '2026-11-01T00:00:00.000Z', 'expired')");
-  assert.equal((x.accounts.me("old") as { plan?: string }).plan, "expired");
+  assert.equal((await x.accounts.me("old") as { plan?: string }).plan, "expired");
 });
 
 test("store: write applies all ops or none (deletes first), useOnce is once until expiry, sweep drops expired", () => {
@@ -226,7 +226,7 @@ test("keys: others removes the child's keyhole and its devices row; leave of the
   assert.deepEqual(await (await x.app.request("/v1/me", { headers: await signed(parent, "GET", "/v1/me") })).json(), { error: "not_signed_in" });
 });
 
-test("events: removed drops that key's push tokens and closes its endpoint; joined moves every row; emptied erases the entry", () => {
+test("events: removed drops that key's push tokens and closes its endpoint; joined moves every row; emptied erases the entry", async () => {
   const x = setup();
   x.accounts.ensureUser("A");
   x.accounts.ensureUser("B");
@@ -239,7 +239,7 @@ test("events: removed drops that key's push tokens and closes its endpoint; join
   assert.deepEqual(x.pc.ended, [{ k: "B", passId: "kb2" }]);
 
   insertDecision(x.db, "A", "K-A");
-  const conn = x.accounts.createConnection("A", "pc", "linux", ["codex"]);
+  const conn = await x.accounts.createConnection("A", "pc", "linux", ["codex"]);
   x.entries.seen("A");
   x.entries.onEvent({ type: "joined", from: "A", into: "B" });
   assert.equal(get(x.db, "select 1 from users where id = 'A'"), undefined);
@@ -264,7 +264,7 @@ test("events: removed drops that key's push tokens and closes its endpoint; join
   assert.deepEqual(x.pc.forgotten, ["B"]);
 });
 
-test("events: a failing handler is logged as one code line and not thrown", () => {
+test("events: a failing handler is logged as one code line and not thrown", async () => {
   const x = setup();
   x.db.close();
   const lines: string[] = [];
@@ -276,7 +276,7 @@ test("events: a failing handler is logged as one code line and not thrown", () =
   assert.deepEqual(lines, ["approval-box-server: keyhole_event_failed emptied"]);
 });
 
-test("retention: an entry unused for 90 days is erased with its keyholes in the same write; recent ones stay", () => {
+test("retention: an entry unused for 90 days is erased with its keyholes in the same write; recent ones stay", async () => {
   let at = Date.parse("2026-11-24T00:00:00Z");
   const x = setup({ now: () => at });
   for (const e of ["OLD", "NEW"]) { x.entries.signedIn(e); insertDecision(x.db, e, `K-${e}`); run(x.db, "insert into keyholes (key, entry, role) values (?, ?, 'parent')", `k-${e}`, e); }
@@ -306,7 +306,7 @@ test("review fixes: a signed /me has no payment fields; a signed DELETE /me is 4
   assert.ok(get(x.db, "select 1 from decisions where id = 'K-1'"));
   assert.ok(get(x.db, "select 1 from keyholes where entry = ?", entry));
   assert.equal(get(x.db, "select 1 from sqlite_master where name = 'k_moved'"), undefined);
-  assert.equal(get<{ user_version: number }>(x.db, "pragma user_version")?.user_version, 21);
+  assert.equal(get<{ user_version: number }>(x.db, "pragma user_version")?.user_version, 22);
 });
 
 test("review fixes: calls per source and the 16 KiB cap come before verify on signed /v1 (the upload keeps its file cap) and /pc/v1", async () => {
@@ -395,7 +395,7 @@ test("s01b: lb_kv is dropped by schema 21, /auth/v1/* is 404, LEGACY_ROUTES are 
   }
   const cfg = await (await x.app.request("/v1/auth/config")).json() as { library_login: boolean };
   assert.equal(cfg.library_login, false);
-  const plainSession = x.accounts.signInWithIdentity("apple", "old-sub").session;
+  const plainSession = (await x.accounts.signInWithIdentity("apple", "old-sub")).session;
   const refused = await x.app.request("/v1/me", { headers: { authorization: `Bearer ${plainSession}` } });
   assert.equal(refused.status, 401);
 });
@@ -433,7 +433,7 @@ test("recovering on a registered child keeps the entry's AI connection and open 
   await x.app.request("/v1/me", { headers: await signed(child, "GET", "/v1/me") });
   x.accounts.registerDevice(entry, { platform: "android", fcm_token: "old-parent" }, parent.publicKey);
   x.accounts.registerDevice(entry, { platform: "android", fcm_token: "surviving-child" }, child.publicKey);
-  const connection = x.accounts.issueToken(entry, "AI", ORIGIN);
+  const connection = await x.accounts.issueToken(entry, "AI", ORIGIN);
   const connectorHeaders = { authorization: `Bearer ${connection.token}` };
   const id = "pending-before-recovery";
   insertDecision(x.db, entry, id);

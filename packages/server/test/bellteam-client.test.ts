@@ -6,7 +6,7 @@ import { Decisions } from "../src/decisions.ts";
 import { EventHub } from "../src/events.ts";
 import { createApp } from "../src/http.ts";
 
-function setup() {
+async function setup() {
   const db = openDb(":memory:");
   const events = new EventHub(db);
   const entitled = new Set<string>(); // 申請を出す試験の利用者は契約済み（課金の対象外）として扱う。契約の有無の試験は appstore/play/api の課金の試験で行う。
@@ -14,7 +14,7 @@ function setup() {
   const app = createApp({ db, accounts, decisions: new Decisions(db, events), events, publicUrl: "https://kb.test" });
   const userId = accounts.createUser();
   entitled.add(userId);
-  const { session } = accounts.issueSession(userId, "test");
+  const { session } = await accounts.issueSession(userId, "test");
   const call = async (method: string, path: string, opts: { token?: string; body?: unknown; headers?: Record<string, string> } = {}) => {
     const res = await app.request(path, {
       method,
@@ -27,7 +27,7 @@ function setup() {
   /** 接続を作って申請する（1回目の確認の札を付けて出し直す）。 */
   const file = async (userId_: string, title: string, extra: Record<string, unknown> = {}) => {
     entitled.add(userId_);
-    const { token } = accounts.createConnection(userId_, `conn-${title}`, null, []);
+    const { token } = await accounts.createConnection(userId_, `conn-${title}`, null, []);
     const body = { title, context: "x", options: [{ id: "a", label: "はい" }, { id: "b", label: "いいえ" }], session_label: "w", client: "claude-code", ...extra };
     const first = await call("POST", "/connector/v1/decisions", { token, body });
     const made = await call("POST", "/connector/v1/decisions", { token, body: { ...body, check_token: first.json.error.check_token } });
@@ -38,7 +38,7 @@ function setup() {
 }
 
 /** BellTeamが接続を始め、利用者が承認し、範囲付きsessionを受け取るまで。 */
-async function connectBellTeam(ctx: ReturnType<typeof setup>, userSession = ctx.session) {
+async function connectBellTeam(ctx: Awaited<ReturnType<typeof setup>>, userSession = ctx.session) {
   const start = await ctx.call("POST", "/connector/v1/pairing", { body: { device_name: "自宅のBellTeam", client: "bellteam" } });
   assert.equal(start.status, 200);
   const lookup = await ctx.call("GET", `/v1/pairing/lookup?code=${start.json.code}`, { token: userSession });
@@ -57,7 +57,7 @@ async function connectBellTeam(ctx: ReturnType<typeof setup>, userSession = ctx.
 }
 
 test("BellTeamは接続を始め、利用者の承認で範囲付きsessionを一度だけ受け取る", async (t) => {
-  const ctx = setup();
+  const ctx = await setup();
   t.after(() => ctx.db.close());
   const { session, start } = await connectBellTeam(ctx);
   const ahead = Date.parse(start.json.expires_at) - Date.now();
@@ -74,7 +74,7 @@ test("BellTeamは接続を始め、利用者の承認で範囲付きsessionを�
 });
 
 test("範囲付きsessionは別の接続から出た申請も含め全部読め、アプリと同じ形で答えられる", async (t) => {
-  const ctx = setup();
+  const ctx = await setup();
   t.after(() => ctx.db.close());
   const a = await ctx.file(ctx.userId, "A", { requester: "ナユタ", requester_bot_id: "bot-4366a50b" });
   const b = await ctx.file(ctx.userId, "B", { requester: "外のAI" });
@@ -92,7 +92,7 @@ test("範囲付きsessionは別の接続から出た申請も含め全部読め�
 });
 
 test("範囲付きsessionは許可表の外を403で断り、接続token（kbt_）とは相互に通らない", async (t) => {
-  const ctx = setup();
+  const ctx = await setup();
   t.after(() => ctx.db.close());
   const d = await ctx.file(ctx.userId, "A");
   const { session } = await connectBellTeam(ctx);
@@ -114,7 +114,7 @@ test("範囲付きsessionは許可表の外を403で断り、接続token（kbt_�
 });
 
 test("利用者は接続の一覧からBellTeamを外せ、外した後は読めず、使い続ける限り期限は延びる", async (t) => {
-  const ctx = setup();
+  const ctx = await setup();
   t.after(() => ctx.db.close());
   const { session } = await connectBellTeam(ctx);
   const listed = (await ctx.call("GET", "/v1/connections", { token: ctx.session })).json as { id: string; kind: string; label: string }[];
@@ -133,7 +133,7 @@ test("利用者は接続の一覧からBellTeamを外せ、外した後は読め
 });
 
 test("範囲付きsessionは承認した利用者の申請だけを見せ、アカウント削除で消える", async (t) => {
-  const ctx = setup();
+  const ctx = await setup();
   t.after(() => ctx.db.close());
   const other = ctx.accounts.createUser();
   const theirs = await ctx.file(other, "他人の申請");
@@ -147,9 +147,9 @@ test("範囲付きsessionは承認した利用者の申請だけを見せ、ア�
 });
 
 test("requester_bot_idはBot ID形式だけ受け付ける", async (t) => {
-  const ctx = setup();
+  const ctx = await setup();
   t.after(() => ctx.db.close());
-  const { token } = ctx.accounts.createConnection(ctx.userId, "c", null, []);
+  const { token } = await ctx.accounts.createConnection(ctx.userId, "c", null, []);
   const bad = await ctx.call("POST", "/connector/v1/decisions", { token, body: { title: "T", context: "x", options: [{ id: "a", label: "1" }, { id: "b", label: "2" }], session_label: "w", client: "codex", requester_bot_id: "not a bot" } });
   assert.equal(bad.status, 400);
 });

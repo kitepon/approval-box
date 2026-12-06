@@ -9,7 +9,7 @@ import { Decisions } from "../src/decisions.ts";
 import { EventHub } from "../src/events.ts";
 import { createApp } from "../src/http.ts";
 
-function setup() {
+async function setup() {
   const db = openDb(":memory:");
   const events = new EventHub(db);
   const entitled = new Set<string>(); // 申請を出す試験の利用者は契約済み（課金の対象外）として扱う。契約の有無の試験は appstore/play/api の課金の試験で行う。
@@ -19,7 +19,7 @@ function setup() {
   const app = createApp({ db, accounts, decisions, events, publicUrl: "https://kb.test", remoteMcp: { callBridgeConnections } });
   const userId = accounts.createUser();
   entitled.add(userId);
-  const { session } = accounts.issueSession(userId, "test");
+  const { session } = await accounts.issueSession(userId, "test");
   const call = async (method: string, path: string, opts: { token?: string; body?: unknown } = {}) => {
     const res = await app.request(path, {
       method,
@@ -32,7 +32,7 @@ function setup() {
   return { db, app, events, accounts, decisions, call, session, callBridgeConnections };
 }
 
-async function mcpClient(ctx: ReturnType<typeof setup>, token: string) {
+async function mcpClient(ctx: Awaited<ReturnType<typeof setup>>, token: string) {
   const client = new Client({ name: "test", version: "1" });
   const transport = new StreamableHTTPClientTransport(new URL("https://kb.test/mcp"), {
     requestInit: { headers: { authorization: `Bearer ${token}` } },
@@ -48,7 +48,7 @@ const tool = async (client: Client, name: string, args: Record<string, unknown> 
 const ask = { title: "経費の区分を決めてほしい", context: "Amazonの購入1件", options: [{ id: "biz", label: "事業" }, { id: "own", label: "私用" }], recommendation: "biz", session_label: "Books 確認" };
 
 test("リモートMCP: Bearer無しは401、札の往復で申請し、get_decisionで答えを取る", async () => {
-  const ctx = setup();
+  const ctx = await setup();
   const unauth = await ctx.app.request("/mcp", { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream" }, body: "{}" });
   assert.equal(unauth.status, 401);
   assert.equal((await ctx.app.request("/mcp", { method: "GET" })).status, 405);
@@ -116,7 +116,7 @@ test("リモートMCP: Bearer無しは401、札の往復で申請し、get_decis
 });
 
 test("call-bridge の接続: 申請者のIDで受け、答えを通話で届ける。コネクタのデーモンには渡さない", async () => {
-  const ctx = setup();
+  const ctx = await setup();
   const issued = await ctx.call("POST", "/v1/tokens", { token: ctx.session, body: { label: "GrokBot" } });
   ctx.callBridgeConnections.add(issued.json.id);
   const sent: { member: string; id: string; text: string }[] = [];
@@ -170,7 +170,7 @@ test("call-bridge の接続: 申請者のIDで受け、答えを通話で届け�
 });
 
 test("call-bridge: 送信の途中でサーバーが止まった配送は、起動し直した時に unknown にして送り直さない", async () => {
-  const ctx = setup();
+  const ctx = await setup();
   const issued = await ctx.call("POST", "/v1/tokens", { token: ctx.session, body: { label: "GrokBot" } });
   ctx.callBridgeConnections.add(issued.json.id);
   const client = await mcpClient(ctx, issued.json.token);
@@ -190,7 +190,7 @@ test("call-bridge: 送信の途中でサーバーが止まった配送は、起�
 });
 
 test("call-bridgeの一時切断は永続待機、再起動後も期日前再送せず回復時に一回配送", async () => {
-  const ctx = setup();
+  const ctx = await setup();
   const issued = await ctx.call("POST", "/v1/tokens", { token: ctx.session, body: { label: "GrokBot" } });
   ctx.callBridgeConnections.add(issued.json.id);
   const client = await mcpClient(ctx, issued.json.token);
@@ -221,7 +221,7 @@ test("call-bridgeの一時切断は永続待機、再起動後も期日前再送
 
 
 test("call-bridge一時切断の再試行期限は回答時刻から10分、再起動でも延長しない", async () => {
-  const ctx = setup();
+  const ctx = await setup();
   const issued = await ctx.call("POST", "/v1/tokens", { token: ctx.session, body: { label: "GrokBot" } });
   ctx.callBridgeConnections.add(issued.json.id);
   const client = await mcpClient(ctx, issued.json.token);

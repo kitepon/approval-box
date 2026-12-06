@@ -13,17 +13,17 @@ import { EventHub } from "../src/events.ts";
 import { createApp } from "../src/http.ts";
 
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j6ioAAAAASUVORK5CYII=", "base64");
-function fixture(t: { after: (fn: () => void) => void }) {
+async function fixture(t: { after: (fn: () => void) => void }) {
   const dir = mkdtempSync(join(tmpdir(), "ab-delete-")), db = openDb(":memory:");
   const events = new EventHub(db), accounts = new Accounts(db, events, "off"), decisions = new Decisions(db, events);
   const attachments = new Attachments(db, dir), diagnostics = new Diagnostics(db);
   const app = createApp({ db, events, accounts, decisions, attachments, publicUrl: "https://test.invalid" });
-  const identity = (name: string) => {
-    const signed = accounts.signInWithIdentity("google", name);
-    const conn = accounts.createConnection(signed.user.id, name, "linux", ["codex"]);
+  const identity = async (name: string) => {
+    const signed = await accounts.signInWithIdentity("google", name);
+    const conn = await accounts.createConnection(signed.user.id, name, "linux", ["codex"]);
     return { user: signed.user.id, session: signed.session, conn };
   };
-  const a = identity("delete"), b = identity("keep");
+  const a = await identity("delete"), b = await identity("keep");
   const call = (method: string, path: string, session = a.session) => app.request(path, { method, headers: { authorization: `Bearer ${session}` } });
   t.after(() => { db.close(); rmSync(dir, { recursive: true, force: true }); });
   return { db, events, accounts, attachments, diagnostics, app, dir, a, b, call };
@@ -34,7 +34,7 @@ const event = (operation: "events" | "decisions.list" = "events") => diagnosticS
 });
 
 test("DELETE /me removes owned auxiliary data and rejects late writes without changing another account", async t => {
-  const x = fixture(t), at = new Date().toISOString();
+  const x = await fixture(t), at = new Date().toISOString();
   for (const who of [x.a, x.b]) {
     x.events.publish(who.user, "decision.created", { title: who.user });
     run(x.db, "insert into idempotency (user_id,key,route,status,body,created_at) values (?,?,?,?,?,?)", who.user, "key", "POST /v1/decisions", 200, JSON.stringify({ private: who.user }), at);
@@ -63,7 +63,7 @@ test("DELETE /me removes owned auxiliary data and rejects late writes without ch
 });
 
 test("diagnostics carry no account: no user column or email is stored, and DELETE /me leaves diagnostics unchanged", async t => {
-  const x = fixture(t);
+  const x = await fixture(t);
   x.diagnostics.accept(x.a.user, event()); x.diagnostics.accept(x.b.user, event("decisions.list"));
   const cols = (name: string) => all<{ name: string }>(x.db, `select name from pragma_table_info('${name}')`).map(c => c.name);
   for (const name of ["diagnostics", "diagnostic_receipts", "diagnostic_groups", "diagnostic_rate", "diagnostic_investigations"]) assert.equal(cols(name).includes("user_id"), false, name);
@@ -76,7 +76,7 @@ test("diagnostics carry no account: no user column or email is stored, and DELET
 });
 
 test("DELETE /me file removal failure rolls back account deletion and permits a retry", async t => {
-  const x = fixture(t);
+  const x = await fixture(t);
   const a = await x.attachments.uploadRequest({ id: x.a.conn.id, user_id: x.a.user }, { name: "a.png", contentType: "image/png", data: PNG });
   const b = await x.attachments.uploadRequest({ id: x.b.conn.id, user_id: x.b.user }, { name: "b.png", contentType: "image/png", data: PNG });
   writeFileSync(join(x.dir, `${a.id}.part`), PNG);
@@ -108,7 +108,7 @@ test("schema6 migration removes orphan replies and preserves diagnostic groups o
   run(db, "insert into idempotency (user_id,key,route,status,body,created_at) values ('gone','orphan','POST /v1/answer',200,'personal','2000-01-01')");
   db.exec("pragma user_version=6"); db.close();
   db = openDb(file);
-  assert.equal(get<{ user_version: number }>(db, "pragma user_version")?.user_version, 21);
+  assert.equal(get<{ user_version: number }>(db, "pragma user_version")?.user_version, 22);
   assert.equal(get(db, "select * from idempotency where user_id='gone'"), undefined);
   assert.deepEqual(all(db, "select * from diagnostic_groups"), before);
   db.close(); db = openDb(file);
@@ -134,12 +134,12 @@ test("account-deletion migration preserves the SSE cursor even when the highest 
   db.close();
 });
 
-test("schema13 migration erases stored emails and user IDs in diagnostics, keeping the newest row per event", t => {
+test("schema13 migration erases stored emails and user IDs in diagnostics, keeping the newest row per event", async t => {
   const dir = mkdtempSync(join(tmpdir(), "ab-anonymous-")), file = join(dir, "v12.db");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   let db = openDb(file);
   const accounts = new Accounts(db, new EventHub(db), "off");
-  const a = accounts.signInWithIdentity("apple", "sub-a").user.id, b = accounts.createUser();
+  const a = (await accounts.signInWithIdentity("apple", "sub-a")).user.id, b = accounts.createUser();
   const d = new Diagnostics(db), shared = event(), other = event("decisions.list");
   d.accept(a, shared); d.accept(b, other);
   const groups = all(db, "select * from diagnostic_groups");
@@ -163,7 +163,7 @@ test("schema13 migration erases stored emails and user IDs in diagnostics, keepi
   db.exec("pragma user_version=12"); db.close();
   db = openDb(file);
   const cols = (name: string) => all<{ name: string }>(db, `select name from pragma_table_info('${name}')`).map(c => c.name);
-  assert.equal(get<{ user_version: number }>(db, "pragma user_version")?.user_version, 21);
+  assert.equal(get<{ user_version: number }>(db, "pragma user_version")?.user_version, 22);
   assert.equal(cols("identities").includes("email"), false);
   assert.equal(cols("diagnostics").includes("user_id"), false);
   assert.equal(cols("diagnostic_receipts").includes("user_id"), false);
@@ -172,7 +172,7 @@ test("schema13 migration erases stored emails and user IDs in diagnostics, keepi
   assert.deepEqual(all<{ event_id: string; payload: string }>(db, "select event_id,payload from diagnostics order by event_id").map(r => [r.event_id, r.payload]), raw.map(r => [r.event_id, r.payload]).sort());
   assert.deepEqual(all<{ payload_hash: string }>(db, "select payload_hash from diagnostic_receipts where event_id=?", shared.event_id).map(r => r.payload_hash), [raw[0]!.payload_hash]);
   assert.deepEqual(all(db, "select * from diagnostic_groups"), groups);
-  assert.equal(new Accounts(db, new EventHub(db), "off").signInWithIdentity("apple", "sub-a").user.id, a);
+  assert.equal((await new Accounts(db, new EventHub(db), "off").signInWithIdentity("apple", "sub-a")).user.id, a);
   assert.equal(new Diagnostics(db).accept(a, shared).duplicate, true);
   assert.deepEqual(all(db, "pragma foreign_key_check"), []);
   db.close();

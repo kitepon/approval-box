@@ -239,7 +239,7 @@ export function createApp(services: Services, options: { staticHandler?: (c: Con
     const token = input.identity_token ?? input.id_token;
     if (!token) throw new ApiError("validation_failed", provider === "apple" ? "identity_token が要ります。" : "id_token が要ります。");
     const id = await verifyIdToken(provider, token, { audiences, ...(input.nonce ? { nonce: input.nonce } : {}), ...(services.idKeys ? { keys: services.idKeys } : {}) });
-    return c.json(accounts.signInWithIdentity(provider, id.sub));
+    return c.json(await accounts.signInWithIdentity(provider, id.sub));
   };
   // Web版のログインボタンに要る公開の値（秘密ではない）。設定が無ければボタンは出ない。library_login はライブラリのQRログインを使うサーバーだけ true。
   // peer_channel: /pc/v1 が置かれている（コネクタは、これと鍵の登録がそろった時だけ peer-channel の道を使う。c8c）。
@@ -283,7 +283,7 @@ export function createApp(services: Services, options: { staticHandler?: (c: Con
         const flow = accounts.takeAuthFlow(state, provider);
         if (typeof form.id_token !== "string") return back({ error: `${provider}_error` });
         const id = await verifyIdToken(provider, form.id_token, { audiences: [audience], nonce: flow.nonce, ...(services.idKeys ? { keys: services.idKeys } : {}) });
-        const signed = accounts.signInWithIdentity(provider, id.sub);
+        const signed = await accounts.signInWithIdentity(provider, id.sub);
         accounts.bindAuthFlow(state, signed.user.id);
         accounts.revokeSession(signed.session); // ここで作ったsessionは使わない。アプリには一度きりのコードを渡す
         return back({ code: accounts.createAppCode(signed.user.id, flow.code_challenge) });
@@ -310,7 +310,7 @@ export function createApp(services: Services, options: { staticHandler?: (c: Con
   // ブラウザで始めたAppleのログインから戻ったアプリが、一度きりのコードを session に替える（code_verifier 必須）。
   app.post("/v1/auth/link", async (c) => {
     const input = await body(c, z.object({ code: z.string().min(10).max(200), code_verifier: z.string().min(43).max(128) }));
-    return c.json(accounts.redeemAppCode(input.code, input.code_verifier));
+    return c.json(await accounts.redeemAppCode(input.code, input.code_verifier));
   });
 
   const v1 = new Hono<{ Variables: { userId: string; clientSessionId: string | undefined; keyhole: string | undefined; role: "parent" | "child" | undefined } }>();
@@ -430,15 +430,15 @@ export function createApp(services: Services, options: { staticHandler?: (c: Con
     });
   });
 
-  v1.get("/connections", (c) => c.json(accounts.connections(c.get("userId"))));
+  v1.get("/connections", async (c) => c.json(await accounts.connections(c.get("userId"))));
   v1.delete("/connections/:id", (c) => idempotent(c, services, c.get("userId"), () => { accounts.revokeConnection(c.get("userId"), c.req.param("id")); services.peerChannel?.connectionRemoved(c.get("userId"), c.req.param("id")); return { ok: true }; }));
 
   v1.post("/tokens", async (c) => {
     const input = await body(c, z.object({ label: z.string().trim().min(1).max(100) }));
     // tokenは1回だけ返す。冪等の記録（返事の本文をDBに残す）には通さない。
-    return c.json(accounts.issueToken(c.get("userId"), input.label, services.publicUrl));
+    return c.json(await accounts.issueToken(c.get("userId"), input.label, services.publicUrl));
   });
-  v1.get("/tokens", (c) => c.json(accounts.tokens(c.get("userId"))));
+  v1.get("/tokens", async (c) => c.json(await accounts.tokens(c.get("userId"))));
   v1.delete("/tokens/:id", (c) => idempotent(c, services, c.get("userId"), () => { accounts.revokeToken(c.get("userId"), c.req.param("id")); services.peerChannel?.connectionRemoved(c.get("userId"), c.req.param("id")); return { ok: true }; }));
   v1.post("/devices", async (c) => {
     const input = await body(c, z.object({
@@ -467,7 +467,7 @@ export function createApp(services: Services, options: { staticHandler?: (c: Con
   });
   v1.post("/pairing/:id/reject", (c) => idempotent(c, services, c.get("userId"), () => { accounts.rejectPairing(c.get("userId"), c.req.param("id")); return { ok: true }; }));
 
-  v1.get("/me", (c) => c.json(accounts.me(c.get("userId"), undefined, !!c.get("keyhole"))));
+  v1.get("/me", async (c) => c.json(await accounts.me(c.get("userId"), undefined, !!c.get("keyhole"))));
   // 自分のアカウントに保存している全ての写し。どの端末でも（契約が切れていても）取れる。
   v1.get("/me/export", async (c) => {
     const day = now().slice(0, 10).replaceAll("-", "");
@@ -530,19 +530,19 @@ export function createApp(services: Services, options: { staticHandler?: (c: Con
   app.route("/connector/v1", pairing);
 
   // 上の公開経路に一致しなかった要求は、未知の経路も含めて必ず認証する。
-  const conn = new Hono<{ Variables: { conn: ReturnType<Accounts["connectionByToken"]> } }>();
+  const conn = new Hono<{ Variables: { conn: Awaited<ReturnType<Accounts["connectionByToken"]>> } }>();
   conn.use("*", async (c, next) => {
-    c.set("conn", accounts.connectionByToken(bearer(c)));
+    c.set("conn", await accounts.connectionByToken(bearer(c)));
     await next();
   });
   const routeChannel = (c: Context) => c.req.query("channel_id") || undefined;
 
-  conn.get("/connection", (c) => c.json(accounts.connectionInfo(c.get("conn"))));
+  conn.get("/connection", async (c) => c.json(await accounts.connectionInfo(c.get("conn"))));
   conn.delete("/connection", (c) => { const me = c.get("conn"); accounts.revokeConnection(me.user_id, me.id); services.peerChannel?.connectionRemoved(me.user_id, me.id); sweep(); return c.json({ ok: true }); });
   conn.put("/connection/clients", async (c) => {
     const input = await body(c, z.object({ clients: z.array(z.string().max(40)).max(10), os: z.string().max(20).optional() }));
-    accounts.updateConnectionClients(c.get("conn"), input.clients, input.os);
-    return c.json(accounts.connectionInfo(c.get("conn")));
+    await accounts.updateConnectionClients(c.get("conn"), input.clients, input.os);
+    return c.json(await accounts.connectionInfo(c.get("conn")));
   });
   conn.get("/decisions", async (c) => c.json({ items: await decisions.listMine(c.get("conn"), routeChannel(c)) }));
   conn.post("/request-images", async (c) => {
@@ -599,7 +599,7 @@ export function createApp(services: Services, options: { staticHandler?: (c: Con
   conn.get("/deliveries", async (c) => c.json({ items: await decisions.pendingDeliveries(c.get("conn")) }));
   conn.post("/deliveries/:id", async (c) => {
     const input = await body(c, z.object({ state: z.enum(["delivered", "unknown", "failed"]), detail: z.string().max(1000).optional() }));
-    return c.json(decisions.reportDelivery(c.get("conn"), c.req.param("id"), input.state, input.detail));
+    return c.json(await decisions.reportDelivery(c.get("conn"), c.req.param("id"), input.state, input.detail));
   });
   conn.get("/stream", (c) => {
     const connection = c.get("conn");

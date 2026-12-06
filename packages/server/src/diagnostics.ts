@@ -115,7 +115,7 @@ export class Diagnostics {
     run(this.db,"delete from diagnostics where id not in (select id from diagnostics order by id desc limit 10000)");
     const aggregateCutoff = new Date(Date.now()-120*86400_000).toISOString();
     run(this.db,"delete from diagnostic_groups where last_seen < ?",aggregateCutoff);
-    // Receipts outlive the bounded log so retries cannot recreate evicted events.
+    run(this.db,"delete from diagnostic_receipts where created_at < ?",aggregateCutoff);
     run(this.db,"delete from diagnostic_rate where bucket < ?", new Date(Date.now()-2*3600_000).toISOString().slice(0,13));
   }
   accept(userId: string, input: Diagnostic, key?: string) {

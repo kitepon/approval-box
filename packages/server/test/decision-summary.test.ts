@@ -12,9 +12,9 @@ test("接続内の一覧・確認・重複候補は要約だけ、本文は明�
   const events = new EventHub(db), accounts = new Accounts(db, events, "off");
   const app = createApp({ db, accounts, decisions: new Decisions(db, events), events, publicUrl: "https://test.invalid" });
   const user = accounts.createUser();
-  const { session } = accounts.issueSession(user, "owner");
-  const { token } = accounts.createConnection(user, "shared", "linux", ["codex"]);
-  const other = accounts.createConnection(user, "other", "linux", ["codex"]);
+  const { session } = await accounts.issueSession(user, "owner");
+  const { token } = await accounts.createConnection(user, "shared", "linux", ["codex"]);
+  const other = await accounts.createConnection(user, "other", "linux", ["codex"]);
   const call = async (method: string, path: string, auth: string, body?: unknown) => {
     const response = await app.request(path, { method, headers: { authorization: `Bearer ${auth}`, "content-type": "application/json" },
       ...(body ? { body: JSON.stringify(body) } : {}) });
