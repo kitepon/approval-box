@@ -16,7 +16,7 @@ const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a
 const PDF = Buffer.from("%PDF-1.7\nfake pdf\n");
 const HEIC = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from("ftypheic"), Buffer.alloc(12)]);
 
-function setup() {
+async function setup() {
   const dir = mkdtempSync(join(tmpdir(), "abx-att-"));
   const db = openDb(":memory:");
   const events = new EventHub(db);
@@ -27,7 +27,7 @@ function setup() {
   const app = createApp({ db, accounts, decisions, events, publicUrl: "https://kb.test", attachments, remoteMcp: { attachments } });
   const userId = accounts.createUser();
   entitled.add(userId);
-  const { session } = accounts.issueSession(userId, "test");
+  const { session } = await accounts.issueSession(userId, "test");
   const call = async (method: string, path: string, opts: { token?: string; body?: unknown } = {}) => {
     const res = await app.request(path, {
       method,
@@ -55,7 +55,7 @@ function setup() {
 const ask = { title: "画面の直し方を決めてほしい", context: "崩れている画面がある", options: [{ id: "a", label: "直す" }, { id: "b", label: "後で" }], session_label: "web", client: "claude-code", route: { channel_id: "ch-1", harness: "claude" } };
 
 /** 接続トークンを作り、札の往復で申請する。 */
-async function decision(ctx: ReturnType<typeof setup>) {
+async function decision(ctx: Awaited<ReturnType<typeof setup>>) {
   const issued = await ctx.call("POST", "/v1/tokens", { token: ctx.session, body: { label: "pc" } });
   const token = issued.json.token as string;
   const first = await ctx.call("POST", "/connector/v1/decisions", { token, body: ask });
@@ -65,7 +65,7 @@ async function decision(ctx: ReturnType<typeof setup>) {
 }
 
 test("添付: 画像と書類を上げ、答えと一緒に結び、AIが取れる", async () => {
-  const ctx = setup();
+  const ctx = await setup();
   try {
     const { token, id } = await decision(ctx);
     const png = await ctx.upload(id, PNG, "image/png", "画面.png");
@@ -121,7 +121,7 @@ test("添付: 画像と書類を上げ、答えと一緒に結び、AIが取れ�
     assert.equal(ai.json.answer.attachments.length, 2);
 
     // 他のアカウントからは見えない
-    const other = ctx.accounts.issueSession(ctx.accounts.createUser(), "other").session;
+    const other = (await ctx.accounts.issueSession(ctx.accounts.createUser(), "other")).session;
     const peek = await ctx.app.request(`/v1/decisions/${id}/attachments/${png.json.id}`, { headers: { authorization: `Bearer ${other}` } });
     assert.equal(peek.status, 404);
     const otherToken = (await ctx.call("POST", "/v1/tokens", { token: other, body: { label: "x" } })).json.token;
@@ -146,7 +146,7 @@ test("添付: 画像と書類を上げ、答えと一緒に結び、AIが取れ�
 });
 
 test("添付: 添付だけの答え、version違いでも下書きは残る、送り直しは二重にならない", async () => {
-  const ctx = setup();
+  const ctx = await setup();
   try {
     const { token, id } = await decision(ctx);
     const key = crypto.randomUUID();
@@ -203,7 +203,7 @@ test("添付: 添付だけの答え、version違いでも下書きは残る、�
 });
 
 test("添付: 形式・大きさ・数の上限と、取り下げ・アカウント削除での片付け", async () => {
-  const ctx = setup();
+  const ctx = await setup();
   try {
     const { token, id } = await decision(ctx);
     assert.equal((await ctx.upload(id, Buffer.from("MZ\x90\x00"), "application/x-msdownload", "a.exe")).status, 415);
@@ -244,7 +244,7 @@ test("添付: 形式・大きさ・数の上限と、取り下げ・アカウン
 });
 
 test("添付: 保存日数を過ぎた既決と、24時間結ばれない下書きは消える", async () => {
-  const ctx = setup();
+  const ctx = await setup();
   try {
     const { id } = await decision(ctx);
     const staged = await ctx.upload(id, PNG, "image/png", "s.png");
@@ -270,7 +270,7 @@ test("添付: 保存日数を過ぎた既決と、24時間結ばれない下書�
 });
 
 test("添付: リモートMCPの get_attachment は画像を image、書類をファイルで返す", async () => {
-  const ctx = setup();
+  const ctx = await setup();
   try {
     const issued = await ctx.call("POST", "/v1/tokens", { token: ctx.session, body: { label: "Grok" } });
     const client = new Client({ name: "test", version: "1" });
@@ -303,7 +303,7 @@ test("添付: リモートMCPの get_attachment は画像を image、書類を�
   }
 });
 
-test("添付: Content-Disposition は ASCII の名前と UTF-8 の名前を両方持つ", () => {
+test("添付: Content-Disposition は ASCII の名前と UTF-8 の名前を両方持つ", async () => {
   assert.equal(contentDisposition("a b.png"), `attachment; filename="a b.png"; filename*=UTF-8''a%20b.png`);
   assert.equal(contentDisposition(`見"積'.pdf`), `attachment; filename="___'.pdf"; filename*=UTF-8''%E8%A6%8B%22%E7%A9%8D%27.pdf`);
 });

@@ -27,7 +27,7 @@ export async function exportAccount(s: { db: Db; accounts: Accounts; decisions: 
     account,
     decisions,
     attachments,
-    connections: s.accounts.connections(userId),
+    connections: await s.accounts.connections(userId),
     devices: all(db, "select id, platform, locale, created_at, updated_at from devices where user_id = ? order by created_at", userId),
     setup_checks: all(db, "select connection_id, client, os, status, decision_id, passed_at, tested_at, failed_step, detail from setup_checks where user_id = ? order by client", userId),
   };

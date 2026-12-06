@@ -52,7 +52,7 @@ export function authenticate(accounts: Accounts, keyholes?: AppKeyholes) {
       }
     }
     try {
-      const conn = accounts.connectionByToken(bearer(req));
+      const conn = await accounts.connectionByToken(bearer(req));
       let notEntitled: string | undefined;
       try { accounts.assertCanUse(conn.user_id); } catch (error) { if (!(error instanceof ApiError)) throw error; notEntitled = error.code; } // G2: /connector/v1 が申請の前に見るのと同じ
       return { k: conn.user_id, kind: "connector", endpoint_ref: conn.id, ...(notEntitled ? { not_entitled: notEntitled } : {}) };

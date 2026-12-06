@@ -57,7 +57,7 @@ function fakeAppleApi(sign: (payload: Record<string, unknown>) => string) {
   return { calls, answer, publicKey, api: { issuerId: "issuer-1", keyId: "KEY1", sign: keySigner(privateKey.export({ type: "pkcs8", format: "pem" }).toString(), "ES256"), fetch } };
 }
 
-function setup(withApi = false) {
+async function setup(withApi = false) {
   const chain = appleLikeChain();
   const db = openDb(":memory:");
   const events = new EventHub(db);
@@ -67,7 +67,7 @@ function setup(withApi = false) {
   const appStore = new AppStore(db, accounts, { bundleId: BUNDLE, appAppleId: 6818175213, productIds: [PRODUCT], rootCertificates: [chain.root], onlineChecks: false, ...(withApi ? { api: apple.api } : {}) });
   const app = createApp({ db, accounts, decisions, events, publicUrl: "https://kb.test", appStore });
   const userId = accounts.createUser();
-  const { session } = accounts.issueSession(userId, "test");
+  const { session } = await accounts.issueSession(userId, "test");
   const call = async (method: string, path: string, body?: unknown, token: string | null = session) => {
     const res = await app.request(path, { method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
     return { status: res.status, json: await res.json() as any };
@@ -80,7 +80,7 @@ function setup(withApi = false) {
 }
 
 test("App Store: Sandboxの購入は確認前でも受け付け、署名を確かめて契約中にする", async () => {
-  const t = setup();
+  const t = await setup();
   const res = await t.call("POST", "/v1/billing/appstore/verify", { jws: t.sign(t.transaction()) });
   assert.equal(res.status, 200, JSON.stringify(res.json));
   assert.equal(res.json.plan, "active");
@@ -89,7 +89,7 @@ test("App Store: Sandboxの購入は確認前でも受け付け、署名を確�
 });
 
 test("App Store: 本番の購入はセットアップ確認の後だけ。署名の違う取引・他人の取引・知らない商品は断る", async () => {
-  const t = setup();
+  const t = await setup();
   const prod = await t.call("POST", "/v1/billing/appstore/verify", { jws: t.sign(t.transaction({ environment: "Production", appAppleId: 6818175213 })) });
   assert.equal(prod.json.error.code, "setup_not_verified");
 
@@ -107,7 +107,7 @@ test("App Store: 本番の購入はセットアップ確認の後だけ。署名
 });
 
 test("App Store: 通知で更新・返金を反映し、古い通知で期限を巻き戻さない。期限を過ぎれば切れる", async () => {
-  const t = setup();
+  const t = await setup();
   const first = t.transaction({ expiresDate: Date.now() + 60_000 });
   await t.call("POST", "/v1/billing/appstore/verify", { jws: t.sign(first) });
   const notify = (tx: Record<string, unknown>) => t.call("POST", "/v1/appstore/notifications", {
@@ -130,7 +130,7 @@ test("App Store: 通知で更新・返金を反映し、古い通知で期限を
 });
 
 test("App Store: Appleのルートにつながらない鎖で署名した取引は断る", async () => {
-  const t = setup();
+  const t = await setup();
   const stranger = appleLikeChain();
   const res = await t.call("POST", "/v1/billing/appstore/verify", { jws: stranger.sign(t.transaction()) });
   assert.equal(res.json.error.code, "validation_failed");
@@ -140,7 +140,7 @@ const DAY = 86400_000;
 const until = async (check: () => Promise<boolean>) => { for (let i = 0; i < 100; i++) { if (await check()) return; await new Promise((r) => setTimeout(r, 10)); } assert.fail("条件が満たされませんでした"); };
 
 test("App Store Server API: verifyと通知は、本文でなくAppleの答えで決める。JWTの形も確かめる", async () => {
-  const t = setup(true);
+  const t = await setup(true);
   t.apple.answer.transaction = t.transaction({ expiresDate: Date.now() + 30 * DAY });
   const appleEnds = new Date(t.apple.answer.transaction.expiresDate as number).toISOString();
   const verified = await t.call("POST", "/v1/billing/appstore/verify", { jws: t.sign(t.transaction({ expiresDate: Date.now() + 900 * DAY })) });
@@ -171,7 +171,7 @@ test("App Store Server API: verifyと通知は、本文でなくAppleの答え�
 });
 
 test("App Store Server API: 課金の猶予期間は猶予の期限まで払い済み。再試行・期限切れは未払い。取り消しは切れる", async () => {
-  const t = setup(true);
+  const t = await setup(true);
   const verify = () => t.call("POST", "/v1/billing/appstore/verify", { jws: t.sign(t.transaction()) });
   const graceEnds = Date.now() + 2 * DAY;
   t.apple.answer.status = 4;
@@ -194,7 +194,7 @@ test("App Store Server API: 課金の猶予期間は猶予の期限まで払い�
 });
 
 test("App Store Server API: 更新の通知を取りこぼしても、期限切れを見た時にAppleから読み直して戻る。同じ購入は10分に1回まで", async () => {
-  const t = setup(true);
+  const t = await setup(true);
   // 通知が来ないまま期限が過ぎた記録（Appleには更新済み）。
   run(t.db, "insert into appstore_subscriptions (original_transaction_id, user_id, environment, product_id, expires_at, revoked, updated_at) values (?, ?, 'Sandbox', ?, ?, 0, ?)",
     "1000000001", t.userId, PRODUCT, new Date(Date.now() - DAY).toISOString(), new Date().toISOString());
@@ -214,7 +214,7 @@ test("App Store Server API: 更新の通知を取りこぼしても、期限切�
 });
 
 test("App Store Server API: 鍵が無ければ従来どおり、署名付きの取引の値で決めてAppleへ聞かない", async () => {
-  const t = setup();
+  const t = await setup();
   const original = globalThis.fetch;
   globalThis.fetch = (async () => { throw new Error("Appleへ問い合わせてはいけない"); }) as typeof fetch;
   try {

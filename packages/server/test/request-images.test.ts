@@ -15,7 +15,7 @@ const PNG=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42
 const ask={title:'画像を見る',options:[{id:'ok',label:'よい'},{id:'no',label:'直す'}],session_label:'image',client:'codex'};
 async function setup(){
  const dir=mkdtempSync(join(tmpdir(),'abx-request-'));const db=openDb(':memory:');const events=new EventHub(db);const accounts=new Accounts(db,events,'off');const decisions=new Decisions(db,events);const attachments=new Attachments(db,dir);const app=createApp({db,events,accounts,decisions,attachments,remoteMcp:{attachments},publicUrl:'https://example.test'});
- const user=accounts.createUser();const session=accounts.issueSession(user,'test').session;
+ const user=accounts.createUser();const session=(await accounts.issueSession(user,'test')).session;
  async function call(path:string,body?:unknown,token=session,method=body===undefined?'GET':'POST'){const res=await app.request(path,{method,headers:{authorization:`Bearer ${token}`,'content-type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});return {status:res.status,json:await res.json() as any};}
  const token=(await call('/v1/tokens',{label:'one'})).json.token;const other=(await call('/v1/tokens',{label:'other'})).json.token;
  async function upload(name='screen.png',data=PNG,who=token,type='image/png'){const r=await app.request(`/connector/v1/request-images?name=${encodeURIComponent(name)}`,{method:'POST',headers:{authorization:`Bearer ${who}`,'content-type':type},body:new Uint8Array(data)});return {status:r.status,json:await r.json() as any};}
@@ -25,11 +25,11 @@ async function setup(){
 test('申請画像: 原子的作成、他接続拒否、認証原本、回答添付分離',async()=>{
  const c=await setup();try{
  const a=await c.upload();assert.equal(a.status,200);assert.equal((await c.upload()).json.id,a.json.id);
- let notifications=0;c.events.subscribeAll((_u,e)=>{if(e.type==='decision.created'){notifications++;const id=String(e.data.decision_id);assert.equal(c.decisions.toApi(c.decisions.forUser(c.accounts.connectionByToken(c.token).user_id,id)).request_attachments.length,1);assert.ok(existsSync(join(c.dir,a.json.id)));assert.doesNotThrow(()=>tx(c.db,()=>{}),'通知はcommit後');}});
+ let notifications=0;c.events.subscribeAll((u,e)=>{if(e.type==='decision.created'){notifications++;const id=String(e.data.decision_id);assert.equal(all(c.db,"select 1 from attachments where decision_id=? and purpose='request'",id).length,1);assert.ok(existsSync(join(c.dir,a.json.id)));assert.doesNotThrow(()=>tx(c.db,()=>{}),'通知はcommit後');}});
  const foreign=await c.upload('other.png',PNG,c.other);assert.equal((await c.create([foreign.json.id])).status,400);assert.equal((await c.create([a.json.id,'missing'])).status,400);assert.equal(notifications,0);
  const made=await c.create([a.json.id]);assert.equal(made.status,200);assert.equal(notifications,1);const id=made.json.decision_id;
  const raw=await c.app.request(`/v1/decisions/${id}/attachments/${a.json.id}`,{headers:{authorization:`Bearer ${c.session}`}});assert.equal(raw.status,200);assert.deepEqual(Buffer.from(await raw.arrayBuffer()),PNG);
- const foreignSession=c.accounts.issueSession(c.accounts.createUser(),'other').session;assert.equal((await c.call(`/v1/decisions/${id}/attachments/${a.json.id}`,undefined,foreignSession)).status,404);
+ const foreignSession=(await c.accounts.issueSession(c.accounts.createUser(),'other')).session;assert.equal((await c.call(`/v1/decisions/${id}/attachments/${a.json.id}`,undefined,foreignSession)).status,404);
  assert.equal((await c.call(`/v1/decisions/${id}/attachments`)).json.items.length,0);
  assert.equal((await c.call(`/v1/decisions/${id}/answer`,{option_id:'ok',attachment_ids:[a.json.id],version:1})).status,400);
  const answered=await c.call(`/v1/decisions/${id}/answer`,{option_id:'ok',version:1});assert.equal(answered.json.request_attachments[0].id,a.json.id);assert.equal(answered.json.answer.attachments,undefined);
@@ -47,8 +47,8 @@ test('申請画像: 置換/競合/既存再利用/取消/既決削除/期限/acc
  // 取消済み画像はretention対象。
  c.db.prepare("update decisions set updated_at='2000-01-01T00:00:00Z' where id=?").run(id);c.decisions.purgeExpired();c.attachments.gc();assert.equal(existsSync(join(c.dir,b.id)),false);
  const draft=(await c.upload('draft.png')).json;c.db.prepare("update request_uploads set created_at='2000-01-01T00:00:00Z' where id=?").run(draft.id);c.attachments.gc();assert.equal(existsSync(join(c.dir,draft.id)),false);
- const closed=(await c.upload('closed.png')).json;const closedId=(await c.create([closed.id],'既決削除')).json.decision_id;await c.call(`/connector/v1/decisions/${closedId}/cancel`,{reason:'完了'},c.token);c.decisions.deleteClosed(c.accounts.connectionByToken(c.token).user_id);c.attachments.gc();assert.equal(existsSync(join(c.dir,closed.id)),false);
- const revokeDraft=(await c.upload('revoke.png',PNG,c.other)).json;c.accounts.revokeConnection(c.accounts.connectionByToken(c.other).user_id,c.accounts.connectionByToken(c.other).id);c.attachments.gc();assert.equal(existsSync(join(c.dir,revokeDraft.id)),false);
+ const closed=(await c.upload('closed.png')).json;const closedId=(await c.create([closed.id],'既決削除')).json.decision_id;await c.call(`/connector/v1/decisions/${closedId}/cancel`,{reason:'完了'},c.token);c.decisions.deleteClosed((await c.accounts.connectionByToken(c.token)).user_id);c.attachments.gc();assert.equal(existsSync(join(c.dir,closed.id)),false);
+ const revokeDraft=(await c.upload('revoke.png',PNG,c.other)).json;c.accounts.revokeConnection((await c.accounts.connectionByToken(c.other)).user_id,(await c.accounts.connectionByToken(c.other)).id);c.attachments.gc();assert.equal(existsSync(join(c.dir,revokeDraft.id)),false);
  const bound=(await c.upload('kept.png')).json;await c.create([bound.id],'削除確認');await c.call('/v1/me',undefined,c.session,'DELETE');assert.equal(existsSync(join(c.dir,bound.id)),false);
  }finally{c.cleanup();}
 });

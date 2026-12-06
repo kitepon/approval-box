@@ -23,7 +23,7 @@ const rsa = () => generateKeyPairSync("rsa", { modulusLength: 2048 });
 const b64 = (v: unknown) => Buffer.from(JSON.stringify(v)).toString("base64url");
 
 /** Googleの代役（OAuth・購入の読み取り・承認）と、Pub/Subのpushに付くOIDC。購入の中身はテストが subs で書き換える。 */
-function setup(options: { play?: boolean } = {}) {
+async function setup(options: { play?: boolean } = {}) {
   resetKeyCache();
   const serviceKey = rsa();
   const pushKey = rsa();
@@ -74,7 +74,7 @@ function setup(options: { play?: boolean } = {}) {
   });
   const app = createApp({ db, accounts, decisions: new Decisions(db, events), events, publicUrl: "https://kb.test", ...(options.play === false ? {} : { play }) });
   const userId = accounts.createUser();
-  const { session } = accounts.issueSession(userId, "test");
+  const { session } = await accounts.issueSession(userId, "test");
   const call = async (method: string, path: string, body?: unknown, token: string | null = session) => {
     const res = await app.request(path, { method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
     const text = await res.text();
@@ -107,7 +107,7 @@ function setup(options: { play?: boolean } = {}) {
 }
 
 test("Play: 確認後に購入を照合し、契約中・google_play・期末にして、承認を一度だけ送る", async () => {
-  const t = setup();
+  const t = await setup();
   t.verified();
   const s = t.sub();
   t.subs.set("tok_1", s);
@@ -126,7 +126,7 @@ test("Play: 確認後に購入を照合し、契約中・google_play・期末に
 });
 
 test("Play: 扱わない商品・商品と合わない購入・Googleが知らないトークンは400", async () => {
-  const t = setup();
+  const t = await setup();
   t.verified();
   t.subs.set("tok_1", t.sub());
   assert.equal((await t.verifyCall("tok_1", "other_product")).json.error.code, "validation_failed");
@@ -138,7 +138,7 @@ test("Play: 扱わない商品・商品と合わない購入・Googleが知ら�
 });
 
 test("Play: 別のアカウントの印が付いた購入・別のアカウントに結ばれた購入は409", async () => {
-  const t = setup();
+  const t = await setup();
   t.verified();
   const other = t.accounts.createUser();
   t.subs.set("tok_1", t.sub({}, other));
@@ -152,7 +152,7 @@ test("Play: 別のアカウントの印が付いた購入・別のアカウン�
 });
 
 test("Play: 本物の購入は確認の前に受け付けず、試験用購入（testPurchase）は関門を通す", async () => {
-  const t = setup();
+  const t = await setup();
   t.subs.set("tok_1", t.sub());
   assert.equal((await t.verifyCall()).json.error.code, "setup_not_verified");
   assert.equal(t.acks.length, 0);
@@ -164,7 +164,7 @@ test("Play: 本物の購入は確認の前に受け付けず、試験用購入�
 });
 
 test("Play: 承認に失敗したら500で、記録は残り、送り直すと承認される", async () => {
-  const t = setup();
+  const t = await setup();
   t.verified();
   t.subs.set("tok_1", t.sub());
   t.state.ackStatus = 500;
@@ -176,7 +176,7 @@ test("Play: 承認に失敗したら500で、記録は残り、送り直すと�
 });
 
 test("Play: 払い済みでない購入（保留）は承認せず、契約中にもしない", async () => {
-  const t = setup();
+  const t = await setup();
   t.verified();
   t.subs.set("tok_1", t.sub({ subscriptionState: "SUBSCRIPTION_STATE_ON_HOLD" }));
   const res = await t.verifyCall();
@@ -186,7 +186,7 @@ test("Play: 払い済みでない購入（保留）は承認せず、契約中�
 });
 
 test("Play通知: 解約（CANCELED）は期末まで契約中、失効（EXPIRED）で期限切れ。Googleから読み直す", async () => {
-  const t = setup();
+  const t = await setup();
   t.verified();
   t.subs.set("tok_1", t.sub());
   await t.verifyCall();
@@ -204,7 +204,7 @@ test("Play通知: 解約（CANCELED）は期末まで契約中、失効（EXPIRE
 });
 
 test("Play通知: まだ記録の無い購入は、Googleの印の利用者へ結ぶ（先に通知が届いた時）", async () => {
-  const t = setup();
+  const t = await setup();
   t.subs.set("tok_1", t.sub());
   assert.equal((await t.notify(t.event())).json.applied, true);
   const me = await t.me();
@@ -213,7 +213,7 @@ test("Play通知: まだ記録の無い購入は、Googleの印の利用者へ�
 });
 
 test("Play通知: 送り手を確かめられない通知は401で、何も書かない", async () => {
-  const t = setup();
+  const t = await setup();
   t.subs.set("tok_1", t.sub());
   const other = t.rsa();
   const bad = [
@@ -233,7 +233,7 @@ test("Play通知: 送り手を確かめられない通知は401で、何も書�
 });
 
 test("Play通知: 対象外・読めない・持ち主が合わない通知は、再送されないよう200で受け流す", async () => {
-  const t = setup();
+  const t = await setup();
   t.subs.set("tok_1", t.sub());
   const ignored = [
     t.event("tok_1", { packageName: "other.app" }),
@@ -257,7 +257,7 @@ test("Play通知: 対象外・読めない・持ち主が合わない通知は�
 });
 
 test("Play通知: Googleから読めない（接続・障害）時は500で、再送を求める", async () => {
-  const t = setup();
+  const t = await setup();
   t.subs.set("tok_1", t.sub());
   t.state.readStatus = 503;
   assert.equal((await t.notify(t.event())).status, 500);
@@ -266,7 +266,7 @@ test("Play通知: Googleから読めない（接続・障害）時は500で、�
 });
 
 test("Play: サービスアカウントの鍵が使えない時は購入を受け付けず500（記録は書かない）", async () => {
-  const t = setup();
+  const t = await setup();
   t.verified();
   t.subs.set("tok_1", t.sub());
   const broken = new Play(t.db, t.accounts, { packageName: PACKAGE, productIds: [PRODUCT], serviceAccount: { client_email: SA_EMAIL, sign: keySigner("not a key", "RS256") }, pushAudience: AUDIENCE, pushServiceAccount: PUSH_EMAIL, fetch: (async () => { throw new Error("unreachable"); }) as unknown as typeof fetch });
@@ -275,7 +275,7 @@ test("Play: サービスアカウントの鍵が使えない時は購入を受�
 });
 
 test("Play: 設定が無いサーバーでは、購入の窓口も通知も404（購入は確認前の関門が先）", async () => {
-  const t = setup({ play: false });
+  const t = await setup({ play: false });
   assert.equal((await t.verifyCall()).json.error.code, "setup_not_verified");
   t.verified();
   assert.equal((await t.verifyCall()).status, 404);
@@ -285,15 +285,15 @@ test("Play: 設定が無いサーバーでは、購入の窓口も通知も404�
 });
 
 test("Play: BellTeamの許可（client session）は購入を照合できない", async () => {
-  const t = setup();
+  const t = await setup();
   t.verified();
   t.subs.set("tok_1", t.sub());
-  const { session } = t.accounts.issueSession(t.userId, "BellTeam", "bellteam");
+  const { session } = await t.accounts.issueSession(t.userId, "BellTeam", "bellteam");
   assert.equal((await t.call("POST", "/v1/billing/play/verify", { product_id: PRODUCT, purchase_token: "tok_1" }, session)).status, 403);
 });
 
 test("App StoreとPlayが両方ある時は、期末が遅い方が決める", async () => {
-  const t = setup();
+  const t = await setup();
   t.verified();
   run(t.db, "insert into appstore_subscriptions (original_transaction_id, user_id, environment, product_id, expires_at, revoked, updated_at) values ('1', ?, 'Sandbox', 'p', ?, 0, ?)",
     t.userId, new Date(Date.now() + 5 * DAY).toISOString(), new Date().toISOString());
@@ -310,7 +310,7 @@ test("App StoreとPlayが両方ある時は、期末が遅い方が決める", a
 });
 
 test("Play: アカウントを削除すると記録も消える", async () => {
-  const t = setup();
+  const t = await setup();
   t.verified();
   t.subs.set("tok_1", t.sub());
   await t.verifyCall();

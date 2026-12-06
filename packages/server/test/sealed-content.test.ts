@@ -9,6 +9,7 @@ import { Accounts } from "../src/accounts.ts";
 import { Attachments } from "../src/attachments.ts";
 import { all, get, openDb, run } from "../src/db.ts";
 import { Decisions } from "../src/decisions.ts";
+import { Diagnostics } from "../src/diagnostics.ts";
 import { EventHub } from "../src/events.ts";
 import { createApp } from "../src/http.ts";
 import { createAppKeyholes, createEntries } from "../src/keyholes.ts";
@@ -48,7 +49,7 @@ async function entry(x: X) {
 
 /** A request from an AI connection of the account (the confirm round as the AI does it). */
 async function ask(x: X, userId: string, title: string, extra: Record<string, unknown> = {}) {
-  const c = x.accounts.createConnection(userId, "pc", "linux", ["codex"]);
+  const c = await x.accounts.createConnection(userId, "pc", "linux", ["codex"]);
   const conn = { id: c.id, user_id: userId, label: "pc", os: "linux" };
   const input = { title, context: "", options: [{ id: "a", label: "A" }, { id: "b", label: "B" }], urgency: "normal", session_label: "作業", client: "codex", ...extra } as never;
   let check_token = "";
@@ -67,7 +68,7 @@ async function answer(x: X, device: Device, id: string, body: Record<string, unk
 test("content at rest is sealed: no title, context, option, answer, note, image or file name in the SQLite file, the WAL or the attachment files; reads open it", async () => {
   const x = setup(true);
   const { device, entry: user } = await entry(x);
-  const c = x.accounts.createConnection(user, "pc", "linux", ["codex"]);
+  const c = await x.accounts.createConnection(user, "pc", "linux", ["codex"]);
   const conn = { id: c.id, user_id: user, label: "pc", os: "linux" };
   const image = await x.attachments.uploadRequest(conn, { name: "IMAGE-NAME-7f3.png", contentType: "image/png", data: png("IMAGE-BYTES-7f3") });
   const input = { title: "TITLE-MARK-7f3", context: "CONTEXT-MARK-7f3", options: [{ id: "a", label: "OPTION-MARK-7f3" }, { id: "b", label: "B" }], urgency: "normal", session_label: "work", client: "codex", request_attachment_ids: [image.id] } as never;
@@ -184,7 +185,7 @@ test("the 7-day cap purges a decided request no device stored; an open request s
 test("migration seals plaintext rows in place, resumably, leaving no plaintext on disk; a decided row is kept until 7 days after the migration", async () => {
   const x = setup(true);
   const user = x.accounts.createUser();
-  const c = x.accounts.createConnection(user, "pc", "linux", ["codex"]);
+  const c = await x.accounts.createConnection(user, "pc", "linux", ["codex"]);
   const at = "2026-11-01T00:00:00.000Z";
   const insert = (id: string, status: string, answerText: string | null) => run(x.db, `insert into decisions (id, user_id, connection_id, title, norm_title, context, options, urgency, client, session_label, via, status, answer, delivery, delivery_text, resume_phrase, created_at, updated_at, version)
     values (?, ?, ?, ?, ?, 'old context', '[{"id":"a","label":"A"},{"id":"b","label":"B"}]', 'normal', 'codex', 's', 'connector', ?, ?, ?, ?, 'r', ?, ?, 2)`,
@@ -201,8 +202,8 @@ test("migration seals plaintext rows in place, resumably, leaving no plaintext o
   run(x.db, "insert into idempotency (user_id, key, route, status, body, created_at) values (?, 'k1', 'POST /v1/decisions/K-DONE01/answer', 200, '{\"title\":\"old K-DONE01\"}', ?)", user, new Date().toISOString());
 
   const migratedAt = Date.now();
-  assert.deepEqual(await sealExisting(x.db, dir, migratedAt), { decisions: 2, attachments: 2, request_uploads: 0, idempotency: 1 });
-  assert.deepEqual(await sealExisting(x.db, dir, migratedAt), { decisions: 0, attachments: 0, request_uploads: 0, idempotency: 0 });
+  assert.deepEqual(await sealExisting(x.db, dir, migratedAt), { decisions: 2, decisions_meta: 0, tombstones: 0, attachments: 2, request_uploads: 0, idempotency: 1, connections: 0, sessions: 0, revoked_connections: 0 });
+  assert.deepEqual(await sealExisting(x.db, dir, migratedAt), { decisions: 0, decisions_meta: 0, tombstones: 0, attachments: 0, request_uploads: 0, idempotency: 0, connections: 0, sessions: 0, revoked_connections: 0 });
   assert.equal(all<{ t: string }>(x.db, "select typeof(title) t from decisions").every((r) => r.t === "blob"), true);
   assert.equal(get<{ t: string }>(x.db, "select typeof(note) t from history where decision_id = 'K-OPEN01'")!.t, "blob");
   const open = await x.decisions.view(x.decisions.forUser(user, "K-OPEN01"));
@@ -228,11 +229,70 @@ test("without a window nothing new is stored: requests are refused with 503 stor
   assert.equal(vaultFromEnv(openDb(":memory:"), { ABX_DATA_KEY: "c2hvcnQ=" }).ready, false);
   assert.equal(vaultFromEnv(openDb(":memory:"), { ABX_DATA_KEY: Buffer.alloc(32, 1).toString("base64") }).ready, true);
   const x = setup();
-  attachVault(x.db, new Vault(x.db));
   const user = x.accounts.createUser();
-  const c = x.accounts.createConnection(user, "pc", "linux", ["codex"]);
+  const c = await x.accounts.createConnection(user, "pc", "linux", ["codex"]);
+  attachVault(x.db, new Vault(x.db));
   const res = await x.call("POST", "/connector/v1/decisions", { token: c.token, body: { title: "t", options: [{ id: "a", label: "A" }, { id: "b", label: "B" }], session_label: "s", client: "codex" } });
   assert.equal(res.status, 503);
   assert.equal(res.json.error.code, "store_unavailable");
   assert.equal(get<{ n: number }>(x.db, "select count(*) n from decisions")!.n, 0);
+});
+
+test("f32-ab-seal-metadata: metadata and connections/sessions are sealed at rest, tombstones drop metadata/history/bridge_deliveries, revoked connections go, and receipts/events respect cutoffs", async () => {
+  const x = setup(true);
+  const { device, entry: user } = await entry(x);
+  const c = await x.accounts.createConnection(user, "secret-laptop", "macos", ["claude-code"]);
+  const sess = await x.accounts.issueSession(user, "secret-session-label", "bellteam");
+  assert.ok(sess.session);
+  // connections and sessions are sealed at rest
+  const connRow = get<{ l: string; o: string; cl: string }>(x.db, "select typeof(label) l, typeof(os) o, typeof(clients) cl from connections where id = ?", c.id)!;
+  assert.deepEqual({ ...connRow }, { l: "blob", o: "blob", cl: "blob" });
+  assert.equal(get<{ t: string }>(x.db, "select typeof(label) t from sessions where user_id = ?", user)!.t, "blob");
+  assert.equal((await x.accounts.connections(user))[0]!.label, "secret-laptop");
+
+  // Create decision with requester, requester_bot_id, session_label, client, route
+  const payload = {
+    title: "t-f32", context: "c-f32", options: [{ id: "a", label: "A" }, { id: "b", label: "B" }], urgency: "normal",
+    client: "claude-code", session_label: "secret-work-name", requester: "secret-requester", requester_bot_id: "bot-12345678",
+    route: { channel_id: "ch-1", harness: "callbridge" },
+  };
+  const first = await x.call("POST", "/connector/v1/decisions", { token: c.token, body: payload });
+  const created = { id: (await x.call("POST", "/connector/v1/decisions", { token: c.token, body: { ...payload, check_token: first.json.error.check_token } })).json.decision_id as string };
+  const decRow = get<{ sl: string; rq: string; rb: string; cl: string }>(x.db, "select typeof(session_label) sl, typeof(requester) rq, typeof(requester_bot_id) rb, typeof(client) cl from decisions where id = ?", created.id)!;
+  assert.deepEqual({ ...decRow }, { sl: "blob", rq: "blob", rb: "blob", cl: "blob" });
+
+  // Answer + reportDelivery with error detail -> delivery_detail sealed
+  await answer(x, device, created.id);
+  run(x.db, "insert into bridge_deliveries (decision_id, session_id, seq, state, detail) values (?, 'sess-1', 1, 'delivered', 'ok')", created.id);
+  await x.decisions.reportDelivery({ id: c.id, user_id: user, label: "secret-laptop", os: "macos" }, created.id, "delivered", "secret-delivery-detail");
+  assert.equal(get<{ t: string }>(x.db, "select typeof(delivery_detail) t from decisions where id = ?", created.id)!.t, "blob");
+
+  // Device stores -> sweepContent purges content, metadata, route, history, finished bridge_deliveries
+  assert.equal((await x.call("POST", `/v1/decisions/${created.id}/stored`, { device })).status, 200);
+  assert.equal(await x.decisions.sweepContent(), 1);
+  const purged = get<{ sl: string; rq: unknown; rb: unknown; cl: string; rt: unknown; dd: unknown }>(x.db,
+    "select session_label sl, requester rq, requester_bot_id rb, client cl, route rt, delivery_detail dd from decisions where id = ?", created.id)!;
+  assert.deepEqual({ ...purged }, { sl: "", rq: null, rb: null, cl: "", rt: null, dd: null });
+  assert.equal(all(x.db, "select 1 from history where decision_id = ?", created.id).length, 0);
+  assert.equal(all(x.db, "select 1 from bridge_deliveries where decision_id = ?", created.id).length, 0);
+
+  // Tombstone API preserves source object with empty client & session_label and string via
+  const tomb = (await x.call("GET", `/v1/decisions/${created.id}`, { device })).json;
+  assert.equal(tomb.content_removed, true);
+  assert.deepEqual(tomb.source, { client: "", session_label: "", work_label: "", via: "connector" });
+  assert.deepEqual(tomb.history, []);
+
+  // Revoked connection deleted immediately when no undecided decision references it
+  x.accounts.revokeConnection(user, c.id);
+  assert.equal(get(x.db, "select 1 from connections where id = ?", c.id), undefined);
+
+  // diagnostic_receipts 120d cutoff & events 24h cutoff
+  const old121 = new Date(Date.now() - 121 * DAY).toISOString();
+  const old2 = new Date(Date.now() - 2 * DAY).toISOString();
+  run(x.db, "insert into diagnostic_receipts (event_id, payload_hash, created_at) values ('ev-old', 'h', ?)", old121);
+  run(x.db, "insert into events (user_id, type, data, at) values (?, 'decision.updated', '{}', ?)", user, old2);
+  new Diagnostics(x.db).prune();
+  x.events.prune(1);
+  assert.equal(get(x.db, "select 1 from diagnostic_receipts where event_id = 'ev-old'"), undefined);
+  assert.equal(get(x.db, "select 1 from events where at = ?", old2), undefined);
 });

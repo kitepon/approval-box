@@ -23,9 +23,21 @@ function effectivePlan(user: { plan: string; plan_expires_at: string | null }): 
 }
 
 type UserRow = { id: string; created_at: string; setup_verified_at: string | null; retention_days: number; plan: string; plan_expires_at: string | null; store: string | null };
-type ConnectionRow = { id: string; user_id: string; kind: string; label: string; os: string | null; clients: string; created_at: string; last_seen_at: string | null; revoked_at: string | null };
+type ConnectionRow = { id: string; user_id: string; kind: string; label: string | Uint8Array; os: string | Uint8Array | null; clients: string | Uint8Array; sealed_set: string | null; created_at: string; last_seen_at: string | null; revoked_at: string | null };
 type PairingRow = { id: string; code: string; poll_secret_hash: string; device_name: string; os: string | null; clients: string; status: string; user_id: string | null; connection_id: string | null; token: string | null; created_at: string; expires_at: string; client: string | null };
 type CheckRow = { connection_id: string; client: string; os: string | null; status: string; decision_id: string | null; passed_at: string | null; tested_at: string | null; failed_step: string | null; detail: string | null };
+
+/** Deletes revoked connections (with their setup_checks; request_checks/request_uploads cascade) once no undecided decision references them. */
+export function pruneRevokedConnections(db: Db) {
+  const ids = all<{ id: string }>(db,
+    `select id from connections c where revoked_at is not null
+     and not exists (select 1 from decisions d where d.connection_id = c.id and d.status in ('pending','held'))`).map((r) => r.id);
+  for (const id of ids) {
+    run(db, "delete from setup_checks where connection_id = ?", id);
+    run(db, "delete from connections where id = ?", id);
+  }
+  return ids.length;
+}
 
 export type BillingMode = "off" | "store";
 
@@ -66,10 +78,12 @@ export class Accounts {
     if (!get(this.db, "select 1 from users where id = ?", id)) this.createUser(id);
   }
 
-  issueSession(userId: string, label: string, client?: string): { session: string; expires_at: string } {
+  async issueSession(userId: string, label: string, client?: string): Promise<{ session: string; expires_at: string }> {
     const session = secret("kss");
+    const tokenHash = hash(session);
     const expires = new Date(Date.now() + SESSION_DAYS * 86400_000).toISOString();
-    run(this.db, "insert into sessions (token_hash, user_id, label, created_at, expires_at, id, client) values (?, ?, ?, ?, ?, ?, ?)", hash(session), userId, label, now(), expires, uuid(), client ?? null);
+    const sealedLabel = await vaultOf(this.db).seal(userId, `sess|${tokenHash}|label`, label);
+    run(this.db, "insert into sessions (token_hash, user_id, label, created_at, expires_at, id, client, sealed_set) values (?, ?, ?, ?, ?, ?, ?, ?)", tokenHash, userId, sealedLabel, now(), expires, uuid(), client ?? null, userId);
     return { session, expires_at: expires };
   }
 
@@ -104,15 +118,16 @@ export class Accounts {
     return code;
   }
 
-  redeemAppCode(code: string, codeVerifier: string): { session: string; expires_at: string } {
-    return tx(this.db, () => {
+  async redeemAppCode(code: string, codeVerifier: string): Promise<{ session: string; expires_at: string }> {
+    const userId = tx(this.db, () => {
       const row = get<{ user_id: string; expires_at: string; used_at: string | null; code_challenge: string | null }>(this.db, "select user_id, expires_at, used_at, code_challenge from login_links where code_hash = ?", hash(code));
       const invalid = new ApiError("unauthorized", "ログインの手続きの期限が切れました。最初からやり直してください。");
       if (!row || row.used_at || row.expires_at < now() || !row.code_challenge) throw invalid;
       if (createHash("sha256").update(codeVerifier).digest("base64url") !== row.code_challenge) throw invalid;
       run(this.db, "update login_links set used_at = ? where code_hash = ?", now(), hash(code));
-      return this.issueSession(row.user_id, "apple");
+      return row.user_id;
     });
+    return this.issueSession(userId, "apple");
   }
 
   // ---- ブラウザで始めるAppleとGoogleのログイン（AndroidのCustom Tabs・デスクトップのシステムのブラウザ）。state と nonce と、アプリの code_challenge と戻り先を覚えておく ----
@@ -155,13 +170,14 @@ export class Accounts {
    * AppleかGoogleで入る。そのIDのアカウントがあればそこへ、無ければ作る。
    * 同じIDならどの画面から入っても同じアカウント。違うIDなら別のアカウント（結ぶ・まとめる操作は無い。クオの裁定）。
    */
-  signInWithIdentity(provider: "apple" | "google", subject: string) {
-    return tx(this.db, () => {
+  async signInWithIdentity(provider: "apple" | "google", subject: string) {
+    const userId = tx(this.db, () => {
       const linked = get<{ user_id: string }>(this.db, "select user_id from identities where provider = ? and subject = ?", provider, subject);
-      const userId = linked?.user_id ?? this.createUser();
-      if (!linked) run(this.db, "insert into identities (provider, subject, user_id, created_at) values (?, ?, ?, ?)", provider, subject, userId, now());
-      return { ...this.issueSession(userId, provider), user: { id: userId } };
+      const id = linked?.user_id ?? this.createUser();
+      if (!linked) run(this.db, "insert into identities (provider, subject, user_id, created_at) values (?, ?, ?, ?)", provider, subject, id, now());
+      return id;
     });
+    return { ...(await this.issueSession(userId, provider)), user: { id: userId } };
   }
 
   revokeSession(session: string) {
@@ -176,7 +192,7 @@ export class Accounts {
   }
 
   /** entitlements は共有ライブラリの通行証で来た時だけ（契約はそこから決める）。local: a signed request (new form): no plan, store or expiry, no payment check. */
-  me(userId: string, entitlements?: { productId: string; store: string; expiresAt?: string }[], local = false) {
+  async me(userId: string, entitlements?: { productId: string; store: string; expiresAt?: string }[], local = false) {
     const user = get<UserRow>(this.db, "select * from users where id = ?", userId);
     if (!user) throw new ApiError("unauthorized", "アカウントが見つかりません。");
     const checks = all<CheckRow>(this.db, "select * from setup_checks where user_id = ? order by client", userId).map((c) => ({
@@ -185,7 +201,7 @@ export class Accounts {
       ...(c.tested_at ? { tested_at: c.tested_at } : {}), ...(c.failed_step ? { failed_step: c.failed_step } : {}), ...(c.detail ? { detail: c.detail } : {}),
     }));
     // セットアップ確認をしていない組み合わせ（接続に登録したAIでまだテストしていないもの）も並べる。
-    for (const conn of this.connections(userId)) {
+    for (const conn of await this.connections(userId)) {
       for (const client of conn.clients) {
         if (!checks.some((c) => c.connection_id === conn.id && c.client === client)) {
           checks.push({ connection_id: conn.id, client, ...(conn.os ? { os: conn.os } : {}), status: "untested" });
@@ -276,23 +292,41 @@ export class Accounts {
 
   // ---- 接続（端末・リモート）----
 
-  connections(userId: string) {
+  private async openConnection(c: ConnectionRow) {
+    const set = c.sealed_set ?? c.user_id;
+    const vault = vaultOf(this.db);
+    const [label, os, clientsRaw] = await Promise.all([
+      vault.open(set, `conn|${c.id}|label`, c.label),
+      vault.open(set, `conn|${c.id}|os`, c.os),
+      vault.open(set, `conn|${c.id}|clients`, c.clients),
+    ]);
+    return { id: c.id, user_id: c.user_id, kind: c.kind, label: label ?? "", os, clients: JSON.parse(clientsRaw ?? "[]") as string[], created_at: c.created_at, last_seen_at: c.last_seen_at };
+  }
+
+  async connections(userId: string) {
     type Conn = { id: string; kind: string; label: string; os?: string; clients: string[]; created_at: string; last_seen_at?: string };
-    const devices: Conn[] = all<ConnectionRow>(this.db, "select * from connections where user_id = ? and revoked_at is null order by created_at", userId).map((c) => ({
-      id: c.id, kind: c.kind === "token" ? "device" : c.kind, label: c.label, ...(c.os ? { os: c.os } : {}), clients: JSON.parse(c.clients) as string[],
+    const rows = all<ConnectionRow>(this.db, "select * from connections where user_id = ? and revoked_at is null order by created_at", userId);
+    const devices: Conn[] = (await Promise.all(rows.map((c) => this.openConnection(c)))).map((c) => ({
+      id: c.id, kind: c.kind === "token" ? "device" : c.kind, label: c.label, ...(c.os ? { os: c.os } : {}), clients: c.clients,
       created_at: c.created_at, ...(c.last_seen_at ? { last_seen_at: c.last_seen_at } : {}),
     }));
     // 承認済みの登録クライアント（BellTeamなど）。外す（DELETE /connections/{id}）と、そのsessionは即座に使えなくなる。
-    const clients = all<{ id: string; label: string | null; created_at: string; client: string }>(this.db, "select id, label, created_at, client from sessions where user_id = ? and client is not null and id is not null and expires_at >= ? order by created_at", userId, now())
+    const clients = all<{ id: string; created_at: string; client: string }>(this.db, "select id, created_at, client from sessions where user_id = ? and client is not null and id is not null and expires_at >= ? order by created_at", userId, now())
       .map((s): Conn => ({ id: s.id, kind: "client", label: CLIENTS[s.client] ?? s.client, clients: [], created_at: s.created_at }));
     return [...devices, ...clients] satisfies Conn[];
   }
 
-  createConnection(userId: string, label: string, os: string | null, clients: string[], kind: "device" | "token" = "device") {
+  async createConnection(userId: string, label: string, os: string | null, clients: string[], kind: "device" | "token" = "device") {
     const id = uuid();
     const token = secret("kbt");
-    run(this.db, "insert into connections (id, user_id, kind, label, os, clients, token_hash, created_at) values (?, ?, ?, ?, ?, ?, ?, ?)",
-      id, userId, kind, label, os, JSON.stringify(clients), hash(token), now());
+    const vault = vaultOf(this.db);
+    const [sLabel, sOs, sClients] = await Promise.all([
+      vault.seal(userId, `conn|${id}|label`, label),
+      vault.seal(userId, `conn|${id}|os`, os),
+      vault.seal(userId, `conn|${id}|clients`, JSON.stringify(clients)),
+    ]);
+    run(this.db, "insert into connections (id, user_id, kind, label, os, clients, token_hash, created_at, sealed_set) values (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      id, userId, kind, sLabel, sOs, sClients, hash(token), now(), userId);
     return { id, token };
   }
 
@@ -320,15 +354,20 @@ export class Accounts {
 
   // ---- 接続トークン（画面の無い端末で npx approval-box setup --token に渡す）。中身は接続そのもので、ペアリングを省いたもの ----
 
-  issueToken(userId: string, label: string, publicUrl: string) {
-    const conn = this.createConnection(userId, label, null, [], "token");
+  async issueToken(userId: string, label: string, publicUrl: string) {
+    const conn = await this.createConnection(userId, label, null, [], "token");
     this.events.publish(userId, "setup.updated", {});
     return { id: conn.id, token: conn.token, setup_command: `npx -y approval-box@latest setup --server ${publicUrl} --token ${conn.token}` };
   }
 
-  tokens(userId: string) {
-    return all<ConnectionRow>(this.db, "select * from connections where user_id = ? and kind = 'token' and revoked_at is null order by created_at", userId)
-      .map((c) => ({ id: c.id, label: c.label, created_at: c.created_at, last_used_at: c.last_seen_at ?? null }));
+  async tokens(userId: string) {
+    const rows = all<ConnectionRow>(this.db, "select * from connections where user_id = ? and kind = 'token' and revoked_at is null order by created_at", userId);
+    return Promise.all(rows.map(async (c) => ({
+      id: c.id,
+      label: (await vaultOf(this.db).open(c.sealed_set ?? c.user_id, `conn|${c.id}|label`, c.label)) ?? "",
+      created_at: c.created_at,
+      last_used_at: c.last_seen_at ?? null,
+    })));
   }
 
   revokeToken(userId: string, id: string) {
@@ -344,24 +383,40 @@ export class Accounts {
     }
     run(this.db, "delete from setup_checks where connection_id = ?", id);
     run(this.db, "delete from request_uploads where connection_id = ?", id);
+    pruneRevokedConnections(this.db);
   }
 
-  connectionByToken(token: string | undefined): Connection {
+  pruneRevokedConnections() {
+    return pruneRevokedConnections(this.db);
+  }
+
+  async connectionByToken(token: string | undefined): Promise<Connection> {
     if (!token) throw new ApiError("unauthorized", "接続トークンがありません。npx -y approval-box@latest setup をやり直してください。");
     const row = get<ConnectionRow>(this.db, "select * from connections where token_hash = ? and revoked_at is null", hash(token));
     if (!row) throw new ApiError("unauthorized", "この端末の接続は外されています。npx -y approval-box@latest setup でつなぎ直してください。");
     run(this.db, "update connections set last_seen_at = ? where id = ?", now(), row.id);
-    return { id: row.id, user_id: row.user_id, label: row.label, os: row.os };
+    const opened = await this.openConnection(row);
+    return { id: opened.id, user_id: opened.user_id, label: opened.label, os: opened.os };
   }
 
-  updateConnectionClients(conn: Connection, clients: string[], os?: string) {
-    run(this.db, "update connections set clients = ?, os = coalesce(?, os) where id = ?", JSON.stringify(clients), os ?? null, conn.id);
+  async updateConnectionClients(conn: Connection, clients: string[], os?: string) {
+    const row = get<ConnectionRow>(this.db, "select * from connections where id = ?", conn.id);
+    const set = row?.sealed_set ?? conn.user_id;
+    const vault = vaultOf(this.db);
+    const sClients = await vault.seal(set, `conn|${conn.id}|clients`, JSON.stringify(clients));
+    if (os !== undefined) {
+      const sOs = await vault.seal(set, `conn|${conn.id}|os`, os);
+      run(this.db, "update connections set clients = ?, os = ?, sealed_set = ? where id = ?", sClients, sOs, set, conn.id);
+    } else {
+      run(this.db, "update connections set clients = ?, sealed_set = ? where id = ?", sClients, set, conn.id);
+    }
     this.events.publish(conn.user_id, "setup.updated", {});
   }
 
-  connectionInfo(conn: Connection) {
+  async connectionInfo(conn: Connection) {
     const row = get<ConnectionRow>(this.db, "select * from connections where id = ?", conn.id)!;
-    return { connection_id: row.id, label: row.label, os: row.os, clients: JSON.parse(row.clients) as string[], me: this.me(row.user_id) };
+    const opened = await this.openConnection(row);
+    return { connection_id: opened.id, label: opened.label, os: opened.os, clients: opened.clients, me: await this.me(opened.user_id) };
   }
 
   // ---- ペアリング ----
@@ -390,23 +445,40 @@ export class Accounts {
     };
   }
 
-  claimPairing(userId: string, id: string, confirmClient?: string) {
+  async claimPairing(userId: string, id: string, confirmClient?: string) {
+    const peek = get<PairingRow>(this.db, "select * from pairings where id = ?", id);
+    if (!peek || peek.status !== "waiting" || peek.expires_at < now()) throw new ApiError("not_found", "このペアリングは期限が切れています。PCで npx -y approval-box@latest setup をやり直してください。");
+    if (peek.client) {
+      if (confirmClient !== peek.client) throw new ApiError("conflict", "この接続は、許す内容を表示できる新しい版の画面から承認してください。");
+      const session = secret("kss");
+      const tokenHash = hash(session);
+      const expires = new Date(Date.now() + SESSION_DAYS * 86400_000).toISOString();
+      const sealedLabel = await vaultOf(this.db).seal(userId, `sess|${tokenHash}|label`, peek.client);
+      return tx(this.db, () => {
+        const row = get<PairingRow>(this.db, "select * from pairings where id = ?", id);
+        if (!row || row.status !== "waiting" || row.expires_at < now()) throw new ApiError("not_found", "このペアリングは期限が切れています。PCで npx -y approval-box@latest setup をやり直してください。");
+        run(this.db, "insert into sessions (token_hash, user_id, label, created_at, expires_at, id, client, sealed_set) values (?, ?, ?, ?, ?, ?, ?, ?)", tokenHash, userId, sealedLabel, now(), expires, uuid(), row.client, userId);
+        run(this.db, "update pairings set status = 'claimed', user_id = ?, token = ? where id = ?", userId, session, id);
+        this.events.publish(userId, "setup.updated", {});
+        return { client: row.client };
+      });
+    }
+    const connId = uuid();
+    const token = secret("kbt");
+    const vault = vaultOf(this.db);
+    const [sLabel, sOs, sClients] = await Promise.all([
+      vault.seal(userId, `conn|${connId}|label`, peek.device_name),
+      vault.seal(userId, `conn|${connId}|os`, peek.os),
+      vault.seal(userId, `conn|${connId}|clients`, peek.clients),
+    ]);
     return tx(this.db, () => {
       const row = get<PairingRow>(this.db, "select * from pairings where id = ?", id);
       if (!row || row.status !== "waiting" || row.expires_at < now()) throw new ApiError("not_found", "このペアリングは期限が切れています。PCで npx -y approval-box@latest setup をやり直してください。");
-      if (row.client) {
-        // 範囲付きsessionを渡す承認。許す相手を画面に出せる版のアプリだけが、confirm_client を付けて承認できる。
-        if (confirmClient !== row.client) throw new ApiError("conflict", "この接続は、許す内容を表示できる新しい版の画面から承認してください。");
-        const issued = this.issueSession(userId, row.client, row.client);
-        run(this.db, "update pairings set status = 'claimed', user_id = ?, token = ? where id = ?", userId, issued.session, id);
-        this.events.publish(userId, "setup.updated", {});
-        return { client: row.client };
-      }
-      const conn = this.createConnection(userId, row.device_name, row.os, JSON.parse(row.clients));
-      // tokenはPC側が一度取りに来るまでだけ置く。取りに来たら消す。
-      run(this.db, "update pairings set status = 'claimed', user_id = ?, connection_id = ?, token = ? where id = ?", userId, conn.id, conn.token, id);
+      run(this.db, "insert into connections (id, user_id, kind, label, os, clients, token_hash, created_at, sealed_set) values (?, ?, 'device', ?, ?, ?, ?, ?, ?)",
+        connId, userId, sLabel, sOs, sClients, hash(token), now(), userId);
+      run(this.db, "update pairings set status = 'claimed', user_id = ?, connection_id = ?, token = ? where id = ?", userId, connId, token, id);
       this.events.publish(userId, "setup.updated", {});
-      return { connection_id: conn.id };
+      return { connection_id: connId };
     });
   }
 

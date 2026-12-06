@@ -1,7 +1,8 @@
 import { z } from "zod";
+import { pruneRevokedConnections } from "./accounts.ts";
 import { type Attachment, MAX_ANSWER_BYTES, MAX_PER_ANSWER, attachmentMeta, formatBytes } from "./attachments.ts";
 import { type Db, all, get, run, tx } from "./db.ts";
-import { PURGE_CAP_MS, vaultOf } from "./seal.ts";
+import { PURGE_CAP_MS, isOperationalDeliveryDetail, vaultOf } from "./seal.ts";
 import { ApiError } from "./errors.ts";
 import type { EventHub } from "./events.ts";
 import { decisionId, hash, normalizeTitle, now, secret, testCode, uuid } from "./ids.ts";
@@ -18,6 +19,7 @@ const DAY_MS = 86400_000;
 export const TOMBSTONE_MS = 30 * DAY_MS;
 /** The content columns of decisions, each sealed with context "<id>|<column>". */
 const CONTENT = ["title", "context", "options", "recommendation", "answer", "delivery_text", "cancel_reason", "distinct_reason"] as const;
+const META_SEALED = ["session_label", "requester", "requester_bot_id", "client", "delivery_detail"] as const;
 type Content = Record<(typeof CONTENT)[number], string | null>;
 const REMOVED_FOR_AI = "この申請はすでに決まり、中身はサーバーから消えています（AIと端末へ届いた後か、決まってから7日で消えます）。";
 
@@ -25,8 +27,8 @@ export type Option = { id: string; label: string };
 export type Route = { channel_id: string; harness: string };
 export type Answer = { option_id?: string; text?: string; attachments?: Attachment[]; answered_at: string };
 
-/** A decisions row as stored: content columns hold sealed blobs (text only before the migration). */
-type Stored = Omit<Row, (typeof CONTENT)[number]> & { [K in (typeof CONTENT)[number]]: string | Uint8Array | null };
+/** A decisions row as stored: content and sealed metadata columns hold sealed blobs (text only before the migration or for test client / operational delivery_detail). */
+type Stored = Omit<Row, (typeof CONTENT)[number] | (typeof META_SEALED)[number]> & { [K in (typeof CONTENT)[number] | (typeof META_SEALED)[number]]: string | Uint8Array | null };
 /** A row with its content opened (in memory only, for one response), its history notes and request attachments. */
 type Row = {
   id: string; user_id: string; connection_id: string | null; route: string | null;
@@ -38,7 +40,7 @@ type Row = {
   created_at: string; updated_at: string; version: number;
 };
 type HistoryRow = { decision_id: string; at: string; kind: string; by: string; note: string | null; fields: string | null };
-type Plain = Row & { purged: boolean; historyRows: HistoryRow[]; requestAttachmentList: Attachment[] };
+type Plain = Row & { purged: boolean; historyRows: HistoryRow[]; requestAttachmentList: Attachment[]; connectionLabel?: string };
 
 export type Connection = { id: string; user_id: string; label: string; os: string | null };
 
@@ -120,22 +122,36 @@ export class Decisions {
 
   // ---- 封をした中身（seal.ts）----
 
-  /** Opens a stored row for one response (in memory only). A purged row (tombstone) has no content to open. */
+  /** Opens a stored row for one response (in memory only). A purged row (tombstone) has no content or metadata to open. */
   async open(row: Stored): Promise<Plain> {
     const purged = row.content_state === "purged";
     const set = row.sealed_set ?? row.user_id;
     const vault = this.vault;
     if (purged) {
-      return { ...row, title: "", context: "", options: "[]", recommendation: null, answer: null, delivery_text: null, cancel_reason: null, distinct_reason: null, purged, historyRows: [], requestAttachmentList: [] };
+      return {
+        ...row, title: "", context: "", options: "[]", recommendation: null, answer: null, delivery_text: null, cancel_reason: null, distinct_reason: null,
+        session_label: "", requester: null, requester_bot_id: null, client: "", route: null, delivery_detail: null,
+        purged, historyRows: [], requestAttachmentList: [],
+      };
     }
-    const values = await Promise.all(CONTENT.map((c) => vault.open(set, `${row.id}|${c}`, row[c])));
+    const [values, metaValues, historyRows, requestAttachmentList, connectionLabel] = await Promise.all([
+      Promise.all(CONTENT.map((c) => vault.open(set, `${row.id}|${c}`, row[c]))),
+      Promise.all(META_SEALED.map((c) => vault.open(set, `${row.id}|${c}`, row[c]))),
+      Promise.all(all<Omit<HistoryRow, "note"> & { note: string | Uint8Array | null }>(this.db, "select * from history where decision_id = ? order by id", row.id)
+        .map(async (h) => ({ ...h, note: await vault.open(set, `${row.id}|note`, h.note) }))),
+      Promise.all(all<Parameters<typeof attachmentMeta>[1]>(this.db,
+        "select id,name,content_type,kind,size,sha256,created_at,sealed_set,user_id from attachments where decision_id=? and purpose='request' order by position", row.id)
+        .map((a) => attachmentMeta(this.db, a))),
+      this.openConnectionLabel(row),
+    ]);
     const content = Object.fromEntries(CONTENT.map((c, i) => [c, values[i]])) as Content;
-    const historyRows = await Promise.all(all<Omit<HistoryRow, "note"> & { note: string | Uint8Array | null }>(this.db, "select * from history where decision_id = ? order by id", row.id)
-      .map(async (h) => ({ ...h, note: await vault.open(set, `${row.id}|note`, h.note) })));
-    const requestAttachmentList = await Promise.all(all<Parameters<typeof attachmentMeta>[1]>(this.db,
-      "select id,name,content_type,kind,size,sha256,created_at,sealed_set,user_id from attachments where decision_id=? and purpose='request' order by position", row.id)
-      .map((a) => attachmentMeta(this.db, a)));
-    return { ...row, ...content, title: content.title ?? "", context: content.context ?? "", options: content.options ?? "[]", purged, historyRows, requestAttachmentList };
+    const meta = Object.fromEntries(META_SEALED.map((c, i) => [c, metaValues[i]])) as Record<(typeof META_SEALED)[number], string | null>;
+    return {
+      ...row, ...content, ...meta,
+      title: content.title ?? "", context: content.context ?? "", options: content.options ?? "[]",
+      session_label: meta.session_label ?? "", client: meta.client ?? "",
+      purged, historyRows, requestAttachmentList, ...(connectionLabel ? { connectionLabel } : {}),
+    };
   }
 
   /** The app's form of a stored row. */
@@ -192,7 +208,7 @@ export class Decisions {
       client: row.client, session_label: displayLabel(row), work_label: row.session_label,
       ...(row.requester ? { requester: row.requester } : {}),
       ...(row.requester_bot_id ? { requester_bot_id: row.requester_bot_id } : {}),
-      ...this.connectionLabel(row),
+      ...(row.connectionLabel ? { connection_label: row.connectionLabel } : {}),
       via: row.via, ...(row.test ? { test: true } : {}),
     };
     if (row.purged) {
@@ -259,10 +275,11 @@ export class Decisions {
   }
 
   /** どの端末（接続）から出た申請か。接続が消えていれば付けない。 */
-  private connectionLabel(row: Pick<Stored, "connection_id">): { connection_label?: string } {
-    if (!row.connection_id) return {};
-    const label = get<{ label: string }>(this.db, "select label from connections where id = ?", row.connection_id)?.label;
-    return label ? { connection_label: label } : {};
+  private async openConnectionLabel(row: Pick<Stored, "connection_id" | "user_id">): Promise<string | undefined> {
+    if (!row.connection_id) return undefined;
+    const conn = get<{ label: string | Uint8Array; sealed_set: string | null; user_id: string }>(this.db, "select label, sealed_set, user_id from connections where id = ?", row.connection_id);
+    if (!conn) return undefined;
+    return (await this.vault.open(conn.sealed_set ?? conn.user_id, `conn|${row.connection_id}|label`, conn.label)) ?? undefined;
   }
 
   /** create/amend内で結ぶ。置換は全件検証してから、同じ取引で行う。名前は封をしたまま（sealed_set ごと）写す。 */
@@ -419,9 +436,11 @@ export class Decisions {
     for (const { id, user_id } of due) {
       tx(this.db, () => {
         const done = run(this.db, `update decisions set title = '', norm_title = '', context = '', options = '[]', recommendation = null, answer = null, delivery_text = null,
-            cancel_reason = null, distinct_reason = null, content_state = 'purged', purged_at = ?, version = version + 1 where id = ? and content_state <> 'purged'`, iso(at), id).changes;
+            cancel_reason = null, distinct_reason = null, session_label = '', requester = null, requester_bot_id = null, client = '', route = null, delivery_detail = null,
+            content_state = 'purged', purged_at = ?, version = version + 1 where id = ? and content_state <> 'purged'`, iso(at), id).changes;
         if (!done) return;
-        run(this.db, "update history set note = null where decision_id = ?", id);
+        run(this.db, "delete from history where decision_id = ?", id);
+        run(this.db, "delete from bridge_deliveries where decision_id = ? and state <> 'pending'", id);
         run(this.db, "delete from attachments where decision_id = ?", id);
         run(this.db, "delete from decision_stored where decision_id = ?", id);
         // A saved answer of a write on this request replays its content: it goes too.
@@ -439,6 +458,7 @@ export class Decisions {
       });
     }
     run(this.db, "delete from idempotency where created_at < ?", iso(at - DAY_MS));
+    pruneRevokedConnections(this.db);
     return purged;
   }
 
@@ -477,7 +497,7 @@ export class Decisions {
     const rows = all<Stored>(this.db,
       "select * from decisions where connection_id = ? and (status in ('pending','held') or updated_at >= ?) order by created_at desc",
       conn.id, since);
-    return Promise.all(rows.map(async (row) => this.summary(row, await this.title(row), routeChannel)));
+    return Promise.all(rows.map((row) => this.summary(row, undefined, routeChannel)));
   }
 
   private async title(row: Stored) {
@@ -485,12 +505,20 @@ export class Decisions {
   }
 
   /** 同じ接続を共有するAIの一覧に、本文や回答・添付を含めない。 */
-  private summary(row: Stored, title: string, routeChannel?: string) {
-    const route = row.route ? (JSON.parse(row.route) as Route) : null;
+  private async summary(row: Stored, knownTitle?: string, routeChannel?: string) {
     const removed = row.content_state === "purged";
+    const set = row.sealed_set ?? row.user_id;
+    const [title, sessionLabel, requester] = removed
+      ? ["", "", null]
+      : await Promise.all([
+        knownTitle !== undefined ? Promise.resolve(knownTitle) : this.title(row),
+        this.vault.open(set, `${row.id}|session_label`, row.session_label),
+        this.vault.open(set, `${row.id}|requester`, row.requester),
+      ]);
+    const route = !removed && row.route ? (JSON.parse(row.route) as Route) : null;
     return {
       decision_id: row.id, title, status: row.status, version: row.version,
-      session_label: row.session_label, ...(row.requester ? { requester: row.requester } : {}),
+      session_label: sessionLabel ?? "", ...(requester ? { requester } : {}),
       this_session: !!routeChannel && route?.channel_id === routeChannel,
       has_answer: row.answer !== null,
       ...(row.delivery ? { delivery: row.delivery } : {}),
@@ -530,28 +558,34 @@ export class Decisions {
       if (existing.length) {
         throw new ApiError("duplicate_suspected",
           "同じ件名の申請がまだ答えを待っています。新しく出さず、amend_decision で直すか、cancel_decision で取り下げてください。別件なら distinct_reason を付けて出し直せます。",
-          { existing: existing.map((row) => this.summary(row, titles[open.indexOf(row)]!, input.route?.channel_id)) });
+          { existing: await Promise.all(existing.map((row) => this.summary(row, titles[open.indexOf(row)]!, input.route?.channel_id))) });
       }
     }
     const id = uniqueId(this.db);
-    const sealed = await this.sealContent(conn.user_id, id, {
-      title: input.title, context: input.context, options: JSON.stringify(input.options), recommendation: input.recommendation ?? null,
-      answer: null, delivery_text: null, cancel_reason: null, distinct_reason: input.distinct_reason ?? null,
-    });
-    return { id, sealed };
+    const [sealed, sessionLabel, requester, requesterBotId, client] = await Promise.all([
+      this.sealContent(conn.user_id, id, {
+        title: input.title, context: input.context, options: JSON.stringify(input.options), recommendation: input.recommendation ?? null,
+        answer: null, delivery_text: null, cancel_reason: null, distinct_reason: input.distinct_reason ?? null,
+      }),
+      this.vault.seal(conn.user_id, `${id}|session_label`, input.session_label),
+      this.vault.seal(conn.user_id, `${id}|requester`, input.requester ?? null),
+      this.vault.seal(conn.user_id, `${id}|requester_bot_id`, input.requester_bot_id ?? null),
+      options.test ? Promise.resolve(input.client) : this.vault.seal(conn.user_id, `${id}|client`, input.client),
+    ]);
+    return { id, sealed, meta: { sessionLabel, requester, requesterBotId, client } };
   }
 
   /** Inside the create's transaction. */
-  private insert(conn: Connection, input: z.infer<typeof createSchema>, options: { test?: boolean; via?: "connector" | "remote" }, prepared: { id: string; sealed: Sealed }) {
+  private insert(conn: Connection, input: z.infer<typeof createSchema>, options: { test?: boolean; via?: "connector" | "remote" }, prepared: { id: string; sealed: Sealed; meta: { sessionLabel: Uint8Array; requester: Uint8Array | null; requesterBotId: Uint8Array | null; client: string | Uint8Array } }) {
     this.rateLimit(conn);
-    const { id, sealed: s } = prepared;
+    const { id, sealed: s, meta: m } = prepared;
     const at = now();
     run(this.db, `insert into decisions (id, user_id, connection_id, route, title, norm_title, context, options, recommendation, urgency, deadline,
         client, session_label, requester, requester_bot_id, via, test, status, resume_phrase, distinct_reason, created_at, updated_at, version, content_state, sealed_set)
         values (?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, 1, 'sealed', ?)`,
       id, conn.user_id, conn.id, input.route ? JSON.stringify(input.route) : null, s.title, s.context,
       s.options, s.recommendation, input.urgency, input.deadline ?? null,
-      input.client, input.session_label, input.requester ?? null, input.requester_bot_id ?? null, options.via ?? "connector", options.test ? 1 : 0, `Approval Box ${id} の答えを確認して続けて`, s.distinct_reason, at, at, conn.user_id);
+      m.client, m.sessionLabel, m.requester, m.requesterBotId, options.via ?? "connector", options.test ? 1 : 0, `Approval Box ${id} の答えを確認して続けて`, s.distinct_reason, at, at, conn.user_id);
     this.bindRequest(conn, id, input.request_attachment_ids ?? []);
     this.history(id, "created", "ai");
     this.events.publish(conn.user_id, "decision.created", { decision_id: id, version: 1 });
@@ -743,13 +777,18 @@ export class Decisions {
     return all<{ id: string }>(this.db, "select id from decisions where connection_id = ? and status = 'answered' and delivery = 'waiting' and delivery_detail = 'sending'", connectionId).map((r) => r.id);
   }
 
-  reportDelivery(conn: Connection, id: string, state: "delivered" | "unknown" | "failed", detail?: string) {
+  async reportDelivery(conn: Connection, id: string, state: "delivered" | "unknown" | "failed", detail?: string) {
+    const peek = this.forConnection(conn, id);
+    if (peek.status !== "answered" || peek.delivery !== "waiting") return { decision_id: id, delivery: peek.delivery };
+    const sealedDetail = detail === undefined || detail === null ? null
+      : isOperationalDeliveryDetail(detail) ? detail
+      : await this.vault.seal(peek.sealed_set ?? peek.user_id, `${peek.id}|delivery_detail`, detail);
     return tx(this.db, () => {
       const row = this.forConnection(conn, id);
       if (row.status !== "answered" || row.delivery !== "waiting") return { decision_id: id, delivery: row.delivery };
       // 届いたか確かめられない配送と、届けられなかった配送は、どちらも利用者には「届いたか不明」として見せる。
       const delivery = state === "delivered" ? "delivered" : "unknown";
-      run(this.db, "update decisions set delivery = ?, delivery_detail = ?, updated_at = ?, version = version + 1 where id = ?", delivery, detail ?? null, now(), row.id);
+      run(this.db, "update decisions set delivery = ?, delivery_detail = ?, updated_at = ?, version = version + 1 where id = ?", delivery, sealedDetail, now(), row.id);
       if (delivery === "delivered") this.seenByAi(row.id);
       if (row.test && delivery !== "delivered") {
         run(this.db, "update setup_checks set status = 'failed', failed_step = 'delivery', detail = ? where decision_id = ?", detail ?? state, row.id);
@@ -851,8 +890,14 @@ export async function headline(db: Db, id: string) {
   const row = get<Pick<Stored, "user_id" | "title" | "session_label" | "requester" | "via" | "route" | "content_state" | "sealed_set">>(db,
     "select user_id, title, session_label, requester, via, route, content_state, sealed_set from decisions where id = ?", id);
   if (!row || row.content_state === "purged") return undefined;
-  const title = (await vaultOf(db).open(row.sealed_set ?? row.user_id, `${id}|title`, row.title)) ?? "";
-  return { title, session_label: row.session_label, requester: row.requester, via: row.via, route: row.route };
+  const set = row.sealed_set ?? row.user_id;
+  const vault = vaultOf(db);
+  const [title, sessionLabel, requester] = await Promise.all([
+    vault.open(set, `${id}|title`, row.title),
+    vault.open(set, `${id}|session_label`, row.session_label),
+    vault.open(set, `${id}|requester`, row.requester),
+  ]);
+  return { title: title ?? "", session_label: sessionLabel ?? "", requester, via: row.via, route: row.route };
 }
 
 /**

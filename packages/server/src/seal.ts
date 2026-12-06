@@ -21,12 +21,18 @@ export const PURGE_CAP_MS = 7 * 86400_000;
 const BATCH = 50;
 const UNAVAILABLE = "申請の中身を暗号にする鍵が使えないため、今は受け付けられません。時間を置いて試してください。";
 
+/** Operational server retry markers in delivery_detail stay plaintext so SQL queries can claim/retry them; connector/bridge error text is sealed. */
+export const isOperationalDeliveryDetail = (value: unknown): boolean =>
+  typeof value === "string" && (value === "sending" || value.startsWith("retry_at:"));
+
 /** Every table whose rows carry sealed values, with its sealed columns. history.note follows its decision's set. */
 export const SEALED_COLUMNS: Record<string, string[]> = {
-  decisions: ["title", "context", "options", "recommendation", "answer", "delivery_text", "cancel_reason", "distinct_reason"],
+  decisions: ["title", "context", "options", "recommendation", "answer", "delivery_text", "cancel_reason", "distinct_reason", "session_label", "requester", "requester_bot_id", "client", "delivery_detail"],
   attachments: ["name"],
   request_uploads: ["name"],
   idempotency: ["body"],
+  connections: ["label", "os", "clients"],
+  sessions: ["label"],
 };
 
 /** The library's DataSetStore on SQLite: one row per key (JSON), and write() in one transaction. */
@@ -171,6 +177,8 @@ export class Vault {
       ...["attachments", "request_uploads"].map((table) => ({ table, column: "name", context: "id || '|name'", owner: "sealed_set" })),
       { table: "idempotency", column: "body", context: "'idempotency|' || key", owner: "sealed_set" },
       { table: "history", column: "note", context: "decision_id || '|note'", owner: "(select sealed_set from decisions where decisions.id = history.decision_id)" },
+      ...SEALED_COLUMNS.connections!.map((column) => ({ table: "connections", column, context: `'conn|' || id || '|${column}'`, owner: "sealed_set" })),
+      { table: "sessions", column: "label", context: "'sess|' || token_hash || '|label'", owner: "sealed_set" },
     ];
     let count = 0;
     for (const { table, column, context, owner } of sources) {
@@ -238,17 +246,23 @@ function readHead(file: string): Uint8Array | undefined {
 export async function sealExisting(db: Db, attachmentsDir: string | undefined, at = Date.now()) {
   const vault = vaultOf(db);
   vault.assertReady();
-  const counts = { decisions: 0, attachments: 0, request_uploads: 0, idempotency: 0 };
+  const counts = { decisions: 0, decisions_meta: 0, tombstones: 0, attachments: 0, request_uploads: 0, idempotency: 0, connections: 0, sessions: 0, revoked_connections: 0 };
   const stamp = new Date(at).toISOString();
   const cap = new Date(at + PURGE_CAP_MS).toISOString();
   const columns = SEALED_COLUMNS.decisions!;
   const text = (value: unknown) => (value === null || value === undefined ? null : String(value));
+  const sealDecisionCol = (set: string, id: string, test: number, c: string, val: unknown) => {
+    if (c === "client" && test) return Promise.resolve(text(val));
+    if (c === "delivery_detail" && isOperationalDeliveryDetail(val)) return Promise.resolve(text(val));
+    if (val instanceof Uint8Array) return Promise.resolve(val);
+    return vault.seal(set, `${id}|${c}`, text(val));
+  };
   for (;;) {
-    const rows = all<Record<string, unknown> & { id: string; user_id: string; version: number }>(db, "select * from decisions where content_state = 'plain' order by id limit ?", BATCH);
+    const rows = all<Record<string, unknown> & { id: string; user_id: string; version: number; test: number }>(db, "select * from decisions where content_state = 'plain' order by id limit ?", BATCH);
     if (!rows.length) break;
     const prepared = await Promise.all(rows.map(async (row) => ({
       row,
-      sealed: await Promise.all(columns.map((c) => vault.seal(row.user_id, `${row.id}|${c}`, text(row[c])))),
+      sealed: await Promise.all(columns.map((c) => sealDecisionCol(row.user_id, row.id, row.test, c, row[c]))),
       notes: await Promise.all(all<{ id: number; note: string }>(db, "select id, note from history where decision_id = ? and typeof(note) = 'text'", row.id)
         .map(async (h) => ({ ...h, sealed: await vault.seal(row.user_id, `${row.id}|note`, h.note) }))),
     })));
@@ -270,6 +284,39 @@ export async function sealExisting(db: Db, attachmentsDir: string | undefined, a
     if (!done) throw new Error("sealExisting: no progress on decisions");
     counts.decisions += done;
   }
+  // f32-ab-seal-metadata: seal metadata columns on already-sealed decisions still holding plaintext text.
+  const metaCols = ["session_label", "requester", "requester_bot_id", "client", "delivery_detail"] as const;
+  for (;;) {
+    const rows = all<Record<string, unknown> & { id: string; user_id: string; sealed_set: string | null; version: number; test: number }>(db,
+      `select * from decisions where content_state = 'sealed' and (
+        typeof(session_label) = 'text' or typeof(requester) = 'text' or typeof(requester_bot_id) = 'text'
+        or (test = 0 and typeof(client) = 'text')
+        or (typeof(delivery_detail) = 'text' and delivery_detail <> 'sending' and delivery_detail not like 'retry_at:%')
+      ) order by id limit ?`, BATCH);
+    if (!rows.length) break;
+    const prepared = await Promise.all(rows.map(async (row) => {
+      const set = row.sealed_set ?? row.user_id;
+      return { row, sealed: await Promise.all(metaCols.map((c) => sealDecisionCol(set, row.id, row.test, c, row[c]))) };
+    }));
+    const done = tx(db, () => {
+      let n = 0;
+      for (const { row, sealed } of prepared) {
+        n += Number(run(db, `update decisions set ${metaCols.map((c) => `${c} = ?`).join(", ")} where id = ? and content_state = 'sealed' and version = ?`,
+          ...sealed, row.id, row.version).changes);
+      }
+      return n;
+    });
+    if (!done) throw new Error("sealExisting: no progress on decisions metadata");
+    counts.decisions_meta += done;
+  }
+  // f32-ab-seal-metadata: scrub already-purged tombstones and remove their history and finished bridge_deliveries rows.
+  counts.tombstones = tx(db, () => {
+    const c1 = Number(run(db, `update decisions set session_label = '', requester = null, requester_bot_id = null, client = '', route = null, delivery_detail = null
+      where content_state = 'purged' and (session_label <> '' or requester is not null or requester_bot_id is not null or client <> '' or route is not null or delivery_detail is not null)`).changes);
+    const c2 = Number(run(db, "delete from history where decision_id in (select id from decisions where content_state = 'purged')").changes);
+    const c3 = Number(run(db, "delete from bridge_deliveries where state <> 'pending' and decision_id in (select id from decisions where content_state = 'purged')").changes);
+    return c1 + c2 + c3;
+  });
   for (const table of ["attachments", "request_uploads"] as const) {
     for (;;) {
       const rows = all<{ id: string; user_id: string; name: string }>(db, `select id, user_id, name from ${table} where sealed_set is null order by id limit ?`, BATCH);
@@ -300,6 +347,45 @@ export async function sealExisting(db: Db, attachmentsDir: string | undefined, a
     const done = tx(db, () => prepared.reduce((n, r) => n + Number(run(db, "update idempotency set body = ?, sealed_set = user_id where user_id = ? and key = ? and sealed_set is null", r.sealed, r.user_id, r.key).changes), 0));
     if (!done) throw new Error("sealExisting: no progress on idempotency");
     counts.idempotency += done;
+  }
+  // f32-ab-seal-metadata: delete already-revoked connections with no undecided decisions, then seal remaining connections and sessions.
+  counts.revoked_connections = tx(db, () => {
+    const ids = all<{ id: string }>(db,
+      `select id from connections c where revoked_at is not null
+       and not exists (select 1 from decisions d where d.connection_id = c.id and d.status in ('pending','held'))`).map((r) => r.id);
+    for (const id of ids) {
+      run(db, "delete from setup_checks where connection_id = ?", id);
+      run(db, "delete from connections where id = ?", id);
+    }
+    return ids.length;
+  });
+  for (;;) {
+    const rows = all<{ id: string; user_id: string; label: string | Uint8Array; os: string | Uint8Array | null; clients: string | Uint8Array }>(db,
+      "select id, user_id, label, os, clients from connections where sealed_set is null order by id limit ?", BATCH);
+    if (!rows.length) break;
+    const prepared = await Promise.all(rows.map(async (r) => ({
+      id: r.id,
+      label: r.label instanceof Uint8Array ? r.label : await vault.seal(r.user_id, `conn|${r.id}|label`, String(r.label)),
+      os: r.os === null ? null : r.os instanceof Uint8Array ? r.os : await vault.seal(r.user_id, `conn|${r.id}|os`, String(r.os)),
+      clients: r.clients instanceof Uint8Array ? r.clients : await vault.seal(r.user_id, `conn|${r.id}|clients`, String(r.clients)),
+    })));
+    const done = tx(db, () => prepared.reduce((n, r) => n + Number(run(db,
+      "update connections set label = ?, os = ?, clients = ?, sealed_set = user_id where id = ? and sealed_set is null", r.label, r.os, r.clients, r.id).changes), 0));
+    if (!done) throw new Error("sealExisting: no progress on connections");
+    counts.connections += done;
+  }
+  for (;;) {
+    const rows = all<{ token_hash: string; user_id: string; label: string | Uint8Array | null }>(db,
+      "select token_hash, user_id, label from sessions where sealed_set is null and label is not null order by token_hash limit ?", BATCH);
+    if (!rows.length) break;
+    const prepared = await Promise.all(rows.map(async (r) => ({
+      token_hash: r.token_hash,
+      label: r.label instanceof Uint8Array ? r.label : await vault.seal(r.user_id, `sess|${r.token_hash}|label`, String(r.label)),
+    })));
+    const done = tx(db, () => prepared.reduce((n, r) => n + Number(run(db,
+      "update sessions set label = ?, sealed_set = user_id where token_hash = ? and sealed_set is null", r.label, r.token_hash).changes), 0));
+    if (!done) throw new Error("sealExisting: no progress on sessions");
+    counts.sessions += done;
   }
   // The plaintext must not stay in free pages or the WAL (secure_delete zeroes freed cells; vacuum and the checkpoint rewrite the rest).
   if (Object.values(counts).some(Boolean)) {

@@ -238,7 +238,7 @@ export function remoteMcpHandler(accounts: Accounts, decisions: Decisions, optio
     const token = header?.startsWith("Bearer ") ? header.slice(7).trim() : undefined;
     let conn: Connection;
     try {
-      conn = accounts.connectionByToken(token);
+      conn = await accounts.connectionByToken(token);
     } catch (error) {
       if (error instanceof ApiError) return c.json(error.body(), 401, { "www-authenticate": 'Bearer realm="approval-box"' });
       throw error;

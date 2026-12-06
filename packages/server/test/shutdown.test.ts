@@ -6,14 +6,14 @@ import { Decisions } from "../src/decisions.ts";
 import { EventHub } from "../src/events.ts";
 import { createApp } from "../src/http.ts";
 
-function setup(shutdown?: AbortSignal) {
+async function setup(shutdown?: AbortSignal) {
   const db = openDb(":memory:");
   const events = new EventHub(db);
   const accounts = new Accounts(db, events, "off");
   const decisions = new Decisions(db, events);
   const app = createApp({ db, accounts, decisions, events, publicUrl: "https://kb.test", ...(shutdown ? { shutdown } : {}) });
   const userId = accounts.createUser();
-  const { session } = accounts.issueSession(userId, "test");
+  const { session } = await accounts.issueSession(userId, "test");
   return { app, db, events, userId, session };
 }
 
@@ -39,7 +39,7 @@ async function readToEnd(response: Response, timeoutMs = 2000) {
 
 test("停止の合図で、アプリ向けの更新の知らせを正しく閉じる", async () => {
   const stop = new AbortController();
-  const ctx = setup(stop.signal);
+  const ctx = await setup(stop.signal);
   const response = await ctx.app.request("/v1/events", { headers: { authorization: `Bearer ${ctx.session}` } });
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type") ?? "", /text\/event-stream/);
@@ -53,21 +53,21 @@ test("停止の合図で、アプリ向けの更新の知らせを正しく閉�
 test("停止の合図の後に来た接続も、待たせずに閉じる", async () => {
   const stop = new AbortController();
   stop.abort();
-  const ctx = setup(stop.signal);
+  const ctx = await setup(stop.signal);
   const response = await ctx.app.request("/v1/events", { headers: { authorization: `Bearer ${ctx.session}` } });
   assert.equal(response.status, 200);
   assert.equal(await readToEnd(response), "");
 });
 
 test("停止の合図が無ければ、流れは開いたまま", async () => {
-  const ctx = setup();
+  const ctx = await setup();
   const response = await ctx.app.request("/v1/events", { headers: { authorization: `Bearer ${ctx.session}` } });
   await assert.rejects(readToEnd(response, 300), /流れが閉じませんでした/);
 });
 
 test("Last-Event-ID なしで張ると古い履歴は流さず直近の分だけ、ありなら続きから流す", async () => {
   const stop = new AbortController();
-  const ctx = setup(stop.signal);
+  const ctx = await setup(stop.signal);
   ctx.events.publish(ctx.userId, "decision.created", { decision_id: "K-OLD001" });
   run(ctx.db, "update events set at = ?", new Date(Date.now() - 3600_000).toISOString());
   ctx.events.publish(ctx.userId, "decision.created", { decision_id: "K-NEW001" });

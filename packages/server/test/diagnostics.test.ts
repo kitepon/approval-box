@@ -10,9 +10,9 @@ import { EventHub } from "../src/events.ts";
 import { Decisions } from "../src/decisions.ts";
 import { createApp } from "../src/http.ts";
 import { Diagnostics, diagnosticFingerprint, diagnosticSchema } from "../src/diagnostics.ts";
-function setup(file = ":memory:") {
+async function setup(file = ":memory:") {
  const db=openDb(file), events=new EventHub(db), accounts=new Accounts(db,events,"off");
- const user=accounts.createUser(), token=accounts.issueSession(user,"test").session;
+ const user=accounts.createUser(), token=(await accounts.issueSession(user,"test")).session;
  const app=createApp({db,events,accounts,decisions:new Decisions(db,events),publicUrl:"https://example.test",diagnosticsAdminToken:"test-secret"});
  const event=()=>({event_id:randomUUID(),occurred_at:new Date().toISOString(),code:"cancelled",module:"processing",app_version:"0.1.0(14)",device_type:"iPhone",os_version:"27.0.0",diagnostic_log:{operation:"app.operation",user_visible:false,cancellation:"system"}});
  const send=(body:unknown,authorization=token)=>app.request("http://192.168.1.2:18871/v1/diagnostics",{method:"POST",headers:{"content-type":"application/json",authorization:`Bearer ${authorization}`},body:JSON.stringify(body)});
@@ -20,7 +20,7 @@ function setup(file = ":memory:") {
  return {db,user,app,event,send,admin,accounts};
 }
 test("answer timeout request hash is optional, preserves receipts/grouping and can correlate same-user saved keys", async (t) => {
- const x=setup();t.after(()=>x.db.close());
+ const x=await setup();t.after(()=>x.db.close());
  const legacy={...x.event(),code:"api_failed",module:"api",diagnostic_log:{operation:"decisions.answer",trigger:"answer",http_method:"POST",error_domain:"NSURLErrorDomain",error_code:-1001,handling:"unassessed",user_visible:true}};
  assert.equal((await x.send(legacy)).status,202);
  const originals=()=>({raw:all(x.db,"select * from diagnostics where event_id=?",legacy.event_id),receipts:all(x.db,"select * from diagnostic_receipts where event_id=?",legacy.event_id)});
@@ -54,7 +54,7 @@ test("answer timeout request hash is optional, preserves receipts/grouping and c
  assert.deepEqual(originals(),before);
 });
 test("admin report context preserves legacy acceptance, raw data, grouping and lifecycle", async () => {
- const x=setup();
+ const x=await setup();
  const event={...x.event(),code:"api_failed",module:"api",diagnostic_log:{operation:"decisions.list",user_visible:false}};
  assert.equal((await x.send(event)).status,202);
  const fingerprint=diagnosticFingerprint(diagnosticSchema.parse(event));
@@ -76,7 +76,7 @@ test("admin report context preserves legacy acceptance, raw data, grouping and l
  assert.equal(next.status,"open");assert.equal(next.severity,"high");assert.equal(next.occurrence_count,2);
 });
 test("counted diagnostics pages pin the generation and count across equal receipt times", async (t) => {
- const x=setup(); t.after(() => x.db.close());
+ const x=await setup(); t.after(() => x.db.close());
  t.mock.timers.enable({apis:["Date"], now:new Date("2026-12-01T00:00:00Z")});
  const diagnostics = new Diagnostics(x.db);
  const event = diagnosticSchema.parse({...x.event(),code:"api_failed",module:"api",app_version:"0.2.6(92)",
@@ -131,7 +131,7 @@ test("counted diagnostics pages pin the generation and count across equal receip
 test("generation migration preserves original diagnostics and cannot certify a pre-migration interval", async (t) => {
  const directory = mkdtempSync(join(tmpdir(),"ab-diagnostic-evidence-"));
  const file = join(directory,"test.db");
- let x = setup(file);
+ let x = await setup(file);
  t.after(() => { x.db.close(); rmSync(directory,{recursive:true,force:true}); });
  const event = diagnosticSchema.parse(x.event());
  const fingerprint = diagnosticFingerprint(event);
@@ -139,7 +139,7 @@ test("generation migration preserves original diagnostics and cannot certify a p
  const original = all(x.db,"select * from diagnostics");
  x.db.exec("drop table diagnostic_counted_receipts; drop table diagnostic_group_evidence; pragma user_version=19");
  x.db.close();
- x = setup(file);
+ x = await setup(file);
  const baseline = (await (await x.admin("/logs?include_group_generation=1")).json())[0];
  const route = `/logs/${fingerprint}/occurrences`;
  assert.equal((await (await x.admin(`${route}?after_count=1`)).json()).reason,"ambiguous");
@@ -155,7 +155,7 @@ test("generation migration preserves original diagnostics and cannot certify a p
 });
 
 test("admin report describes observed failures and state without interpreting private codes", async () => {
- const x=setup();
+ const x=await setup();
  const cases=[
   {code:"api_failed",module:"api",diagnostic_log:{operation:"decisions.list",http_method:"GET",http_status:502,response_format:"html",handling:"unassessed",user_visible:true,impact_assessment:{severity:"high",recovery:"unknown",summary:"通信失敗後の回復は不明"}}},
   {code:"processing_failed",module:"processing",diagnostic_log:{operation:"auth.apple",error_domain:"com.apple.AuthenticationServices.AuthorizationError",error_code:1000,user_visible:true}},
@@ -176,7 +176,7 @@ test("admin report describes observed failures and state without interpreting pr
  assert.match(rows.find((r:any)=>r.category==="hang").message_template,/停止時間=0ms/);
 });
 test("authenticated diagnostics: exact receipt, replay, conflict, bounded typed payload",async()=>{
- const x=setup(), event=x.event();
+ const x=await setup(), event=x.event();
  assert.equal((await x.send(event,"")).status,401);
  const first=await x.send(event);assert.equal(first.status,202);assert.deepEqual(await first.json(),{event_id:event.event_id,accepted:true,duplicate:false});
  const second=await x.send({...event,diagnostic_log:{cancellation:"system",user_visible:false,operation:"app.operation"}});assert.equal(second.status,202);assert.equal((await second.json()).duplicate,true);
@@ -186,7 +186,7 @@ test("authenticated diagnostics: exact receipt, replay, conflict, bounded typed 
  assert.equal((await x.send({...x.event(),padding:"x".repeat(17000)})).status,413);
 });
 test("Apple authorization domain and code survive HTTP acceptance without rewriting legacy diagnostics",async()=>{
- const x=setup();
+ const x=await setup();
  const original={event_id:"00000000-0000-4000-8000-000000000002",occurred_at:"2026-10-01T00:00:00Z",code:"processing_failed",module:"processing",app_version:"0.1.0(34)",device_type:"Mac",os_version:"27.0.0",diagnostic_log:{operation:"auth.apple",error_domain:"other",error_code:1000,handling:"unassessed",user_visible:true}};
  const legacy=diagnosticSchema.parse(original), fingerprint=diagnosticFingerprint(legacy);
  assert.equal(fingerprint,"ad474eabf0bab0c39a507b984d0fe02b627b14cfefbb2159f62a40222f39adfc");
@@ -222,7 +222,7 @@ test("Apple authorization domain and code survive HTTP acceptance without rewrit
  assert.equal((before.group[0] as {occurrence_count:number}).occurrence_count,1);
 });
 test("UserNotifications domain stays distinct from legacy other without inferring impact",async()=>{
- const x=setup();
+ const x=await setup();
  const original={event_id:"00000000-0000-4000-8000-000000000001",occurred_at:"2026-10-01T00:00:00Z",code:"processing_failed",module:"processing",app_version:"0.1.0(25)",device_type:"Mac",os_version:"27.0.0",diagnostic_log:{operation:"notifications.authorization",error_domain:"other",error_code:1,handling:"unassessed",user_visible:true}};
  const legacy=diagnosticSchema.parse(original);
  assert.equal(diagnosticFingerprint(legacy),"77a6e8d97a1c0b86ca35641568e79abe98485d21ba600a10854bc4f6652e44ca");
@@ -247,12 +247,12 @@ test("UserNotifications domain stays distinct from legacy other without inferrin
  assert.deepEqual(JSON.parse(saved.payload),original);assert.equal(saved.severity,"high");
 });
 test("LAN socket and host required: reject proxy paths, spoofing, wrong/missing bearer",async()=>{
- const x=setup();assert.equal((await x.admin("/logs")).status,200);
+ const x=await setup();assert.equal((await x.admin("/logs")).status,200);
  for(const options of [{host:"approval-box.kitepon.dev"},{remote:"203.0.113.1"},{headers:{"x-forwarded-for":"192.168.1.1"}},{headers:{"cf-ray":"a"}},{token:"wrong"}])assert.notEqual((await x.admin("/logs",undefined,options)).status,200);
  assert.equal((await x.app.request("http://192.168.1.2/api/admin/logs",{headers:{authorization:"Bearer test-secret"}})).status,403);
 });
 test("BugHub aggregation, resolve idempotency, duplicate stays resolved, new occurrence reopens",async()=>{
- const x=setup(), event=x.event();await x.send(event);
+ const x=await setup(), event=x.event();await x.send(event);
  const rows=await (await x.admin("/logs?status=all&limit=500")).json();assert.equal(rows.length,1);
  const row=rows[0];assert.equal(row.severity,"info");assert.equal(row.module,"processing.iPhone");assert.equal(row.occurrence_count,1);assert.equal(typeof row.diagnostic_log,"string");assert.equal(row.diagnostic_log_version,"0.1.0(14)");assert.equal(row.diagnostic_context.diagnostic_schema_version,1);assert.equal(row.diagnostic_context.os_version,"27.0.0");assert.match(row.last_seen,/Z$/);
  await x.admin("/logs/resolve",{fingerprint:row.fingerprint,note:"test"});await x.admin("/logs/resolve",{fingerprint:row.fingerprint,note:"test"});await x.send(event);
@@ -262,7 +262,7 @@ test("BugHub aggregation, resolve idempotency, duplicate stays resolved, new occ
  assert.equal((await x.admin("/logs/resolve",{fingerprint:"a".repeat(64)})).status,404);
 });
 test("fingerprint excludes versions/index, includes device and crash exception/frame; bounded raw logs preserve receipts",async()=>{
- const x=setup(), d=diagnosticSchema.parse(x.event());const f=diagnosticFingerprint(d);
+ const x=await setup(), d=diagnosticSchema.parse(x.event());const f=diagnosticFingerprint(d);
  assert.equal(diagnosticFingerprint({...d,app_version:"0.1.0(15)",os_version:"28.0.0"}),f);
  assert.notEqual(diagnosticFingerprint({...d,device_type:"Mac"}),f);
  const crash={...d,code:"crash" as const,module:"metrickit" as const,diagnostic_log:{operation:"app.crash" as const,user_visible:false,signal:11,exception_type:1,stack_frames:[{binary_uuid:randomUUID(),offset:100,sample_count:1}]}};
@@ -271,12 +271,12 @@ test("fingerprint excludes versions/index, includes device and crash exception/f
  await x.send(d);run(x.db,"update diagnostics set received_at=?",new Date(Date.now()-31*86400_000).toISOString());new Diagnostics(x.db).prune();assert.equal(all(x.db,"select * from diagnostics").length,0);assert.equal((await (await x.send(d)).json()).duplicate,true);
 });
 test("per-user rate limit counts new events in memory only, retry does not consume allowance",async()=>{
- const x=setup(), event=x.event();
+ const x=await setup(), event=x.event();
  for(let i=0;i<60;i++) assert.equal((await x.send(i ? x.event() : event)).status,202);
  assert.equal((await x.send(event)).status,202);
  const r=await x.send(x.event());assert.equal(r.status,429);assert.equal(r.headers.get("retry-after"),"3600");
  assert.deepEqual(all<{scope:string}>(x.db,"select scope from diagnostic_rate").map(row=>row.scope),["global"]);
- const other=x.accounts.issueSession(x.accounts.createUser(),"test").session;
+ const other=(await x.accounts.issueSession(x.accounts.createUser(),"test")).session;
  assert.equal((await x.send(x.event(),other)).status,202);
 });
 
@@ -294,7 +294,7 @@ test("receipts, severity and aggregate survive database reopen",()=>{
 });
 
 test("crash frames accept absent sample_count without discarding UUID/offset",async()=>{
- const x=setup(), binary_uuid=randomUUID();
+ const x=await setup(), binary_uuid=randomUUID();
  const event={...x.event(),code:"crash",module:"metrickit",diagnostic_log:{operation:"app.crash",user_visible:false,exception_type:1,stack_frames:[{binary_uuid,offset:123},{binary_uuid,offset:456,sample_count:3}]}};
  const response=await x.send(event);assert.equal(response.status,202);
  const row=(await (await x.admin("/logs")).json())[0];
@@ -302,7 +302,7 @@ test("crash frames accept absent sample_count without discarding UUID/offset",as
 });
 
 test("optional trigger preserves grouping, exact receipts and admin/raw observation",async()=>{
- const x=setup(), old=x.event();
+ const x=await setup(), old=x.event();
  assert.equal((await x.send(old)).status,202);
  const fingerprint=diagnosticFingerprint(diagnosticSchema.parse(old));
  const triggers=["initial_refresh","foreground_refresh","toolbar_refresh","pull_refresh","notification_refresh","login","answer","hold","load_more","events"];
@@ -327,7 +327,7 @@ test("optional trigger preserves grouping, exact receipts and admin/raw observat
 });
 
 test("investigation PATCH changes only independent note; replay/new diagnostics and state changes retain it",async()=>{
- const x=setup(),event=x.event();await x.send(event);
+ const x=await setup(),event=x.event();await x.send(event);
  const before=(await (await x.admin("/logs")).json())[0];
  assert.equal("investigation" in before,false);
  const original={groups:all(x.db,"select * from diagnostic_groups"),raw:all(x.db,"select * from diagnostics"),receipts:all(x.db,"select * from diagnostic_receipts")};
@@ -348,7 +348,7 @@ test("investigation PATCH changes only independent note; replay/new diagnostics 
 });
 
 test("investigation uses existing LAN admin authority and bounded independent input",async()=>{
- const x=setup();await x.send(x.event());const row=(await (await x.admin("/logs")).json())[0];const path=`/logs/${row.fingerprint}/investigation`,note={summary:"候補",evidence:[]};
+ const x=await setup();await x.send(x.event());const row=(await (await x.admin("/logs")).json())[0];const path=`/logs/${row.fingerprint}/investigation`,note={summary:"候補",evidence:[]};
  for(const options of [{token:"wrong"},{token:""},{host:"approval-box.kitepon.dev"},{remote:"203.0.113.1"},{headers:{"cf-ray":"a"}},{headers:{"x-forwarded-for":"192.168.1.1"}}])assert.notEqual((await x.admin(path,note,{...options,method:"PATCH"})).status,200);
  for(const body of [{...note,summary:""},{...note,summary:"a".repeat(4001)},{...note,evidence:Array(21).fill("ref")},{...note,evidence:["a".repeat(1001)]},{...note,evidence:[""]},{...note,evidence:"ref"},{...note,updated_at:"client time"},{...note,status:"resolved"},{...note,payload:"raw"}])assert.equal((await x.admin(path,body,{method:"PATCH"})).status,400);
  assert.equal((await x.admin(path,note,{method:"PATCH",headers:{"content-type":"text/plain"}})).status,415);
@@ -359,14 +359,14 @@ test("investigation uses existing LAN admin authority and bounded independent in
  const maximal={summary:"あ".repeat(4000),evidence:Array(20).fill("あ".repeat(1000))};assert.equal((await x.admin(path,maximal,{method:"PATCH"})).status,200);
 });
 
-test("v3 database migration preserves diagnosis and persists independent investigation across reopen",()=>{
+test("v3 database migration preserves diagnosis and persists independent investigation across reopen", async () =>{
  const directory=mkdtempSync(join(tmpdir(),"approvalbox-investigation-"));
  try {
   const file=join(directory,"test.db");let db=openDb(file);const accounts=new Accounts(db,new EventHub(db),"off");const user=accounts.createUser();
   const event=diagnosticSchema.parse({event_id:randomUUID(),occurred_at:new Date().toISOString(),code:"api_failed",module:"api",app_version:"0.1.0(18)",device_type:"Mac",os_version:"26.0.0",diagnostic_log:{operation:"events",error_domain:"NSURLErrorDomain",error_code:-1005,user_visible:true}});
   new Diagnostics(db).accept(user,event);const original={groups:all(db,"select * from diagnostic_groups"),raw:all(db,"select * from diagnostics")};
   db.exec("drop table diagnostic_investigations; pragma user_version=3");db.close();db=openDb(file);
-  assert.equal(get<{user_version:number}>(db,"pragma user_version")?.user_version, 21);assert.deepEqual({groups:all(db,"select * from diagnostic_groups"),raw:all(db,"select * from diagnostics")},original);
+  assert.equal(get<{user_version:number}>(db,"pragma user_version")?.user_version, 22);assert.deepEqual({groups:all(db,"select * from diagnostic_groups"),raw:all(db,"select * from diagnostics")},original);
   const fingerprint=diagnosticFingerprint(event);run(db,"insert into diagnostic_investigations values (?,?,?,?)",fingerprint,"未確定",JSON.stringify(["原文参照"]),"2026-10-07T03:00:00Z");db.close();db=openDb(file);
   assert.equal(get<{summary:string}>(db,"select summary from diagnostic_investigations where fingerprint=?",fingerprint)?.summary,"未確定");assert.deepEqual(all(db,"select * from diagnostics"),original.raw);
   run(db,"delete from diagnostic_groups where fingerprint=?",fingerprint);assert.equal(all(db,"select * from diagnostic_investigations").length,0);db.close();
@@ -374,7 +374,7 @@ test("v3 database migration preserves diagnosis and persists independent investi
 });
 
 test("assessed recovered communication stays raw-only; duplicate receipts and legacy groups remain intact",async()=>{
- const x=setup();
+ const x=await setup();
  const input={...x.event(),code:"api_failed",module:"api",diagnostic_log:{operation:"events",user_visible:false,error_domain:"NSURLErrorDomain",error_code:-1005,handling:"reconnecting",impact_assessment:{severity:"info",summary:"Reconnected; display and operations recovered, no loss or duplicate.",recovery:"recovered"}}};
  await x.send(input);await x.send(input);
  assert.equal(all(x.db,"select * from diagnostics").length,1);
@@ -388,7 +388,7 @@ test("assessed recovered communication stays raw-only; duplicate receipts and le
  assert.equal(all(x.db,"select * from diagnostics").length,4);
 });
 test("handling alone and unknown recovery do not hide impact; source severity and evidence are projected",async()=>{
- const x=setup();const base={...x.event(),code:"api_failed",module:"api",diagnostic_log:{operation:"decisions.answer",user_visible:true,error_domain:"NSURLErrorDomain",error_code:-1001,handling:"retry_available"}};
+ const x=await setup();const base={...x.event(),code:"api_failed",module:"api",diagnostic_log:{operation:"decisions.answer",user_visible:true,error_domain:"NSURLErrorDomain",error_code:-1001,handling:"retry_available"}};
  await x.send(base);let row=(await (await x.admin("/logs")).json())[0];assert.equal(row.severity,"high");
  await x.admin(`/logs/${row.fingerprint}/investigation`,{summary:"Operator findings remain.",evidence:["existing proof"]},{method:"PATCH"});
  await x.send({...base,event_id:randomUUID(),diagnostic_log:{...base.diagnostic_log,impact_assessment:{severity:"high",summary:"Answer outcome remained unknown; user cannot confirm completion.",recovery:"recovered"}}});
@@ -399,13 +399,13 @@ test("handling alone and unknown recovery do not hide impact; source severity an
  for(const log of [{...base.diagnostic_log,handling:"offline"},{...base.diagnostic_log,impact_assessment:{severity:"low",summary:"proof",recovery:"recovered"}},{...base.diagnostic_log,impact_assessment:{severity:"info",summary:" ",recovery:"recovered"}},{...base.diagnostic_log,impact_assessment:{severity:"info",summary:"x".repeat(1001),recovery:"recovered"}},{...base.diagnostic_log,impact_assessment:{severity:"info",summary:"proof",recovery:"recovered",payload:"secret"}}]) assert.equal((await x.send({...base,event_id:randomUUID(),diagnostic_log:log})).status,400);
 });
 test("normal cancellation requires explicit source assessment and known cancellation",async()=>{
- const x=setup(), input={...x.event(),diagnostic_log:{...x.event().diagnostic_log,handling:"normal_cancel",impact_assessment:{severity:"info",summary:"User cancelled normally; no outstanding operation or loss.",recovery:"recovered"}}};
+ const x=await setup(), input={...x.event(),diagnostic_log:{...x.event().diagnostic_log,handling:"normal_cancel",impact_assessment:{severity:"info",summary:"User cancelled normally; no outstanding operation or loss.",recovery:"recovered"}}};
  await x.send(input);assert.equal(all(x.db,"select * from diagnostics").length,1);assert.equal((await (await x.admin("/logs")).json()).length,0);
  await x.send({...input,event_id:randomUUID(),diagnostic_log:{...input.diagnostic_log,cancellation:"unexpected"}});assert.equal((await (await x.admin("/logs")).json()).length,1);
 });
 
 test("recovered retry of an unexpected cancellation stays a reference; unassessed or unrecovered ones still register",async()=>{
- const x=setup(), log={operation:"decisions.list",http_method:"GET",user_visible:false,error_domain:"NSURLErrorDomain",error_code:-999,cancellation:"unexpected",trigger:"notification_refresh"};
+ const x=await setup(), log={operation:"decisions.list",http_method:"GET",user_visible:false,error_domain:"NSURLErrorDomain",error_code:-999,cancellation:"unexpected",trigger:"notification_refresh"};
  const recovered={...x.event(),code:"cancelled",module:"api",diagnostic_log:{...log,handling:"retry_available",impact_assessment:{severity:"info",summary:"The automatic list refresh succeeded on the first retry. No error was shown.",recovery:"recovered"}}};
  assert.equal((await x.send(recovered)).status,202);
  assert.equal(all(x.db,"select * from diagnostics").length,1);assert.equal((await (await x.admin("/logs")).json()).length,0);
@@ -423,7 +423,7 @@ test("recovered retry of an unexpected cancellation stays a reference; unassesse
 });
 
 test("unknown recovery remains registered; bounded administrator notes survive assessment projection and replay",async()=>{
- const x=setup();const input={...x.event(),code:"api_failed",module:"api",diagnostic_log:{operation:"decisions.list",user_visible:false,handling:"reconnecting",impact_assessment:{severity:"info",summary:"Temporary diagnostic, recovery is still unknown.",recovery:"unknown"}}};
+ const x=await setup();const input={...x.event(),code:"api_failed",module:"api",diagnostic_log:{operation:"decisions.list",user_visible:false,handling:"reconnecting",impact_assessment:{severity:"info",summary:"Temporary diagnostic, recovery is still unknown.",recovery:"unknown"}}};
  await x.send(input);let row=(await (await x.admin("/logs")).json())[0];assert.equal(row.status,"open");assert.match(row.investigation.summary,/recovery is still unknown/);
  const manual={summary:"m".repeat(4000),evidence:Array.from({length:20},(_,i)=>`proof ${i}`)};
  await x.admin(`/logs/${row.fingerprint}/investigation`,manual,{method:"PATCH"});
@@ -432,7 +432,7 @@ test("unknown recovery remains registered; bounded administrator notes survive a
  assert.equal(get<{n:number}>(x.db,"select occurrence_count n from diagnostic_groups")?.n,1);
 });
 test("named app operations and client_code are accepted; client_code needs no HTTP status and leaves old fingerprints alone", async (t) => {
- const x=setup();t.after(()=>x.db.close());
+ const x=await setup();t.after(()=>x.db.close());
  const base={...x.event(),code:"processing_failed",diagnostic_log:{operation:"app.approveDevice",error_domain:"HTTP",handling:"unassessed",user_visible:false}};
  const withCode={...base,event_id:randomUUID(),diagnostic_log:{...base.diagnostic_log,client_code:"invalid_qr"}};
  assert.equal((await x.send(base)).status,202);

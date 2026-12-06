@@ -449,6 +449,13 @@ const MIGRATIONS: ((db: Db) => void)[] = [
   (db) => {
     db.exec("drop table if exists lb_kv");
   },
+  // 22: f32-ab-seal-metadata: seal connections.label/os/clients and sessions.label under the account's data set.
+  (db) => {
+    const has = (table: string) => all<{ name: string }>(db, `select name from pragma_table_info('${table}')`).map((c) => c.name);
+    for (const table of ["connections", "sessions"]) {
+      if (!has(table).includes("sealed_set")) db.exec(`alter table ${table} add column sealed_set text`);
+    }
+  },
 ];
 
 function migrate(db: Db) {

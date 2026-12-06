@@ -21,7 +21,7 @@ test("申請が来たら件名で鳴らし、取り下げは音なし。無効�
     sent.push({ env, token, headers, payload });
     return token === "gone" ? { status: 410, reason: "Unregistered" } : { status: 200 };
   } });
-  const conn = accounts.createConnection(userId, "pc", "linux", ["claude-code"]);
+  const conn = await accounts.createConnection(userId, "pc", "linux", ["claude-code"]);
   const me = { id: conn.id, user_id: userId, label: "pc", os: "linux" };
   const input = { title: "デプロイしてよいか", context: "", options: [{ id: "a", label: "A" }, { id: "b", label: "B" }], urgency: "normal" as const, session_label: "Approval Box / 配備", requester: "ナユタ", client: "claude-code" };
   let check_token = "";
@@ -82,7 +82,7 @@ test("Androidにはデータだけで送り、鳴らす時はhigh・音なしは
     sent.push({ token, data, priority });
     return token === "a-gone" ? { status: 404, reason: "UNREGISTERED" } : { status: 200 };
   } });
-  const conn = accounts.createConnection(userId, "pc", "linux", ["claude-code"]);
+  const conn = await accounts.createConnection(userId, "pc", "linux", ["claude-code"]);
   const me = { id: conn.id, user_id: userId, label: "pc", os: "linux" };
   const input = { title: "配備してよいか", context: "", options: [{ id: "a", label: "A" }, { id: "b", label: "B" }], urgency: "normal" as const, session_label: "Approval Box / 配備", requester: "ナユタ", client: "claude-code" };
   let check_token = "";
