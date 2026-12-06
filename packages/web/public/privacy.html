@@ -11,7 +11,7 @@
 <main>
 <p class="annex">運営：kitepon.dev（屋号。運営：クオ）。このページは kitepon.dev の<a href="https://kitepon.dev/terms/">利用規約</a>・<a href="https://kitepon.dev/privacy/">プライバシーポリシー</a>の付属規約（付属ポリシー）です。共通の内容（販売者の表示、支払い、解約、返金、免責、準拠法）は共通のページに従います。</p>
 <h1>プライバシーポリシー</h1>
-<p class="muted">Approval Box（iPhone・Androidアプリ、Web版、公式サーバー）／制定 2026年10月2日・改定 2026年12月6日（メタデータの暗号化と保存期間の短縮）</p>
+<p class="muted">Approval Box（iPhone・Androidアプリ、Web版、公式サーバー）／制定 2026年10月2日・改定 2026年12月6日（バックアップの記載を追加）</p>
 <nav class="lang"><a href="#en">English</a> · <a href="/support">サポート</a> · <a href="/terms">付属規約</a></nav>
 
 <p>Approval Box は、AI（Claude Code・Codex・Cursor・Grok など）が利用者の判断・承認・操作を求める時に、その申請を集めて利用者が答えるためのサービスです。このポリシーは、公式サーバー（approval-box.kitepon.dev）を使う場合の情報の扱いを定めます。利用者が自分で立てたサーバーの情報は、運営者は扱いません。</p>
@@ -61,6 +61,7 @@
 <li>接続を解除した端末の記録は、その端末を参照する未決の申請がなくなった時点で削除します。</li>
 <li>接続したパソコンのコネクタは、AIへ届ける前に添付をそのパソコンの <code>~/.approval-box/attachments/</code> に保存し、30日後に削除します。このファイルは利用者のパソコンの中にあり、運営者は扱いません。</li>
 <li>診断イベントは30日間、または全体の最新10,000件まで保存します。集約診断は最後に受け取ってから120日間保存します。診断の受信記録（同じ診断の再送を数えるための識別子と照合値）は120日で削除します。どちらもアカウントの識別子を含まず、誰から届いたかをサーバーは記録しません。そのためアカウントを削除しても診断は変わりません。再接続のための通知の記録（番号と状態だけで、内容はありません）は24時間で削除します。</li>
+<li>サーバーのデータの控えは、サーバーを更新する間だけ作り、新しい版が正常に動いたらすぐ消します。いつまでも残る控えはありません。サーバーのディスクが失われた場合は、全員がもう一度ログインして、パソコンをつなぎ直します。答えを待っていた申請は、AIが送り直します。購入と、端末に残る履歴は、そのままです。</li>
 </ul>
 
 <h2>開示と削除</h2>
@@ -82,7 +83,7 @@
 <section lang="en" id="en">
 <p class="annex">Operated by kitepon.dev (trade name; operated by Quo). This page is an annex (supplementary policy) to the kitepon.dev <a href="https://kitepon.dev/terms/">Terms of Service</a> and <a href="https://kitepon.dev/privacy/">Privacy Policy</a>. Common matters (seller information, payment, cancellation, refunds, disclaimers and governing law) follow the common pages.</p>
 <h1>Privacy Policy</h1>
-<p class="muted">Approval Box (iPhone and Android apps, web app, and official server) — Effective October 2, 2026; updated December 6, 2026 (metadata encryption and shorter retention)</p>
+<p class="muted">Approval Box (iPhone and Android apps, web app, and official server) — Effective October 2, 2026; updated December 6, 2026 (backup statement added)</p>
 <p>Approval Box collects requests from AI agents (such as Claude Code, Codex, Cursor and Grok) that need your decision, approval or action, and lets you answer them. This policy covers the official server (approval-box.kitepon.dev). The operator does not handle data on servers you host yourself.</p>
 <p>Sign-in and purchase checks follow Article 3-2 (the shared sign-in and billing mechanism) of the kitepon.dev Privacy Policy. This page covers only what is specific to Approval Box.</p>
 <p>Diagnostics are used to investigate and fix application failures and are sent to the operator’s BugHub without account identifiers. Raw events are retained for 30 days or the latest 10,000 events. Aggregates are retained for 120 days after the latest receipt. Diagnostic receipt records (an identifier and checksum used to avoid counting a resent diagnostic twice) are deleted after 120 days. The reconnection event buffer (numbers and state only, no content) is deleted after 24 hours. Neither contains an account identifier, and the server does not record which account sent a diagnostic, so account deletion does not change diagnostics.</p>
@@ -109,6 +110,7 @@
 <p>However, an account that no device has used for 90 days is deleted whole by an hourly process: its requests (including those waiting for an answer and held ones), attachments, connected computers, notification registrations and the public keys used for sign-in. The 90 days are counted from the last signed request accepted from any device of that account. If you come back, sign in again in the app and start over. Your store subscription is not affected.</p>
 <p>Attachments are deleted from the server at the same time as the request content. Uploaded files that are not used in an answer are deleted after 24 hours. Before handing attachments to the AI, the connector saves them on your computer in <code>~/.approval-box/attachments/</code> and deletes them after 30 days. Those files stay on your computer under your control.</p>
 <p>The record of a computer you disconnected is deleted once no open request refers to it.</p>
+<p>A copy of the server's data is made only while the server is being updated and is deleted as soon as the new version is running normally. No copy is kept beyond that. If the server's disk is lost, every account signs in again and reconnects its computers, and the AI sends open requests again. Your purchases and the history on your devices are not affected.</p>
 <h2>Access and deletion</h2>
 <p>In Settings in the app or the web app, choose "Get a copy of the information we keep" to download, as one file, what is stored under your account number (settings, requests and answers, attachments, connected computers, and the type and language of devices registered for notifications).</p>
 <p>In Settings, "Delete history" removes answered and cancelled requests and their attachments from the device you are using. It also deletes the remaining answered and cancelled requests and attachments on the server, along with records left after the server deleted their content. To remove history saved on another device, use Settings on that device.</p>
