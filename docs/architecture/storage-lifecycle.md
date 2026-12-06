@@ -14,7 +14,7 @@ fileのopen/read/write/truncate失敗は元stderrへの短いbest effort通知�
 
 ## Sealed content and decided requests (e02, 2026-11-28)
 
-Design: `/srv/bellteam/bots/bot-4366a50b/docs/approval-box/encrypted-store-20261128.md` (Owner ruling 2026-11-28). Library: login-billing contract 1.64 section 12.10 "Data sets without teams", provided by the `login-billing-029` development pin. The legacy pass path uses 0.22.4.
+Design: `/srv/bellteam/bots/bot-4366a50b/docs/approval-box/encrypted-store-20261128.md` (Owner ruling 2026-11-28). Library: login-billing contract 1.64 section 12.10 "Data sets without teams", provided by the `login-billing-029` development pin.
 
 ### Function diagram
 | Function | Part | Input -> output | Failure / exit |
@@ -34,7 +34,7 @@ Design: `/srv/bellteam/bots/bot-4366a50b/docs/approval-box/encrypted-store-20261
 AI -> connector or remote MCP -> Decisions.create (seal) -> SQLite (blobs) -> push and SSE (ids only; the APNs/FCM title is opened in memory as before) -> device GET /v1/decisions/{id} (open) -> TLS -> device. Answer: device -> POST answer -> seal answer and delivery text -> connector or call-bridge delivery (open) -> AI. Decided: devices store it in their history with its files (the Web, a child device since w01: IndexedDB `approval-box-history` of its origin, the request and answer attachments as Blobs, web history.ts, pruned to the account's retention_days; cleared at sign-out; its back-fill, file fetches and acks are paced at 2 a second, newest first, resumed on the next load, and a 429 pauses them until Retry-After) -> POST stored (only once every file is saved) -> purge sweep deletes the content; a later GET answers the tombstone (`content_removed: true`), and the device shows its own copy and files; the tombstone and the content_removed event carry the delivery state (d01), which the device writes into its copy.
 
 ### Content state of a request on the server
-`plain` (rows from before e02, until sealExisting) -> `sealed` (open, held, decided waiting for the AI and the acks) -> `purged` (tombstone: id, state, timestamps, metadata; no title, context, options, answer, notes or attachments) -> gone (30 days after the purge). decided -> purged also at purge_by (7 days). Already-decided rows at the migration get purge_by = migration + 7 days.
+`plain` (rows from before e02, until sealExisting) -> `sealed` (open, held, decided waiting for the AI and the acks) -> `purged` (tombstone: id, state, delivery, timestamps; no title, context, options, answer, notes, attachments, session_label, requester, client, route, delivery_detail, history or finished bridge_deliveries) -> gone (30 days after the purge). decided -> purged also at purge_by (7 days). Already-decided rows at the migration get purge_by = migration + 7 days.
 
 ### Schema 19 / 22
 decisions: content_state, sealed_set, decided_at, purge_by, ai_seen_at, purged_at (norm_title is always empty; the duplicate check compares opened titles). attachments, request_uploads, idempotency, connections, sessions: sealed_set. New tables data_sets (the library's DataSetStore) and decision_stored (decision_id, device, at). A row keeps its sealed_set when it moves between entries, so it stays readable.
@@ -63,7 +63,7 @@ foxの標準setupで、通常fileの.claude.jsonへのrenameがEPERMとなり、
 | server main cleanup/停止 | DB event/pairing/診断/決裁/添付、Web/API | hourly prune、SIGTERM/INTでabort→HTTP close→DB close | WAL/DBを容量理由で除去しない。利用者のpending/heldは保持 |
 | 通常配備normal_entry | expectedrun/manifest/prepared-source.tar、complete/bundle/outbox、監査/復旧reader | commit＋policy＋変換recipe＋hashに結んだ耐久原本 | resultだけでoutbox終端としない。unknown/唯一archiveを保持し自動再配備しない |
 | SSH payload/remote-change | /tmpの専有payload、src/src.old、製品image | EXIT trap回収。現用＋直前2imageを通常受入後に保持 | shell終了とremote実終端を区別。未確認payloadは使用者確認後のみ回収 |
-| up.sh backup | 整合local staging→正規NAS.partial→確定directory、復旧reader | SHA/属性/SQLite確認・rename後local重複回収。利用者の情報を含むので、確定後にそれより前の世代と残った.partialを消し、NASには最新の1世代だけ残す（オーナー決裁 privacy/d04、2026-11-20） | NAS不達/未完はstaging保持・次配備拒否で、前の世代は消さない。旧DBへ自動復元しない。live volumeに手作業の控えを置かない（次の控えに写り込む） |
+| up.sh backup | 更新中だけ手元の `backup-staging/data-<stamp>` に一時控えを取り、新版の応答確認（`GET /v1/auth/config`）後に即時削除（オーナー決裁 privacy/d12-ab-nas-copy、2026-12-06、案A） | 新版の応答確認後に一時控えを削除し、NASにも手元にも常設の控えは残さない | 応答確認に失敗した時だけ復旧用に手元の一時控えを残し、自動復元はしない |
 | 専有検証scratch | 署名archive/source/lock→展開tree・依存/cache→結果原本 | worker終端・未参照・必要証拠確定後、生成物だけ回収 | active/未完/ignored固有物/refを守る。旧実験は再開せず次入口で同じ終了条件を適用 |
 
 当席専用の配備・保持helperの正本は `/srv/bellteam/bots/bot-4366a50b/docs/approval-box/storage-lifecycle-20261106.md` とそこから辿る既配備手順。製品repoへ別コピーを作らない。
