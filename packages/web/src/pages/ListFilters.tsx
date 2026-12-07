@@ -15,5 +15,11 @@ export function ListFilters<V extends string>({ chips, value, onValue, query, on
 
 export const matches = (d: Decision, query: string) => {
   const q = query.trim().toLowerCase();
-  return !q || d.title.toLowerCase().includes(q) || d.source.session_label.toLowerCase().includes(q);
+  if (!q) return true;
+  return (
+    d.title.toLowerCase().includes(q) ||
+    (d.context ?? "").toLowerCase().includes(q) ||
+    d.source.session_label.toLowerCase().includes(q) ||
+    (d.source.requester ?? "").toLowerCase().includes(q)
+  );
 };

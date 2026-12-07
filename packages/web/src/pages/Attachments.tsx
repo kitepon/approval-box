@@ -1,5 +1,5 @@
 import { systemMessage, t, type UiMessage } from "../i18n.ts";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { api, uploadAttachment } from "../api";
 import { attachmentBlob } from "../store";
 import type { Attachment } from "../types";
@@ -144,6 +144,15 @@ function RequestImage({decisionId,item}:{decisionId:string;item:Attachment}) {
   const [error,setError]=useState<string|null>(null);
   const [retry,setRetry]=useState(0);
   const [expanded,setExpanded]=useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (expanded) closeRef.current?.focus();
+  }, [expanded]);
+  function closeExpanded() {
+    setExpanded(false);
+    queueMicrotask(() => triggerRef.current?.focus());
+  }
   useEffect(()=>{
     let alive=true;let made:string|null=null;
     setUrl(null);setError(null);
@@ -157,12 +166,12 @@ function RequestImage({decisionId,item}:{decisionId:string;item:Attachment}) {
     return ()=>{alive=false;if(made)URL.revokeObjectURL(made);};
   },[decisionId,item.id,item.sha256,retry]);
   return <li class="attachment">
-    {url ? <button class="ghost" onClick={()=>setExpanded(true)} aria-label={t("{name}を拡大", { name: item.name })}><img src={url} alt={item.name} onError={()=>setError(t("この画像はブラウザで表示できません。原本を保存して開いてください。"))}/></button> : <span>{t("画像を読み込み中…")}</span>}
+    {url ? <button ref={triggerRef} class="ghost" onClick={()=>setExpanded(true)} aria-label={t("{name}を拡大", { name: item.name })}><img src={url} alt={item.name} onError={()=>setError(t("この画像はブラウザで表示できません。原本を保存して開いてください。"))}/></button> : <span>{t("画像を読み込み中…")}</span>}
     <button class="attachment-name" disabled={!url} onClick={()=>setExpanded(true)} title={t("拡大する")}>{item.name}<span class="muted"> {bytes(item.size)}</span></button>
     {error&&<div role="alert">{systemMessage(error)} <button onClick={()=>setRetry(n=>n+1)}>{t("再読込")}</button></div>}
     {url&&<a href={url} download={item.name}>{t("原本を保存")}</a>}
-    {expanded&&url&&<div class="image-overlay" role="dialog" aria-modal="true" aria-label={item.name} onKeyDown={e=>{if(e.key==="Escape")setExpanded(false);}}>
-      <button autoFocus onClick={()=>setExpanded(false)}>{t("閉じる")}</button><img src={url} alt={item.name}/>
+    {expanded&&url&&<div class="image-overlay" role="dialog" aria-modal="true" aria-label={item.name} onKeyDown={e=>{if(e.key==="Escape")closeExpanded();else if(e.key==="Tab"){e.preventDefault();closeRef.current?.focus();}}}>
+      <button ref={closeRef} autoFocus onClick={closeExpanded}>{t("閉じる")}</button><img src={url} alt={item.name}/>
     </div>}
   </li>;
 }
