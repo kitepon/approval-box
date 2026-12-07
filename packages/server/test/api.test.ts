@@ -52,7 +52,7 @@ async function submit(ctx: Awaited<ReturnType<typeof setup>>, token: string, bod
   return ctx.call("POST", "/connector/v1/decisions", { token, body: { ...body, check_token: first.json.error.check_token } });
 }
 
-const request = { title: "DBの移行をいま実行してよいか", context: "停止は30秒", options: [{ id: "a", label: "いま実行" }, { id: "b", label: "夜間" }], recommendation: "b", urgency: "high", session_label: "approval-box / server", client: "claude-code", route: { channel_id: "ch-1", harness: "claude" } };
+const request = { title: "DBの移行をいま実行してよいか", context: "停止は30秒", options: [{ id: "a", label: "いま移行を実行する" }, { id: "b", label: "夜間に移行を実行する" }], recommendation: "b", urgency: "high", session_label: "approval-box / server", client: "claude-code", route: { channel_id: "ch-1", harness: "claude" } };
 
 test("申請者の名前が無い申請は、確かめの段階で名前を入れるよう知らせる", async (t) => {
   const ctx = await setup(), token = await paired(ctx);

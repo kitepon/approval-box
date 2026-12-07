@@ -52,7 +52,7 @@ async function setup() {
   return { dir, db, app, accounts, decisions, call, upload, files, session, userId, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
-const ask = { title: "画面の直し方を決めてほしい", context: "崩れている画面がある", options: [{ id: "a", label: "直す" }, { id: "b", label: "後で" }], session_label: "web", client: "claude-code", route: { channel_id: "ch-1", harness: "claude" } };
+const ask = { title: "画面の直し方を決めてほしい", context: "崩れている画面がある", options: [{ id: "a", label: "今すぐ画面を直す" }, { id: "b", label: "次の版で画面を直す" }], session_label: "web", client: "claude-code", route: { channel_id: "ch-1", harness: "claude" } };
 
 /** 接続トークンを作り、札の往復で申請する。 */
 async function decision(ctx: Awaited<ReturnType<typeof setup>>) {
@@ -278,7 +278,7 @@ test("添付: リモートMCPの get_attachment は画像を image、書類を�
       requestInit: { headers: { authorization: `Bearer ${issued.json.token}` } },
       fetch: (url, init) => ctx.app.fetch(new Request(url, init)),
     }));
-    const req = { title: "どれにするか", options: [{ id: "a", label: "A" }, { id: "b", label: "B" }], session_label: "grok" };
+    const req = { title: "どれにするか", context: "2つの案から1つを選んでください。", options: [{ id: "a", label: "案Aを採用して進める" }, { id: "b", label: "案Bを採用して進める" }], session_label: "grok" };
     const first = (await client.callTool({ name: "request_decision", arguments: req })) as any;
     const made = (await client.callTool({ name: "request_decision", arguments: { ...req, check_token: first.structuredContent.check_token } })) as any;
     const id = made.structuredContent.decision_id;

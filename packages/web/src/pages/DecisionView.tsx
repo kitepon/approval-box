@@ -160,7 +160,6 @@ export function DecisionView({ id }: { id: string }) {
         {d.deadline && <span class="tag">{deadlineText(d.deadline)}</span>}
         {d.source.test && <span class="tag tag-test">{t("テスト")}</span>}
         {d.source.connection_label && <span class="tag">{t("接続:")} {d.source.connection_label}</span>}
-        <span class="tag muted-tag">{d.id}</span>
       </div>
       {last?.kind === "amended" && last.by === "ai" && (
         <div class="amended">
@@ -197,6 +196,9 @@ export function DecisionView({ id }: { id: string }) {
               </label>
             )}
             <span class="muted">{t("最大10件・1件20MB・合計50MB")}</span>
+          </div>
+          <div class="answer-origin">
+            <Source source={d.source} />
           </div>
           <div class="row">
             {d.status === "held"

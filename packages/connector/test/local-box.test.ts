@@ -14,7 +14,7 @@ function box() {
   let n = 0;
   b.transport = { request: (c, blobs) => { sent.push(["request", c, blobs]); return `rid${++n}`; }, amend: (rid, c) => { sent.push(["amend", rid, c]); }, cancel: (rid, r) => { sent.push(["cancel", rid, r]); } };
   const create = (extra: Record<string, unknown> = {}) => {
-    const body = { title: "件名", context: "本文", options: [{ id: "a", label: "A" }, { id: "b", label: "B" }], session_label: "作業", client: "codex", route: { channel_id: "c1", harness: "codex" }, ...extra };
+    const body = { title: "件名を確認してよいですか？", context: "ローカル試験の背景説明です。", options: [{ id: "a", label: "案Aを採用して進める" }, { id: "b", label: "案Bを採用して進める" }], session_label: "作業", client: "codex", route: { channel_id: "c1", harness: "codex" }, ...extra };
     const err = (() => { try { b.route("POST", "/decisions", body); } catch (e) { return e; } })() as ServerError;
     assert.equal(err.code, "confirm_required");
     return b.route("POST", "/decisions", { ...body, check_token: err.body.check_token }) as { decision_id: string; version: number };
@@ -61,7 +61,7 @@ test("an answer must be one of the request's options; expiry cancels; the setup 
     x.b.answered("rid1", { option_id: "b" });
     const [item] = (x.b.route("GET", "/deliveries") as { items: { decision_id: string; text: string }[] }).items;
     assert.equal(item!.decision_id, d.decision_id);
-    assert.match(item!.text, /答え: B（option_id=b）/);
+    assert.match(item!.text, /答え: 案Bを採用して進める（option_id=b）/);
     const e = x.create({ title: "期限" });
     x.b.expired("rid2");
     assert.equal((x.b.route("GET", `/decisions/${e.decision_id}`) as { status: string }).status, "cancelled");

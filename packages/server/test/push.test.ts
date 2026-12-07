@@ -23,7 +23,7 @@ test("申請が来たら件名で鳴らし、取り下げは音なし。無効�
   } });
   const conn = await accounts.createConnection(userId, "pc", "linux", ["claude-code"]);
   const me = { id: conn.id, user_id: userId, label: "pc", os: "linux" };
-  const input = { title: "デプロイしてよいか", context: "", options: [{ id: "a", label: "A" }, { id: "b", label: "B" }], urgency: "normal" as const, session_label: "Approval Box / 配備", requester: "ナユタ", client: "claude-code" };
+  const input = { title: "デプロイしてよいか", context: "新しい版を本番サーバーへ反映します。", options: [{ id: "a", label: "本番へ配備を実行する" }, { id: "b", label: "今回は配備を見送る" }], urgency: "normal" as const, session_label: "Approval Box / 配備", requester: "ナユタ", client: "claude-code" };
   let check_token = "";
   try { await decisions.create(me, input); } catch (error) { check_token = (error as { extra: { check_token: string } }).extra.check_token; }
   const created = await decisions.create(me, { ...input, check_token });
@@ -84,7 +84,7 @@ test("Androidにはデータだけで送り、鳴らす時はhigh・音なしは
   } });
   const conn = await accounts.createConnection(userId, "pc", "linux", ["claude-code"]);
   const me = { id: conn.id, user_id: userId, label: "pc", os: "linux" };
-  const input = { title: "配備してよいか", context: "", options: [{ id: "a", label: "A" }, { id: "b", label: "B" }], urgency: "normal" as const, session_label: "Approval Box / 配備", requester: "ナユタ", client: "claude-code" };
+  const input = { title: "配備してよいか", context: "新しい版を本番サーバーへ反映します。", options: [{ id: "a", label: "本番へ配備を実行する" }, { id: "b", label: "今回は配備を見送る" }], urgency: "normal" as const, session_label: "Approval Box / 配備", requester: "ナユタ", client: "claude-code" };
   let check_token = "";
   try { await decisions.create(me, input); } catch (error) { check_token = (error as { extra: { check_token: string } }).extra.check_token; }
   const created = await decisions.create(me, { ...input, check_token });

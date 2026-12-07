@@ -49,7 +49,7 @@ await runMcp();`;
   const listed = (await client.listTools()).tools.find(tool => tool.name === "request_decision")!;
   assert.match(listed.description!, /unai.*承認の対象・範囲・費用・危険・期限・未確認事項を保つ/);
   assert.deepEqual(listed.inputSchema.required, ["title", "options", "requester_name", "session_label"]);
-  const args = { title: "受付確認", options: [{ id: "ok", label: "確認" }], requester_name: " ナユタ ", session_label: "Approval Box / 受付の試験" };
+  const args = { title: "受付確認を進めてよいですか？", context: "Codexからの受付確認テストです。", options: [{ id: "ok", label: "受付確認を完了する" }], requester_name: " ナユタ ", session_label: "Approval Box / 受付の試験" };
   const first = await client.callTool({ name: "request_decision", arguments: args, _meta: { threadId } });
   assert.equal((first.structuredContent as any)?.check_token, "test-confirm", JSON.stringify(first));
   const accepted = await client.callTool({ name: "request_decision", arguments: { ...args, check_token: "test-confirm" }, _meta: { threadId } });
@@ -57,7 +57,7 @@ await runMcp();`;
   // 案内は structuredContent にも載る（Claude Code は成功した返りを structuredContent だけでAIへ渡す）。答えの届き方と確かめ方を先に伝える。
   const guide = String((accepted.structuredContent as any)?.guide);
   // 利用者はIDを知らない。件名を先に書き、件名で伝えるよう添える。
-  assert.ok(guide.startsWith("申請しました: 「受付確認」（申請のID: K-TEST）。"), guide);
+  assert.ok(guide.startsWith("申請しました: 「受付確認を進めてよいですか？」（申請のID: K-TEST）。"), guide);
   assert.match(guide, /利用者へこの申請の話をする時は、件名で伝えてください。アプリには件名・申請者・作業名が出て、申請のIDは出ません/);
   assert.match(guide, /「\[Approval Box\]」で始まる文として自動で届きます/);
   assert.match(guide, /get_decision で確かめられます/);
@@ -78,7 +78,7 @@ await runMcp();`;
   assert.match(JSON.stringify(unidentified.content), /threadId/);
   assert.equal(bodies.length, 3, "元会話を識別できない申請は送らない");
   // 道具の一覧を古いまま持つ client は名前と作業名を送らない。その申請も今までどおり受け付け、作業名は作業フォルダ名にする。
-  const legacy = await client.callTool({ name: "request_decision", arguments: { title: "古い一覧", options: args.options, check_token: "test-confirm" }, _meta: { threadId } });
+  const legacy = await client.callTool({ name: "request_decision", arguments: { title: "古い一覧を確認してよいですか？", context: "古い一覧互換の試験用背景です。", options: args.options, check_token: "test-confirm" }, _meta: { threadId } });
   assert.notEqual(legacy.isError, true, JSON.stringify(legacy));
   assert.equal("requester" in bodies[3]!, false);
   assert.match(bodies[3]?.session_label, / \(codex\)$/);

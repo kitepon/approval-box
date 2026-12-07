@@ -1,4 +1,6 @@
-# Approval Box API（アプリ・Web版向け） v0.53 開発候補
+# Approval Box API（アプリ・Web版向け） v0.54
+
+2026-12-07 v0.54（F4、オーナー裁定）: AI の決裁申請（`POST /connector/v1/decisions`・`POST /connector/v1/decisions/:id/amend`・リモート MCP `request_decision` / `amend_decision`・コネクタの `mcp.ts` / `local-box.ts` の封緘前）に共通の可読性ゲートを追加。`context` の空文字既定値を廃止して必須とし、空の `context`、`context` 先頭のコードブロック／生ログ丸投げ、`title` や `options[].label` への内部ID（`K-…`・UUID・`bot-…` 等）やファイルパス混入、4文字未満または単体語（「はい」「いいえ」「OK」「キャンセル」「承認する」「却下する」「見送る」「進める」等）の選択肢は、`check_token` を発行せず HTTP 400 `validation_failed`（構造化された書き直し指示 `issues[]` 付き、却下本文はログ・DB に一切保存しない）で拒否する。名詞句のみの `title` は `confirm_required` にソフト警告を添えて `check_token` を発行する。既存の単一 `context` フィールド送信の後方互換は維持。
 
 v0.53（開発候補）: login-billing 0.29.3 の契約 1.66 §11.13 に沿い、旧親を使えない場合の `POST /keys/recovery` と `POST /keys/recover` を追加する。元の接続先 ID と子の鍵を保ったまま親を交代し、以前の親の鍵をすべて外す。
 

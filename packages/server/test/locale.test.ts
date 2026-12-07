@@ -56,7 +56,7 @@ test("five device locales receive localized fixed push text while request conten
     const conn = await accounts.createConnection(userId,"fixture","linux",["codex"]);
     const decisions = new Decisions(db,new EventHub(db));
     const actor = {id:conn.id,user_id:userId,label:"fixture",os:"linux"};
-    const input = {title:"日本語 request $&",context:"",options:[{id:"a",label:"A"},{id:"b",label:"B"}],session_label:"作業",requester:"名前",client:"codex",urgency:"normal" as const};
+    const input = {title:"日本語 request $&",context:"多言語通知の試験用申請です。",options:[{id:"a",label:"案Aを採用して進める"},{id:"b",label:"案Bを採用して進める"}],session_label:"作業",requester:"名前",client:"codex",urgency:"normal" as const};
     let check_token="";try{await decisions.create(actor,input);}catch(e){check_token=(e as {extra:{check_token:string}}).extra.check_token;}
     const d=await decisions.create(actor,{...input,check_token});
     await notifier.handle(userId,{id:1,type:"decision.updated",data:{decision_id:d.id,version:2,change:"amended"}});

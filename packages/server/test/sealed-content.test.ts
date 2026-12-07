@@ -51,7 +51,7 @@ async function entry(x: X) {
 async function ask(x: X, userId: string, title: string, extra: Record<string, unknown> = {}) {
   const c = await x.accounts.createConnection(userId, "pc", "linux", ["codex"]);
   const conn = { id: c.id, user_id: userId, label: "pc", os: "linux" };
-  const input = { title, context: "", options: [{ id: "a", label: "A" }, { id: "b", label: "B" }], urgency: "normal", session_label: "作業", client: "codex", ...extra } as never;
+  const input = { title, context: "封緘保存の試験用背景です。", options: [{ id: "a", label: "案Aを採用して進める" }, { id: "b", label: "案Bを採用して進める" }], urgency: "normal", session_label: "作業", client: "codex", ...extra } as never;
   let check_token = "";
   try { await x.decisions.create(conn, input); } catch (error) { check_token = (error as { extra: { check_token: string } }).extra.check_token; }
   const created = await x.decisions.create(conn, { ...(input as object), check_token } as never);
@@ -71,7 +71,7 @@ test("content at rest is sealed: no title, context, option, answer, note, image 
   const c = await x.accounts.createConnection(user, "pc", "linux", ["codex"]);
   const conn = { id: c.id, user_id: user, label: "pc", os: "linux" };
   const image = await x.attachments.uploadRequest(conn, { name: "IMAGE-NAME-7f3.png", contentType: "image/png", data: png("IMAGE-BYTES-7f3") });
-  const input = { title: "TITLE-MARK-7f3", context: "CONTEXT-MARK-7f3", options: [{ id: "a", label: "OPTION-MARK-7f3" }, { id: "b", label: "B" }], urgency: "normal", session_label: "work", client: "codex", request_attachment_ids: [image.id] } as never;
+  const input = { title: "TITLE-MARK-7f3", context: "CONTEXT-MARK-7f3", options: [{ id: "a", label: "OPTION-MARK-7f3" }, { id: "b", label: "OPTION-B-MARK-7f3" }], urgency: "normal", session_label: "work", client: "codex", request_attachment_ids: [image.id] } as never;
   let check_token = "";
   try { await x.decisions.create(conn, input); } catch (error) { check_token = (error as { extra: { check_token: string } }).extra.check_token; }
   const { id } = await x.decisions.create(conn, { ...(input as object), check_token } as never);
@@ -232,7 +232,7 @@ test("without a window nothing new is stored: requests are refused with 503 stor
   const user = x.accounts.createUser();
   const c = await x.accounts.createConnection(user, "pc", "linux", ["codex"]);
   attachVault(x.db, new Vault(x.db));
-  const res = await x.call("POST", "/connector/v1/decisions", { token: c.token, body: { title: "t", options: [{ id: "a", label: "A" }, { id: "b", label: "B" }], session_label: "s", client: "codex" } });
+  const res = await x.call("POST", "/connector/v1/decisions", { token: c.token, body: { title: "この方針で進めてよいか", context: "封緘前の検証用背景です。", options: [{ id: "a", label: "案Aを採用して進める" }, { id: "b", label: "案Bを採用して進める" }], session_label: "s", client: "codex" } });
   assert.equal(res.status, 503);
   assert.equal(res.json.error.code, "store_unavailable");
   assert.equal(get<{ n: number }>(x.db, "select count(*) n from decisions")!.n, 0);
@@ -252,7 +252,7 @@ test("f32-ab-seal-metadata: metadata and connections/sessions are sealed at rest
 
   // Create decision with requester, requester_bot_id, session_label, client, route
   const payload = {
-    title: "t-f32", context: "c-f32", options: [{ id: "a", label: "A" }, { id: "b", label: "B" }], urgency: "normal",
+    title: "t-f32", context: "c-f32", options: [{ id: "a", label: "案Aを採用して進める" }, { id: "b", label: "案Bを採用して進める" }], urgency: "normal",
     client: "claude-code", session_label: "secret-work-name", requester: "secret-requester", requester_bot_id: "bot-12345678",
     route: { channel_id: "ch-1", harness: "callbridge" },
   };

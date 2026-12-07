@@ -28,7 +28,7 @@ async function setup() {
   const file = async (userId_: string, title: string, extra: Record<string, unknown> = {}) => {
     entitled.add(userId_);
     const { token } = await accounts.createConnection(userId_, `conn-${title}`, null, []);
-    const body = { title, context: "x", options: [{ id: "a", label: "はい" }, { id: "b", label: "いいえ" }], session_label: "w", client: "claude-code", ...extra };
+    const body = { title, context: "試験用の背景説明です。", options: [{ id: "a", label: "このまま作業を進める" }, { id: "b", label: "今回は作業を見送る" }], session_label: "w", client: "claude-code", ...extra };
     const first = await call("POST", "/connector/v1/decisions", { token, body });
     const made = await call("POST", "/connector/v1/decisions", { token, body: { ...body, check_token: first.json.error.check_token } });
     assert.equal(made.status, 200);
@@ -150,6 +150,6 @@ test("requester_bot_idはBot ID形式だけ受け付ける", async (t) => {
   const ctx = await setup();
   t.after(() => ctx.db.close());
   const { token } = await ctx.accounts.createConnection(ctx.userId, "c", null, []);
-  const bad = await ctx.call("POST", "/connector/v1/decisions", { token, body: { title: "T", context: "x", options: [{ id: "a", label: "1" }, { id: "b", label: "2" }], session_label: "w", client: "codex", requester_bot_id: "not a bot" } });
+  const bad = await ctx.call("POST", "/connector/v1/decisions", { token, body: { title: "T", context: "試験用の背景説明です。", options: [{ id: "a", label: "このまま作業を進める" }, { id: "b", label: "今回は作業を見送る" }], session_label: "w", client: "codex", requester_bot_id: "not a bot" } });
   assert.equal(bad.status, 400);
 });
