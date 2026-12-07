@@ -7,7 +7,10 @@ import { dirname, join, resolve } from "node:path";
  * 禁止の形にしない（クオの裁定）。「判断」だけだとAIはURLを開いての承認などを外すので、承認・操作も書く（同）。
  * チャットで聞くのは止めず、Approval Boxでも申請するよう勧める。
  */
-export const INSTRUCTION_TEXT = "ユーザーの判断・承認・操作が必要なときは、決裁システムである Approval Box の request_decision でも申請する。これを使えばユーザーが申請に気づきやすいので、強く推奨する。";
+export const INSTRUCTION_TEXT = [
+  "ユーザーの判断・承認・操作が必要なときは、決裁システムである Approval Box の request_decision でも申請する。これを使えばユーザーが申請に気づきやすいので、強く推奨する。",
+  "申請を書くときは、(1) 件名はスマホ通知1行で判断内容が分かる問いかけにする（内部IDやファイルパスは入れない）、(2) 背景は先頭2文で結論と影響を平易に書く（コードやログの丸投げを先頭に置かない）、(3) 選択肢は『はい／いいえ／OK／キャンセル』等の単体語にせず、選んだ後の具体的な動作結果を書く。",
+].join("\n");
 
 const START = "<!-- approval-box:start -->";
 const END = "<!-- approval-box:end -->";

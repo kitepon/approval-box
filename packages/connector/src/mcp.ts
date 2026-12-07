@@ -5,6 +5,7 @@ import * as steer from "aiterm-steer-delivery";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { Api, ServerError } from "./api.ts";
+import { checkDecisionQuality, formatQualityRejection } from "./decision-quality.ts";
 import { LocalApi } from "./local-api.ts";
 import { type AttachmentMeta, saveAttachment } from "./attachments.ts";
 import { bellteamBotId, rememberRequester } from "./bellteam-wake.ts";
@@ -273,9 +274,17 @@ export async function runMcp() {
         return text(`${describe(items)}\n\n${JSON.stringify({ items })}`, { items });
       }
       if (name === "request_decision") {
+        const {image_paths, requester_name, ...rest} = args;
+        const qualityIssues = checkDecisionQuality({
+          title: typeof rest.title === "string" ? rest.title : undefined,
+          context: typeof rest.context === "string" ? rest.context : undefined,
+          options: Array.isArray(rest.options) ? rest.options as { id: string; label: string }[] : undefined,
+        });
+        if (qualityIssues.length) {
+          return text(formatQualityRejection(qualityIssues), { error: "validation_failed", issues: qualityIssues }, true);
+        }
         const channelId = await channelFor(harness, clientName, request.params._meta);
         lastChannel = channelId;
-        const {image_paths, requester_name, ...rest} = args;
         if (image_paths !== undefined && rest.request_attachment_ids !== undefined) throw new Error("image_pathsとrequest_attachment_idsは片方だけ指定してください。");
         const request_attachment_ids = image_paths !== undefined ? await uploadImagePaths(api,image_paths) : rest.request_attachment_ids;
         const body = {
@@ -311,6 +320,14 @@ export async function runMcp() {
       if (name === "amend_decision") {
         const { decision_id, ...rest } = args;
         const {image_paths, ...changes} = (rest.changes ?? {}) as Record<string,unknown>;
+        const qualityIssues = checkDecisionQuality({
+          title: typeof changes.title === "string" ? changes.title : undefined,
+          context: typeof changes.context === "string" ? changes.context : undefined,
+          options: Array.isArray(changes.options) ? changes.options as { id: string; label: string }[] : undefined,
+        }, { partial: true });
+        if (qualityIssues.length) {
+          return text(formatQualityRejection(qualityIssues), { error: "validation_failed", issues: qualityIssues }, true);
+        }
         if (image_paths !== undefined && changes.request_attachment_ids !== undefined) throw new Error("image_pathsとrequest_attachment_idsは片方だけ指定してください。");
         if(image_paths !== undefined) changes.request_attachment_ids = await uploadImagePaths(api,image_paths);
         rest.changes = changes;

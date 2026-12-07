@@ -7,6 +7,7 @@ import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
+import { checkDecisionQuality, formatQualityRejection, titleClarityWarning } from "./decision-quality.ts";
 import { ServerError } from "./api.ts";
 import { writeJsonFile } from "./config.ts";
 
@@ -54,7 +55,7 @@ const optionsSchema = z.array(optionSchema).min(2).max(6).refine((options) => ne
 const routeSchema = z.object({ channel_id: z.string().min(1).max(100), harness: z.string().min(1).max(20) });
 const requestIds = z.array(z.string().min(1).max(100)).max(10).optional();
 const createSchema = z.object({
-  title: z.string().trim().min(1).max(120), context: z.string().max(20000).default(""), options: optionsSchema,
+  title: z.string().trim().min(1).max(120), context: z.string().trim().min(1, "背景（context）が空です。先頭1〜2文で『何を決めたいか・結論と影響』を平易な言葉で書いてください。").max(20000), options: optionsSchema,
   recommendation: z.string().optional(), urgency: z.enum(URGENCIES).default("normal"), deadline: z.iso.datetime({ offset: true }).optional(),
   session_label: z.string().trim().min(1).max(200), requester: z.string().trim().min(1).max(60).optional(),
   requester_bot_id: z.string().regex(/^bot-[a-z0-9]+$/).max(64).optional(), client: z.string().trim().min(1).max(40),
@@ -64,7 +65,7 @@ const createSchema = z.object({
 const amendSchema = z.object({
   route: routeSchema.optional(), version: z.number().int().positive(), note: z.string().trim().min(1).max(500),
   changes: z.object({
-    request_attachment_ids: requestIds, title: z.string().trim().min(1).max(120).optional(), context: z.string().max(20000).optional(),
+    request_attachment_ids: requestIds, title: z.string().trim().min(1).max(120).optional(), context: z.string().trim().min(1, "背景（context）が空です。先頭1〜2文で『何を決めたいか・結論と影響』を平易な言葉で書いてください。").max(20000).optional(),
     options: optionsSchema.optional(), recommendation: z.string().nullable().optional(), urgency: z.enum(URGENCIES).optional(),
     deadline: z.iso.datetime({ offset: true }).nullable().optional(),
   }).refine((changes) => Object.keys(changes).length > 0, "直す項目がありません"),
@@ -161,7 +162,11 @@ export class LocalBox {
   create(body: unknown, test = false) {
     const input = parse(createSchema, body);
     this.prune();
-    if (!test) this.requireCheck(input);
+    if (!test) {
+      const issues = checkDecisionQuality(input);
+      if (issues.length) error("validation_failed", formatQualityRejection(issues), { issues });
+      this.requireCheck(input);
+    }
     const hourAgo = Date.now() - 3600_000;
     if (this.store.decisions.filter((d) => Date.parse(d.created_at) >= hourAgo).length >= CREATE_LIMIT_PER_HOUR) error("rate_limited", "1時間に出せる申請の数を超えました。少し待ってください。");
     if (input.recommendation && !input.options.some((o) => o.id === input.recommendation)) error("validation_failed", "recommendation が選択肢のidにありません。");
@@ -191,7 +196,7 @@ export class LocalBox {
     return rec;
   }
 
-  /** 申請の前の確かめ（クオの裁定 2026-10-01）。サーバーの requireCheck と同じ文と形。 */
+  /** 申請の前の確かめ（クオの裁定 2026-10-01、F4 可読性ゲート 2026-12-07）。サーバーの requireCheck と同じ文と形。 */
   private requireCheck(input: z.infer<typeof createSchema>) {
     if (input.check_token && this.checkUsable(input.check_token)) return;
     const token = `chk_${randomBytes(32).toString("base64url")}`;
@@ -200,12 +205,13 @@ export class LocalBox {
     this.save();
     const head = input.check_token ? "確認の札が古いか、もう使われています。もう一度確かめてください。\n" : "";
     const nameless = input.requester ? "" : "申請者の名前（requester_name）が空です。このままでは利用者に誰からの申請か分かりません。Botや担当としての名前を持つなら、requester_name に入れて出し直してください。\n";
+    const titleWarn = titleClarityWarning(input.title);
     const decisions = this.list(input.route?.channel_id);
     const list = decisions.length
       ? decisions.map((d) => `- ${d.decision_id}「${d.title}」 status=${d.status} version=${d.version}${d.has_answer ? " 答えあり" : ""}`).join("\n")
       : "（この端末から出した申請はありません）";
     error("confirm_required",
-      `${head}${nameless}申請はまだ受け付けていません。下は同じ接続から出した申請の要約一覧です。直す申請があれば amend_decision、要らなくなった申請があれば cancel_decision を先に済ませてください。答えが出ている申請は get_decision で確認してください。問題が無ければ、同じ申請に check_token: "${token}" を付けて出し直してください。\n${list}`,
+      `${head}${nameless}${titleWarn}申請はまだ受け付けていません。下は同じ接続から出した申請の要約一覧です。直す申請があれば amend_decision、要らなくなった申請があれば cancel_decision を先に済ませてください。答えが出ている申請は get_decision で確認してください。問題が無ければ、同じ申請に check_token: "${token}" を付けて出し直してください。\n${list}`,
       { check_token: token, decisions });
   }
 
@@ -221,6 +227,8 @@ export class LocalBox {
 
   amend(id: string, body: unknown) {
     const input = parse(amendSchema, body);
+    const issues = checkDecisionQuality(input.changes, { partial: true });
+    if (issues.length) error("validation_failed", formatQualityRejection(issues), { issues });
     const rec = this.rec(id);
     this.assertOpen(rec);
     if (rec.version !== input.version) error("conflict", "申請の内容が変わっています。最新の version で直してください。", { decision: this.toAi(rec) });

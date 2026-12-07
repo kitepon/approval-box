@@ -45,7 +45,7 @@ async function mcpClient(ctx: Awaited<ReturnType<typeof setup>>, token: string) 
 type ToolResult = { content: { type: string; text: string }[]; structuredContent?: Record<string, any>; isError?: boolean };
 const tool = async (client: Client, name: string, args: Record<string, unknown> = {}) => (await client.callTool({ name, arguments: args })) as unknown as ToolResult;
 
-const ask = { title: "経費の区分を決めてほしい", context: "Amazonの購入1件", options: [{ id: "biz", label: "事業" }, { id: "own", label: "私用" }], recommendation: "biz", session_label: "Books 確認" };
+const ask = { title: "経費の区分を決めてほしい", context: "Amazonの購入1件", options: [{ id: "biz", label: "事業経費として計上する" }, { id: "own", label: "私用として対象外にする" }], recommendation: "biz", session_label: "Books 確認" };
 
 test("リモートMCP: Bearer無しは401、札の往復で申請し、get_decisionで答えを取る", async () => {
   const ctx = await setup();

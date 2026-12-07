@@ -120,6 +120,9 @@ input, textarea, select {
 .context { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; margin: 12px 0; }
 .amended { background: var(--amend-bg); border-radius: 10px; padding: 10px 12px; margin: 10px 0; font-size: 0.92rem; }
 .answer { margin: 12px 0; }
+.answer-origin { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; font-size: 0.82rem; color: var(--muted); padding: 8px 10px; margin: 12px 0 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.answer-origin .requester { color: var(--ink); font-weight: 700; }
+.answer-origin .session { min-width: 0; overflow-wrap: anywhere; }
 .options { display: flex; flex-direction: column; gap: 8px; }
 .option { text-align: left; font-weight: 700; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 14px; }
 .option.recommended { border: 2px solid var(--accent); }

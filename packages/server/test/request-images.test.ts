@@ -12,7 +12,7 @@ import { createApp } from "../src/http.ts";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 const PNG=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j6ioAAAAASUVORK5CYII=','base64');
-const ask={title:'画像を見る',options:[{id:'ok',label:'よい'},{id:'no',label:'直す'}],session_label:'image',client:'codex'};
+const ask={title:'画像を見て方針を決めてほしい',context:'添付した画面の見た目を確認してください。',options:[{id:'ok',label:'このまま公開を進める'},{id:'no',label:'見た目を修正してから出す'}],session_label:'image',client:'codex'};
 async function setup(){
  const dir=mkdtempSync(join(tmpdir(),'abx-request-'));const db=openDb(':memory:');const events=new EventHub(db);const accounts=new Accounts(db,events,'off');const decisions=new Decisions(db,events);const attachments=new Attachments(db,dir);const app=createApp({db,events,accounts,decisions,attachments,remoteMcp:{attachments},publicUrl:'https://example.test'});
  const user=accounts.createUser();const session=(await accounts.issueSession(user,'test')).session;
@@ -71,7 +71,7 @@ test('申請画像: remote MCP schemaとbase64 uploadから正規request/get',as
  assert.equal((await tool('upload_request_image',{name:'a.png',content_type:'image/png',data_base64:'!!!='})).isError,true);
  const maxImage=Buffer.alloc(MAX_FILE_BYTES);PNG.copy(maxImage);const maxUpload=await tool('upload_request_image',{name:'max.png',content_type:'image/png',data_base64:maxImage.toString('base64')});assert.equal(maxUpload.isError,undefined);assert.equal(maxUpload.structuredContent.attachment.size,MAX_FILE_BYTES);
  const a=(await tool('upload_request_image',{name:'a.png',content_type:'image/png',data_base64:PNG.toString('base64')})).structuredContent.attachment;
- const args={title:ask.title,options:ask.options,session_label:'remote',request_attachment_ids:[a.id]};const first=await tool('request_decision',args);const made=await tool('request_decision',{...args,check_token:first.structuredContent.check_token});assert.equal(made.structuredContent.request_attachments[0].id,a.id);
+ const args={title:ask.title,context:ask.context,options:ask.options,session_label:'remote',request_attachment_ids:[a.id]};const first=await tool('request_decision',args);const made=await tool('request_decision',{...args,check_token:first.structuredContent.check_token});assert.equal(made.structuredContent.request_attachments[0].id,a.id);
  const raw=await tool('get_attachment',{decision_id:made.structuredContent.decision_id,attachment_id:a.id});assert.equal(raw.content[1].type,'image');assert.equal(raw.content[1].data,PNG.toString('base64'));
  }finally{await client.close();c.cleanup();}
 });

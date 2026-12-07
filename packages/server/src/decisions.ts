@@ -3,6 +3,7 @@ import { pruneRevokedConnections } from "./accounts.ts";
 import { type Attachment, MAX_ANSWER_BYTES, MAX_PER_ANSWER, attachmentMeta, formatBytes } from "./attachments.ts";
 import { type Db, all, get, run, tx } from "./db.ts";
 import { PURGE_CAP_MS, isOperationalDeliveryDetail, vaultOf } from "./seal.ts";
+import { checkDecisionQuality, formatQualityRejection, titleClarityWarning } from "./decision-quality.ts";
 import { ApiError } from "./errors.ts";
 import type { EventHub } from "./events.ts";
 import { decisionId, hash, normalizeTitle, now, secret, testCode, uuid } from "./ids.ts";
@@ -51,7 +52,7 @@ const requestIds = z.array(z.string().min(1).max(100)).max(MAX_PER_ANSWER);
 
 export const createSchema = z.object({
   title: z.string().trim().min(1).max(120),
-  context: z.string().max(20000).default(""),
+  context: z.string().trim().min(1, "背景（context）が空です。先頭1〜2文で『何を決めたいか・結論と影響』を平易な言葉で書いてください。").max(20000),
   options: optionsSchema,
   recommendation: z.string().optional(),
   urgency: z.enum(URGENCIES).default("normal"),
@@ -77,7 +78,7 @@ export const amendSchema = z.object({
   changes: z.object({
     request_attachment_ids: requestIds.optional(),
     title: z.string().trim().min(1).max(120).optional(),
-    context: z.string().max(20000).optional(),
+    context: z.string().trim().min(1, "背景（context）が空です。先頭1〜2文で『何を決めたいか・結論と影響』を平易な言葉で書いてください。").max(20000).optional(),
     options: optionsSchema.optional(),
     recommendation: z.string().nullable().optional(),
     urgency: z.enum(URGENCIES).optional(),
@@ -531,7 +532,11 @@ export class Decisions {
   /** Refuses (503) without a window: nothing is ever stored in plaintext. */
   async create(conn: Connection, input: z.infer<typeof createSchema>, options: { test?: boolean; via?: "connector" | "remote" } = {}) {
     this.vault.assertReady();
-    if (!options.test) await this.requireCheck(conn, input);
+    if (!options.test) {
+      const issues = checkDecisionQuality(input);
+      if (issues.length) throw new ApiError("validation_failed", formatQualityRejection(issues), { issues });
+      await this.requireCheck(conn, input);
+    }
     const prepared = await this.prepareCreate(conn, input, options);
     const row = tx(this.db, () => {
       if (!options.test) this.useCheck(conn, input.check_token!);
@@ -593,9 +598,10 @@ export class Decisions {
   }
 
   /**
-   * 申請の前の確かめ（クオの裁定 2026-10-01）。AIが申請を出すと、まず自分の申請の一覧を返し、
-   * 直す・取り下げる申請が無いかをAIに確かめさせる。AIが問題ないとして check_token を付けて出し直した時だけ受け付ける。
-   * 何を直すか・取り下げるかはAIが決める。サーバーは中身を判断しない。
+   * 申請の前の確かめ（クオの裁定 2026-10-01、F4 可読性ゲート 2026-12-07 追記）。
+   * まず構造・可読性のハードブロック（空の context、内部ID・ファイルパス混入、コード/ログ丸投げ、曖昧な選択肢）を通したうえで、
+   * 自分の申請の一覧と check_token を返し、直す・取り下げる申請が無いかをAIに確かめさせる。
+   * 名詞句のみの件名はソフト警告を添えて check_token を発行する。
    */
   private async requireCheck(conn: Connection, input: z.infer<typeof createSchema>) {
     if (input.check_token && this.checkUsable(conn, input.check_token)) return;
@@ -607,13 +613,14 @@ export class Decisions {
     const head = input.check_token ? "確認の札が古いか、もう使われています。もう一度確かめてください。\n" : "";
     // 名前を入れずに出すと、利用者のカードに誰の申請か出ない（ヘンゼル 2026-11-21）。名前を持たないAIは空のまま出し直せる。
     const nameless = input.requester ? "" : "申請者の名前（requester_name）が空です。このままでは利用者に誰からの申請か分かりません。Botや担当としての名前を持つなら、requester_name に入れて出し直してください。\n";
+    const titleWarn = titleClarityWarning(input.title);
     const decisions = await this.listMine(conn, input.route?.channel_id);
     // 0.1.6までのコネクタは message だけをAIに見せる。一覧と札も message に入れ、古いコネクタのAIも出し直せるようにする。
     const list = decisions.length
       ? decisions.map((d) => `- ${d.decision_id}「${d.content_removed ? "（中身は削除済み）" : d.title}」 status=${d.status} version=${d.version}${d.has_answer ? " 答えあり" : ""}`).join("\n")
       : "（この端末から出した申請はありません）";
     throw new ApiError("confirm_required",
-      `${head}${nameless}申請はまだ受け付けていません。下は同じ接続から出した申請の要約一覧です。直す申請があれば amend_decision、要らなくなった申請があれば cancel_decision を先に済ませてください。答えが出ている申請は get_decision で確認してください。問題が無ければ、同じ申請に check_token: "${token}" を付けて出し直してください。\n${list}`,
+      `${head}${nameless}${titleWarn}申請はまだ受け付けていません。下は同じ接続から出した申請の要約一覧です。直す申請があれば amend_decision、要らなくなった申請があれば cancel_decision を先に済ませてください。答えが出ている申請は get_decision で確認してください。問題が無ければ、同じ申請に check_token: "${token}" を付けて出し直してください。\n${list}`,
       { check_token: token, decisions });
   }
 
@@ -628,6 +635,8 @@ export class Decisions {
   }
 
   async amend(conn: Connection, id: string, body: z.infer<typeof amendSchema>) {
+    const issues = checkDecisionQuality(body.changes, { partial: true });
+    if (issues.length) throw new ApiError("validation_failed", formatQualityRejection(issues), { issues });
     const amended = await this.change(() => this.forConnection(conn, id), async (row) => {
       this.assertOpen(row, "ai");
       if (row.version !== body.version) throw new ApiError("conflict", "申請の内容が変わっています。最新の version で直してください。", { decision: this.toAi(row) });
