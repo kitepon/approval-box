@@ -126,5 +126,11 @@ export const en = {
   "Googleでログイン": "Sign in with Google",
   "この接続は、同じアカウントの iPhone・iPad・Mac・Android の決裁箱アプリで承認してください。ブラウザでは承認できません。": "Approve this connection in the Approval Box app on an iPhone, iPad, Mac or Android device of the same account. It can't be approved in a browser.",
   "この申請の中身はサーバーから消えました。この端末の履歴にもありません。": "The content of this request has been removed from the server, and this device's history has no copy of it.",
+  "続ける": "Continue",
+  "キャンセル": "Cancel",
+  "ログアウトすると、このブラウザに保存された履歴も消去されます。よろしいですか？": "Signing out also clears the history saved in this browser. Continue?",
+  "アカウントと全データの削除は、iPhone・iPad・Mac・Android の決裁箱アプリの「設定」から行えます。App Store / Google Play の定期購入は自動では解約されないため、先に各ストアで解約してください。": "To delete your account and all data, open Settings in the Approval Box app on iPhone, iPad, Mac, or Android. App Store / Google Play subscriptions are not canceled automatically, so cancel them in the store first.",
+  "PCでコマンドを実行すると、8文字のコードとQRが出ます。同じアカウントの iPhone・iPad・Mac・Android の決裁箱アプリで「接続」→「AIをつなぐ」を開いて承認してください。": "Run the command on your PC to get an 8-character code and QR code. Open Connections → Connect an AI in the Approval Box app on an iPhone, iPad, Mac, or Android device of the same account to approve it.",
+  "接続へ戻る": "Back to Connections",
 } as const;
 export type MessageKey = keyof typeof en;
