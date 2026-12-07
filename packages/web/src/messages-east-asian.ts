@@ -212,6 +212,12 @@ export const ko: Record<MessageKey, string> = {
   "Googleでログイン": "Google로 로그인",
   "この接続は、同じアカウントの iPhone・iPad・Mac・Android の決裁箱アプリで承認してください。ブラウザでは承認できません。": "이 연결은 같은 계정의 iPhone, iPad, Mac 또는 Android Approval Box 앱에서 승인해 주세요. 브라우저에서는 승인할 수 없습니다.",
   "この申請の中身はサーバーから消えました。この端末の履歴にもありません。": "이 요청의 내용은 서버에서 삭제되었습니다. 이 기기의 기록에도 없습니다.",
+  "続ける": "계속",
+  "キャンセル": "취소",
+  "ログアウトすると、このブラウザに保存された履歴も消去されます。よろしいですか？": "로그아웃하면 이 브라우저에 저장된 기록도 함께 삭제됩니다. 계속하시겠습니까?",
+  "アカウントと全データの削除は、iPhone・iPad・Mac・Android の決裁箱アプリの「設定」から行えます。App Store / Google Play の定期購入は自動では解約されないため、先に各ストアで解約してください。": "계정과 모든 데이터 삭제는 iPhone, iPad, Mac 또는 Android의 Approval Box 앱 '설정'에서 할 수 있습니다. App Store / Google Play 정기 구독은 자동으로 해지되지 않으므로 먼저 각 스토어에서 해지해 주세요.",
+  "PCでコマンドを実行すると、8文字のコードとQRが出ます。同じアカウントの iPhone・iPad・Mac・Android の決裁箱アプリで「接続」→「AIをつなぐ」を開いて承認してください。": "PC에서 명령을 실행하면 8자리 코드와 QR이 표시됩니다. 같은 계정의 iPhone, iPad, Mac 또는 Android Approval Box 앱에서 '연결' → 'AI 연결'을 열어 승인해 주세요.",
+  "接続へ戻る": "연결로 돌아가기",
 };
 export const zhHans: Record<MessageKey, string> = {
   "{name}: {message}": "{name}: {message}",
@@ -426,6 +432,12 @@ export const zhHans: Record<MessageKey, string> = {
   "Googleでログイン": "使用 Google 登录",
   "この接続は、同じアカウントの iPhone・iPad・Mac・Android の決裁箱アプリで承認してください。ブラウザでは承認できません。": "请在同一账户的 iPhone、iPad、Mac 或 Android 上的 Approval Box 应用中批准此连接。无法在浏览器中批准。",
   "この申請の中身はサーバーから消えました。この端末の履歴にもありません。": "此请求的内容已从服务器删除，此设备的记录中也没有。",
+  "続ける": "继续",
+  "キャンセル": "取消",
+  "ログアウトすると、このブラウザに保存された履歴も消去されます。よろしいですか？": "退出登录同时会清除保存在此浏览器中的历史记录。是否继续？",
+  "アカウントと全データの削除は、iPhone・iPad・Mac・Android の決裁箱アプリの「設定」から行えます。App Store / Google Play の定期購入は自動では解約されないため、先に各ストアで解約してください。": "如需删除账户及所有数据，请在 iPhone、iPad、Mac 或 Android 的 Approval Box 应用“设置”中操作。App Store / Google Play 订阅不会自动取消，请先在对应商店取消订阅。",
+  "PCでコマンドを実行すると、8文字のコードとQRが出ます。同じアカウントの iPhone・iPad・Mac・Android の決裁箱アプリで「接続」→「AIをつなぐ」を開いて承認してください。": "在电脑上运行命令后会出现 8 位代码和二维码。请在同一账户的 iPhone、iPad、Mac 或 Android 的 Approval Box 应用中打开“连接”→“连接 AI”进行批准。",
+  "接続へ戻る": "返回连接",
 };
 export const zhHant: Record<MessageKey, string> = {
   "{name}: {message}": "{name}: {message}",
@@ -640,4 +652,10 @@ export const zhHant: Record<MessageKey, string> = {
   "Googleでログイン": "使用 Google 登入",
   "この接続は、同じアカウントの iPhone・iPad・Mac・Android の決裁箱アプリで承認してください。ブラウザでは承認できません。": "請在同一帳號的 iPhone、iPad、Mac 或 Android 上的 Approval Box 應用程式中核准此連線。無法在瀏覽器中核准。",
   "この申請の中身はサーバーから消えました。この端末の履歴にもありません。": "此請求的內容已從伺服器刪除，此裝置的紀錄中也沒有。",
+  "続ける": "繼續",
+  "キャンセル": "取消",
+  "ログアウトすると、このブラウザに保存された履歴も消去されます。よろしいですか？": "登出同時會清除儲存在此瀏覽器中的歷史紀錄。確定要繼續嗎？",
+  "アカウントと全データの削除は、iPhone・iPad・Mac・Android の決裁箱アプリの「設定」から行えます。App Store / Google Play の定期購入は自動では解約されないため、先に各ストアで解約してください。": "如需刪除帳號與所有資料，請在 iPhone、iPad、Mac 或 Android 的 Approval Box 應用程式「設定」中操作。App Store / Google Play 訂閱不會自動取消，請先在對應商店取消訂閱。",
+  "PCでコマンドを実行すると、8文字のコードとQRが出ます。同じアカウントの iPhone・iPad・Mac・Android の決裁箱アプリで「接続」→「AIをつなぐ」を開いて承認してください。": "在電腦上執行指令後會顯示 8 位代碼與 QR 碼。請在同一帳號的 iPhone、iPad、Mac 或 Android 的 Approval Box 應用程式中開啟「連線」→「連接 AI」進行核准。",
+  "接続へ戻る": "返回連線",
 };

@@ -86,18 +86,21 @@ export function Connections() {
     try { await api("DELETE", `/connections/${c.id}`); bump(); } catch (e) { showAlert((e as Error).message); }
   }
 
+  const child = account()?.role !== "parent";
   const devices = conns.data?.filter((c) => c.kind !== "client") ?? [];
   return (
     <section>
       <h1>{t("接続")}</h1>
       <div class="panel">
         <h2>{t("AIをつなぐ")}</h2>
-        <p>{t("PCでコマンドを実行すると、8文字のコードとQRが出ます。そのコードを下の欄に入れるか、QRを読みます。")}</p>
+        <p>{child ? t("PCでコマンドを実行すると、8文字のコードとQRが出ます。同じアカウントの iPhone・iPad・Mac・Android の決裁箱アプリで「接続」→「AIをつなぐ」を開いて承認してください。") : t("PCでコマンドを実行すると、8文字のコードとQRが出ます。そのコードを下の欄に入れるか、QRを読みます。")}</p>
         <CopyLine text={INSTALL} />
-        <form class="row" onSubmit={(e) => { e.preventDefault(); if (code.trim()) navigate(`/pair?c=${encodeURIComponent(code.trim())}`); }}>
-          <input class="code-input" value={code} onInput={(e) => setCode((e.target as HTMLInputElement).value)} placeholder="ABCD-EFGH" aria-label="ABCD-EFGH" autocomplete="off" autocapitalize="characters" />
-          <button class="primary" type="submit">{t("コードを確認")}</button>
-        </form>
+        {!child && (
+          <form class="row" onSubmit={(e) => { e.preventDefault(); if (code.trim()) navigate(`/pair?c=${encodeURIComponent(code.trim())}`); }}>
+            <input class="code-input" value={code} onInput={(e) => setCode((e.target as HTMLInputElement).value)} placeholder="ABCD-EFGH" aria-label="ABCD-EFGH" autocomplete="off" autocapitalize="characters" />
+            <button class="primary" type="submit">{t("コードを確認")}</button>
+          </form>
+        )}
       </div>
 
       <div class="panel">
@@ -169,7 +172,12 @@ export function Pair({ code }: { code: string }) {
     <section>
       <h1>{info?.client ? t("アプリの接続を許可") : t("AIをつなぐ")}</h1>
       {error && <p class="error">{systemMessage(error)}</p>}
-      {done && <><p class="notice">{systemMessage(done)}</p></>}
+      {done && (
+        <>
+          <p class="notice">{systemMessage(done)}</p>
+          <p><a class="button-link" {...linkProps("/connections")}>{t("接続へ戻る")}</a></p>
+        </>
+      )}
       {info?.client && !done && (
         <div class="panel">
           <p>{t("{name}があなたの決裁箱の申請を読み、あなたが押した答えを送ることを許可しますか？", { name: info.client_name ?? "" })}</p>

@@ -2,7 +2,7 @@ import { t, days } from "../i18n.ts";
 import { useState } from "preact/hooks";
 import { api, downloadExport } from "../api";
 import { logout } from "../account";
-import { showAlert } from "../dialog";
+import { showAlert, showConfirm } from "../dialog";
 import { LanguagePicker } from "../language";
 import { linkProps } from "../router";
 import { bump, loadMe, localHistory, useResource } from "../store";
@@ -28,6 +28,10 @@ export function Settings() {
   }
   async function exportCopy() {
     try { await downloadExport(); } catch (e) { showAlert((e as Error).message); }
+  }
+  async function confirmLogout() {
+    if (!await showConfirm(t("ログアウトすると、このブラウザに保存された履歴も消去されます。よろしいですか？"), t("ログアウト"))) return;
+    await logout();
   }
 
   const m = me.data;
@@ -81,9 +85,11 @@ export function Settings() {
       </div>
       <div class="panel">
         <h2>{t("アカウント管理")}</h2>
+        <p class="muted">{t("アカウントと全データの削除は、iPhone・iPad・Mac・Android の決裁箱アプリの「設定」から行えます。App Store / Google Play の定期購入は自動では解約されないため、先に各ストアで解約してください。")}</p>
         <div class="row">
           <button class="ghost" onClick={exportCopy}>{t("保存されている情報の写しを受け取る")}</button>
-          <button class="ghost" onClick={logout}>{t("ログアウト")}</button>        </div>
+          <button class="ghost" onClick={confirmLogout}>{t("ログアウト")}</button>
+        </div>
       </div>
     </section>
   );

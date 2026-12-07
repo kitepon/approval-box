@@ -1,9 +1,10 @@
 import { useState } from "preact/hooks";
+import { api } from "../api";
 import { systemMessage, t } from "../i18n.ts";
 import { linkProps } from "../router";
 import { loadOpen, useResource } from "../store";
 import { ago, deadlineText, URGENCY_LABEL } from "../format";
-import type { Decision } from "../types";
+import type { Connection, Decision } from "../types";
 import { ListFilters, matches } from "./ListFilters";
 import { Plan } from "./Plan";
 import { Source } from "./Source";
@@ -31,6 +32,7 @@ export function DecisionCard({ d }: { d: Decision }) {
 /** S3 受信。契約が無い（402）時は、一覧の代わりに S7 を出す。 */
 export function Inbox() {
   const { data, error, loading, noContract } = useResource(loadOpen);
+  const conns = useResource(() => api<Connection[]>("GET", "/connections"));
   const [filter, setFilter] = useState<"all" | "pending" | "held">("all");
   const [query, setQuery] = useState("");
   if (noContract) return <Plan />;
@@ -45,6 +47,9 @@ export function Inbox() {
         <div class="empty">
           <p>{t("いま決めることはありません")}</p>
           <p class="muted">{t("相談が届いたら、お知らせします。")}</p>
+          {conns.data && !conns.data.length && (
+            <p><a class="button-link primary" {...linkProps("/connections")}>{t("AIをつなぐ")}</a></p>
+          )}
         </div>
       )}
       {data && data.length > 0 && (

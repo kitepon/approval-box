@@ -9,7 +9,8 @@ Cursor・Grokでは、申請道具が返すコマンドで背景の受信処理�
 ## 利用先とできること
 
 - [Web版を開く](https://approval-box.kitepon.dev/) — ブラウザから申請を確認し、回答・保留・履歴の管理ができます。
-- [iPhone・iPadアプリ](https://apps.apple.com/app/id6818175213) — App Storeで公開しています。
+- [iPhone・iPad・Macアプリ](https://apps.apple.com/app/id6818175213) — App Storeで公開しています。
+- [Androidアプリ](https://play.google.com/store/apps/details?id=dev.kitepon.approvalbox) — Google Playで公開しています。
 - [Linuxアプリ（.deb）](https://github.com/kitepon/approval-box/releases/latest) — Ubuntu 24.04以降・Debian 13以降（amd64）。`sudo apt install ./approval-box_<版>_amd64.deb` で入れます。自動更新はありません。
 - AIからの申請には、申請者と作業名、選択肢、画像を添えられます。人は選択肢や文章で答え、回答に画像・書類も添えられます。
 - Web版は日本語・英語・韓国語・中国語（簡体字/繁体字）に対応します。申請・選択肢・回答の本文は翻訳せずに表示します。
@@ -24,7 +25,7 @@ npx -y approval-box@latest setup
 
 1. `setup` が、PCにあるAIを見つけてApproval Boxを登録します。書き換えるファイルを先に見せ、控えを残してから書き換えます。
    AIが毎回読む全体の指示に「判断・承認・操作が要る時は request_decision でも申請する」という一節を足すかも聞きます（Cursor は会話の始まりのhookで渡す）。
-2. 画面に出るQRコードかコードを、アプリかWeb版の「端末を追加」で読み取ります。
+2. 画面に出るQRコードかコードを、iPhone・iPad・Mac・Android の決裁箱アプリの「接続」→「AIをつなぐ」で読み取ります（Web版は子端末のため、AI接続の承認は親端末のアプリで行います）。
 3. AIに「Approval Boxのsetup_testを実行して」と言います。テストの申請に答え、その答えがAIまで届けば準備完了です。
 
 元に戻すには `npx approval-box uninstall`。届かない時は `npx approval-box doctor`。
