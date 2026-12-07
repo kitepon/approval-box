@@ -106,8 +106,8 @@ button:disabled { opacity: 0.5; cursor: default; }
 button.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 700; }
 button.ghost { background: transparent; }
 button.danger { color: var(--danger); }
-button.small { min-height: 32px; padding: 4px 10px; font-size: 0.85rem; }
-button.back { border: 0; background: none; padding: 4px 0; min-height: 0; color: var(--accent); }
+button.small { min-height: 44px; padding: 6px 12px; font-size: 0.85rem; }
+button.back { border: 0; background: none; padding: 8px 4px; min-height: 44px; color: var(--accent); }
 input, textarea, select {
   font: inherit; width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink);
 }
@@ -123,7 +123,7 @@ input, textarea, select {
 .markdown p:last-child, .markdown ul:last-child, .markdown ol:last-child, .markdown pre:last-child { margin-bottom: 0; }
 .markdown h3, .markdown h4 { margin: 0.7rem 0 0.35rem; font-size: 1rem; }
 .markdown ul, .markdown ol { margin: 0 0 0.65rem; padding-left: 1.35rem; }
-.markdown pre { margin: 0 0 0.65rem; padding: 10px 12px; overflow-x: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+.markdown pre { margin: 0 0 0.65rem; padding: 10px 12px; max-width: 100%; overflow-x: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
 .markdown pre code { white-space: pre; }
 .amended { background: var(--amend-bg); border-radius: 10px; padding: 10px 12px; margin: 10px 0; font-size: 0.92rem; }
 .answer { margin: 12px 0; }
@@ -155,9 +155,9 @@ input, textarea, select {
 .login { padding-top: 10vh; }
 .copyable { word-break: break-all; display: inline-block; max-width: 100%; }
 .library-login { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 16px 0; text-align: center; }
-.browser-qr { width: 100%; max-width: 700px; }
-.browser-qr svg { display: block; width: min(100%, 700px); height: auto; aspect-ratio: 1 / 1; margin: 0 auto; background: #fff; }
-.library-login .copyline { width: 100%; max-width: 700px; }
+.browser-qr { width: 100%; max-width: 320px; }
+.browser-qr svg { display: block; width: min(100%, 320px); height: auto; aspect-ratio: 1 / 1; margin: 0 auto; background: #fff; }
+.library-login .copyline { width: 100%; max-width: 360px; }
 .library-login .copyline button { min-height: 44px; flex: none; }
 .idlogin { display: flex; flex-direction: column; align-items: center; gap: 12px; margin: 16px 0; }
 .apple-button { width: 280px; min-height: 44px; height: 44px; border-radius: 4px; background: #000; color: #fff; border: 1px solid #000; font-weight: 600; }
