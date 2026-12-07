@@ -1,4 +1,4 @@
-import { t, useLocale } from "./i18n.ts";
+import { locale, t, useLocale } from "./i18n.ts";
 import { render } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { setUnauthorizedHandler, subscribeEvents } from "./api";
@@ -16,11 +16,25 @@ import { Settings } from "./pages/Settings";
 import { Login } from "./login";
 import "./style.css";
 
+function pageTitle(path: string, auth: "boot" | "in" | "out"): string {
+  if (auth === "out") return t("ログイン");
+  if (path.startsWith("/d/")) return t("相談");
+  if (path === "/history") return t("履歴");
+  if (path === "/connections" || path === "/pair") return t("接続");
+  if (path === "/plan") return t("契約");
+  if (path === "/settings") return t("設定");
+  return t("受信");
+}
+
 /** S2 メニュー: 受信・履歴・接続・設定。強調は今いる所で決め、履歴から開いた相談は「履歴」を強調する。 */
 function Nav({ path, from }: { path: string; from?: "history" }) {
   const open = useResource(loadOpen);
   const count = open.data?.filter((d) => d.status === "pending").length ?? 0;
-  useEffect(() => { document.title = count ? `(${count}) Approval Box` : "Approval Box"; }, [count]);
+  const currentTitle = pageTitle(path, "in");
+  useEffect(() => {
+    const prefix = count ? `(${count}) ` : "";
+    document.title = `${prefix}${currentTitle} — Approval Box`;
+  }, [count, currentTitle]);
   const item = (href: string, label: string, active: boolean, badge?: number) => (
     <a class={`nav-item ${active ? "active" : ""}`} {...linkProps(href)}>{label}{badge ? <span class="count">{badge}</span> : null}</a>
   );
@@ -37,6 +51,8 @@ function Nav({ path, from }: { path: string; from?: "history" }) {
 
 function App() {
   useLocale();
+  const lang = locale();
+  useEffect(() => { document.documentElement.lang = lang; }, [lang]);
   // boot: この端末の鍵が、アカウントに入れられているか（keys/me）を確かめるまで。
   const [auth, setAuth] = useState<"boot" | "in" | "out">("boot");
   // S1b: ログイン済みの端末が401で出された時の理由（鍵穴のコード）。使う人が自分でログアウトした時は null。
@@ -46,6 +62,9 @@ function App() {
   const authRef = useRef(auth);
   authRef.current = auth;
   const { path, query, state } = useLocation();
+  useEffect(() => {
+    if (auth === "out") document.title = `${pageTitle(path, "out")} — Approval Box`;
+  }, [auth, path, lang]);
   useEffect(() => setUnauthorizedHandler((code) => {
     if (authRef.current === "in") setReason(code ?? "");
     authRef.current = "out";

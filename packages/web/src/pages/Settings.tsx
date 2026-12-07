@@ -7,6 +7,7 @@ import { LanguagePicker } from "../language";
 import { linkProps } from "../router";
 import { bump, loadMe, localHistory, useResource } from "../store";
 import { dateOnly, planStatus } from "../format";
+import webPkg from "../../package.json";
 
 /** S8 設定。節の順は docs/architecture/screens.md のとおり。Webには通知が無いので、「通知」の節はその旨だけを言う。
  * The browser is a child device: it cannot buy, and it cannot delete the account (a signed DELETE /me is 409); it leaves with ログアウト. */
@@ -82,6 +83,7 @@ export function Settings() {
           <li><a href="/terms.html" target="_blank" rel="noopener">{t("利用規約")}</a></li>
           <li><a href="/privacy.html" target="_blank" rel="noopener">{t("プライバシーポリシー")}</a></li>
         </ul>
+        <p class="muted">{t("バージョン")}: Approval Box Web {webPkg.version}</p>
       </div>
       <div class="panel">
         <h2>{t("アカウント管理")}</h2>

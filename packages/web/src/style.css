@@ -2,7 +2,7 @@
   --bg: #f6f5f1;
   --surface: #ffffff;
   --ink: #1d2433;
-  --muted: #687082;
+  --muted: #555d6e;
   --line: #e2e0d8;
   --accent: #2e5bd8;
   --accent-ink: #ffffff;
@@ -106,8 +106,8 @@ button:disabled { opacity: 0.5; cursor: default; }
 button.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 700; }
 button.ghost { background: transparent; }
 button.danger { color: var(--danger); }
-button.small { min-height: 32px; padding: 4px 10px; font-size: 0.85rem; }
-button.back { border: 0; background: none; padding: 4px 0; min-height: 0; color: var(--accent); }
+button.small { min-height: 44px; padding: 6px 12px; font-size: 0.85rem; }
+button.back { border: 0; background: none; padding: 8px 4px; min-height: 44px; color: var(--accent); }
 input, textarea, select {
   font: inherit; width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink);
 }
@@ -118,6 +118,13 @@ input, textarea, select {
 .decision h1 { margin-top: 6px; }
 .request-title { font-size: 1.4rem; margin: 0.4rem 0 0.8rem; line-height: 1.35; }
 .context { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; margin: 12px 0; }
+.markdown { white-space: normal; }
+.markdown p { margin: 0 0 0.65rem; }
+.markdown p:last-child, .markdown ul:last-child, .markdown ol:last-child, .markdown pre:last-child { margin-bottom: 0; }
+.markdown h3, .markdown h4 { margin: 0.7rem 0 0.35rem; font-size: 1rem; }
+.markdown ul, .markdown ol { margin: 0 0 0.65rem; padding-left: 1.35rem; }
+.markdown pre { margin: 0 0 0.65rem; padding: 10px 12px; max-width: 100%; overflow-x: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+.markdown pre code { white-space: pre; }
 .amended { background: var(--amend-bg); border-radius: 10px; padding: 10px 12px; margin: 10px 0; font-size: 0.92rem; }
 .answer { margin: 12px 0; }
 .answer-origin { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; font-size: 0.82rem; color: var(--muted); padding: 8px 10px; margin: 12px 0 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
@@ -148,13 +155,14 @@ input, textarea, select {
 .login { padding-top: 10vh; }
 .copyable { word-break: break-all; display: inline-block; max-width: 100%; }
 .library-login { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 16px 0; text-align: center; }
-/* The browser's QR carries a long token: the library asks for 700 px or more. Wider than a phone, so it scrolls there. */
-.browser-qr { max-width: 100%; overflow-x: auto; }
-.browser-qr svg { display: block; width: 700px; height: 700px; margin: 0 auto; background: #fff; }
+.browser-qr { width: 100%; max-width: 320px; }
+.browser-qr svg { display: block; width: min(100%, 320px); height: auto; aspect-ratio: 1 / 1; margin: 0 auto; background: #fff; }
+.library-login .copyline { width: 100%; max-width: 360px; }
+.library-login .copyline button { min-height: 44px; flex: none; }
 .idlogin { display: flex; flex-direction: column; align-items: center; gap: 12px; margin: 16px 0; }
-.apple-button { width: 280px; height: 40px; border-radius: 4px; background: #000; color: #fff; border: 1px solid #000; font-weight: 600; }
+.apple-button { width: 280px; min-height: 44px; height: 44px; border-radius: 4px; background: #000; color: #fff; border: 1px solid #000; font-weight: 600; }
 @media (prefers-color-scheme: dark) { .apple-button { background: #fff; color: #000; border-color: #fff; } }
-.error { color: #c0392b; }
+.error { color: var(--danger); }
 button.link { background: none; border: none; color: inherit; text-decoration: underline; padding: 0; cursor: pointer; }
 
 .attachments { list-style: none; padding: 0; margin: 6px 0; display: flex; flex-direction: column; gap: 6px; }
@@ -164,8 +172,9 @@ button.link { background: none; border: none; color: inherit; text-decoration: u
 .attachment-name { flex: 1; min-height: 0; min-width: 0; text-align: left; background: none; border: none; padding: 0; color: inherit; cursor: pointer; overflow-wrap: anywhere; display: flex; flex-direction: column; }
 .attachment-name .muted { font-size: 0.8rem; }
 .attachment-remove { flex: none; }
-.file-pick { display: inline-flex; align-items: center; align-self: flex-start; cursor: pointer; border-radius: 10px; padding: 10px 14px; min-height: 44px; border: 1px solid var(--line); color: var(--ink); }
-.file-pick input { display: none; }
+.file-pick { position: relative; display: inline-flex; align-items: center; align-self: flex-start; cursor: pointer; border-radius: 10px; padding: 10px 14px; min-height: 44px; border: 1px solid var(--line); color: var(--ink); }
+.file-pick:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.file-pick input { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); border: 0; opacity: 0; }
 .image-overlay { position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.92);display:flex;flex-direction:column;align-items:center;padding:1rem;gap:1rem;overflow:auto; }
 .image-overlay > img { width:100%;height:auto;max-width:100%;max-height:85vh;object-fit:contain;border-radius:0;cursor:default; }
 .image-overlay > button { align-self:flex-end; }
@@ -187,11 +196,12 @@ button.link { background: none; border: none; color: inherit; text-decoration: u
 .links { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 12px 0; }
 .filters { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 12px; }
 .chips { display: flex; gap: 8px; flex-wrap: wrap; }
-button.filter { min-height: 36px; padding: 4px 14px; border-radius: 999px; font-weight: 600; }
+button.filter { min-height: 44px; padding: 6px 14px; border-radius: 999px; font-weight: 600; }
 button.filter.active { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+button.small { min-height: 44px; }
 .option.selected { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
 .option.selected .badge { color: inherit; }
-a.button-link { display: inline-block; padding: 8px 14px; border: 1px solid var(--line); border-radius: 10px; text-decoration: none; background: var(--surface); }
+a.button-link { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 10px; text-decoration: none; background: var(--surface); }
 ul.plain { list-style: none; padding: 0; margin: 0 0 8px; }
 ul.plain li { padding: 6px 0; }
 .conn { padding: 8px 0; border-bottom: 1px solid var(--line); }

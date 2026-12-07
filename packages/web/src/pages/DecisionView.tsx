@@ -5,20 +5,14 @@ import { listPath, navigate } from "../router";
 import { bump, localHistory, useBump } from "../store";
 import { ago, dateTime, deadlineText, DELIVERY_LABEL, FIELD_LABEL, URGENCY_LABEL } from "../format";
 import type { Decision } from "../types";
+import { SafeMarkdown } from "../markdown";
 import { Plan } from "./Plan";
 import { Source } from "./Source";
 import { ACCEPT, RequestImages, AttachmentList, MAX_COUNT, useDraftAttachments } from "./Attachments";
 
-/** 背景はプレーンテキストで出す。リンクは押した時に確かめてから開く（AI経由で混じった文面への備え）。 */
+/** 背景は安全なMarkdown（XSS対策済み・HTML直描画なし）で出す。 */
 function PlainText({ text }: { text: string }) {
-  const parts = text.split(/(https?:\/\/[^\s<>"'）)]+)/g);
-  return (
-    <div class="context">
-      {parts.map((part, i) => i % 2 === 1
-        ? <a key={i} href={part} rel="noopener noreferrer" target="_blank">{part}</a>
-        : <span key={i}>{part}</span>)}
-    </div>
-  );
+  return <SafeMarkdown text={text} />;
 }
 
 export function DecisionView({ id }: { id: string }) {

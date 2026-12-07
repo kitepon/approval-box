@@ -207,8 +207,8 @@ export const ko: Record<MessageKey, string> = {
   "相談": "상담",
   "この端末の時計がずれています。時計を合わせてから、もう一度試してください。": "이 기기의 시계가 맞지 않습니다. 시계를 맞춘 뒤 다시 시도해 주세요.",
   "QRの期限が切れました。もう一度ログインしてください。": "QR 코드의 유효 기간이 지났습니다. 다시 로그인해 주세요.",
-  "同じアカウントの iPhone の決裁箱でこの QR を読んでください": "같은 계정의 iPhone Approval Box 앱에서 이 QR 코드를 읽어 주세요",
-  "Google か Apple でログインすると QR が出ます。同じアカウントの iPhone の決裁箱でその QR を読むと、このブラウザが使えるようになります。": "Google 또는 Apple로 로그인하면 QR 코드가 표시됩니다. 같은 계정의 iPhone Approval Box 앱에서 그 QR 코드를 읽으면 이 브라우저를 사용할 수 있습니다.",
+  "同じアカウントの iPhone・iPad・Mac・Android の決裁箱アプリでこの QR を読んでください": "같은 계정의 iPhone, iPad, Mac 또는 Android Approval Box 앱에서 이 QR 코드를 읽어 주세요",
+  "Google か Apple でログインすると QR が出ます。同じアカウントの iPhone・iPad・Mac・Android の決裁箱アプリでその QR を読むと、このブラウザが使えるようになります。": "Google 또는 Apple로 로그인하면 QR 코드가 표시됩니다. 같은 계정의 iPhone, iPad, Mac 또는 Android Approval Box 앱에서 그 QR 코드를 읽으면 이 브라우저를 사용할 수 있습니다.",
   "Googleでログイン": "Google로 로그인",
   "この接続は、同じアカウントの iPhone・iPad・Mac・Android の決裁箱アプリで承認してください。ブラウザでは承認できません。": "이 연결은 같은 계정의 iPhone, iPad, Mac 또는 Android Approval Box 앱에서 승인해 주세요. 브라우저에서는 승인할 수 없습니다.",
   "この申請の中身はサーバーから消えました。この端末の履歴にもありません。": "이 요청의 내용은 서버에서 삭제되었습니다. 이 기기의 기록에도 없습니다.",
@@ -218,6 +218,8 @@ export const ko: Record<MessageKey, string> = {
   "アカウントと全データの削除は、iPhone・iPad・Mac・Android の決裁箱アプリの「設定」から行えます。App Store / Google Play の定期購入は自動では解約されないため、先に各ストアで解約してください。": "계정과 모든 데이터 삭제는 iPhone, iPad, Mac 또는 Android의 Approval Box 앱 '설정'에서 할 수 있습니다. App Store / Google Play 정기 구독은 자동으로 해지되지 않으므로 먼저 각 스토어에서 해지해 주세요.",
   "PCでコマンドを実行すると、8文字のコードとQRが出ます。同じアカウントの iPhone・iPad・Mac・Android の決裁箱アプリで「接続」→「AIをつなぐ」を開いて承認してください。": "PC에서 명령을 실행하면 8자리 코드와 QR이 표시됩니다. 같은 계정의 iPhone, iPad, Mac 또는 Android Approval Box 앱에서 '연결' → 'AI 연결'을 열어 승인해 주세요.",
   "接続へ戻る": "연결로 돌아가기",
+  "バージョン": "버전",
+  "ログイン": "로그인",
 };
 export const zhHans: Record<MessageKey, string> = {
   "{name}: {message}": "{name}: {message}",
@@ -427,8 +429,8 @@ export const zhHans: Record<MessageKey, string> = {
   "相談": "咨询",
   "この端末の時計がずれています。時計を合わせてから、もう一度試してください。": "此设备的时钟不准。请校准时钟后再试一次。",
   "QRの期限が切れました。もう一度ログインしてください。": "二维码已过期。请重新登录。",
-  "同じアカウントの iPhone の決裁箱でこの QR を読んでください": "请用同一账户的 iPhone 上的 Approval Box 扫描此二维码",
-  "Google か Apple でログインすると QR が出ます。同じアカウントの iPhone の決裁箱でその QR を読むと、このブラウザが使えるようになります。": "使用 Google 或 Apple 登录后会显示二维码。用同一账户的 iPhone 上的 Approval Box 扫描该二维码后，即可使用此浏览器。",
+  "同じアカウントの iPhone・iPad・Mac・Android の決裁箱アプリでこの QR を読んでください": "请用同一账户的 iPhone、iPad、Mac 或 Android 上的 Approval Box 应用扫描此二维码",
+  "Google か Apple でログインすると QR が出ます。同じアカウントの iPhone・iPad・Mac・Android の決裁箱アプリでその QR を読むと、このブラウザが使えるようになります。": "使用 Google 或 Apple 登录后会显示二维码。用同一账户的 iPhone、iPad、Mac 或 Android 上的 Approval Box 应用扫描该二维码后，即可使用此浏览器。",
   "Googleでログイン": "使用 Google 登录",
   "この接続は、同じアカウントの iPhone・iPad・Mac・Android の決裁箱アプリで承認してください。ブラウザでは承認できません。": "请在同一账户的 iPhone、iPad、Mac 或 Android 上的 Approval Box 应用中批准此连接。无法在浏览器中批准。",
   "この申請の中身はサーバーから消えました。この端末の履歴にもありません。": "此请求的内容已从服务器删除，此设备的记录中也没有。",
@@ -438,6 +440,8 @@ export const zhHans: Record<MessageKey, string> = {
   "アカウントと全データの削除は、iPhone・iPad・Mac・Android の決裁箱アプリの「設定」から行えます。App Store / Google Play の定期購入は自動では解約されないため、先に各ストアで解約してください。": "如需删除账户及所有数据，请在 iPhone、iPad、Mac 或 Android 的 Approval Box 应用“设置”中操作。App Store / Google Play 订阅不会自动取消，请先在对应商店取消订阅。",
   "PCでコマンドを実行すると、8文字のコードとQRが出ます。同じアカウントの iPhone・iPad・Mac・Android の決裁箱アプリで「接続」→「AIをつなぐ」を開いて承認してください。": "在电脑上运行命令后会出现 8 位代码和二维码。请在同一账户的 iPhone、iPad、Mac 或 Android 的 Approval Box 应用中打开“连接”→“连接 AI”进行批准。",
   "接続へ戻る": "返回连接",
+  "バージョン": "版本",
+  "ログイン": "登录",
 };
 export const zhHant: Record<MessageKey, string> = {
   "{name}: {message}": "{name}: {message}",
@@ -647,8 +651,8 @@ export const zhHant: Record<MessageKey, string> = {
   "相談": "諮詢",
   "この端末の時計がずれています。時計を合わせてから、もう一度試してください。": "此裝置的時鐘不準。請校準時鐘後再試一次。",
   "QRの期限が切れました。もう一度ログインしてください。": "QR 碼已過期。請重新登入。",
-  "同じアカウントの iPhone の決裁箱でこの QR を読んでください": "請用同一帳號的 iPhone 上的 Approval Box 掃描此 QR 碼",
-  "Google か Apple でログインすると QR が出ます。同じアカウントの iPhone の決裁箱でその QR を読むと、このブラウザが使えるようになります。": "使用 Google 或 Apple 登入後會顯示 QR 碼。用同一帳號的 iPhone 上的 Approval Box 掃描該 QR 碼後，即可使用此瀏覽器。",
+  "同じアカウントの iPhone・iPad・Mac・Android の決裁箱アプリでこの QR を読んでください": "請用同一帳號的 iPhone、iPad、Mac 或 Android 上的 Approval Box 應用程式掃描此 QR 碼",
+  "Google か Apple でログインすると QR が出ます。同じアカウントの iPhone・iPad・Mac・Android の決裁箱アプリでその QR を読むと、このブラウザが使えるようになります。": "使用 Google 或 Apple 登入後會顯示 QR 碼。用同一帳號的 iPhone、iPad、Mac 或 Android 上的 Approval Box 應用程式掃描該 QR 碼後，即可使用此瀏覽器。",
   "Googleでログイン": "使用 Google 登入",
   "この接続は、同じアカウントの iPhone・iPad・Mac・Android の決裁箱アプリで承認してください。ブラウザでは承認できません。": "請在同一帳號的 iPhone、iPad、Mac 或 Android 上的 Approval Box 應用程式中核准此連線。無法在瀏覽器中核准。",
   "この申請の中身はサーバーから消えました。この端末の履歴にもありません。": "此請求的內容已從伺服器刪除，此裝置的紀錄中也沒有。",
@@ -658,4 +662,6 @@ export const zhHant: Record<MessageKey, string> = {
   "アカウントと全データの削除は、iPhone・iPad・Mac・Android の決裁箱アプリの「設定」から行えます。App Store / Google Play の定期購入は自動では解約されないため、先に各ストアで解約してください。": "如需刪除帳號與所有資料，請在 iPhone、iPad、Mac 或 Android 的 Approval Box 應用程式「設定」中操作。App Store / Google Play 訂閱不會自動取消，請先在對應商店取消訂閱。",
   "PCでコマンドを実行すると、8文字のコードとQRが出ます。同じアカウントの iPhone・iPad・Mac・Android の決裁箱アプリで「接続」→「AIをつなぐ」を開いて承認してください。": "在電腦上執行指令後會顯示 8 位代碼與 QR 碼。請在同一帳號的 iPhone、iPad、Mac 或 Android 的 Approval Box 應用程式中開啟「連線」→「連接 AI」進行核准。",
   "接続へ戻る": "返回連線",
+  "バージョン": "版本",
+  "ログイン": "登入",
 };

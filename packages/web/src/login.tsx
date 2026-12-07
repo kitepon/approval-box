@@ -75,7 +75,7 @@ export function Login({ reason, onLogin }: { reason: string | null; onLogin: (wh
       <h1>Approval Box</h1>
       <div class="library-login">
         <h2>{t("スマホの承認を待っています")}</h2>
-        <p>{t("同じアカウントの iPhone の決裁箱でこの QR を読んでください")}</p>
+        <p>{t("同じアカウントの iPhone・iPad・Mac・Android の決裁箱アプリでこの QR を読んでください")}</p>
         <div class="browser-qr" role="img" aria-label={t("QRコード")} dangerouslySetInnerHTML={{ __html: qr.svg }} />
         <CopyLine text={qr.text} label={t("コードをコピー")} />{/* login-billing 1.70 §11.12: the QR's own text, for a phone without a camera */}
         <p class="muted">{t("{time}まで有効", { time: untilText(qr.until) })}</p>
@@ -90,7 +90,7 @@ export function Login({ reason, onLogin }: { reason: string | null; onLogin: (wh
       <h1>Approval Box</h1>
       <p>{t("AIの相談に、スマホやPCから答えます。")}</p>
       {reason !== null && <Reason code={reason} />}
-      {(google || apple) && <p>{t("Google か Apple でログインすると QR が出ます。同じアカウントの iPhone の決裁箱でその QR を読むと、このブラウザが使えるようになります。")}</p>}
+      {(google || apple) && <p>{t("Google か Apple でログインすると QR が出ます。同じアカウントの iPhone・iPad・Mac・Android の決裁箱アプリでその QR を読むと、このブラウザが使えるようになります。")}</p>}
       <div class="idlogin">
         {google && <button class="primary wide" disabled={busy} onClick={() => start("google")}>{t("Googleでログイン")}</button>}
         {apple && <button class="apple-button" disabled={busy} onClick={() => start("apple")}>{t("Appleでサインイン")}</button>}
