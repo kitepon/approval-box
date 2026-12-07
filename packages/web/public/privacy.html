@@ -11,7 +11,7 @@
 <main>
 <p class="annex">運営：kitepon.dev（屋号。運営：クオ）。このページは kitepon.dev の<a href="https://kitepon.dev/terms/">利用規約</a>・<a href="https://kitepon.dev/privacy/">プライバシーポリシー</a>の付属規約（付属ポリシー）です。共通の内容（販売者の表示、支払い、解約、返金、免責、準拠法）は共通のページに従います。</p>
 <h1>プライバシーポリシー</h1>
-<p class="muted">Approval Box（iPhone・Androidアプリ、Web版、公式サーバー）／制定 2026年10月2日・改定 2026年12月6日（バックアップの記載を追加）</p>
+<p class="muted">Approval Box（iPhone・Androidアプリ、Web版、公式サーバー）／制定 2026年10月2日・改定 2026年12月7日（アカウント削除の案内を直しました）</p>
 <nav class="lang"><a href="#en">English</a> · <a href="/support">サポート</a> · <a href="/terms">付属規約</a></nav>
 
 <p>Approval Box は、AI（Claude Code・Codex・Cursor・Grok など）が利用者の判断・承認・操作を求める時に、その申請を集めて利用者が答えるためのサービスです。このポリシーは、公式サーバー（approval-box.kitepon.dev）を使う場合の情報の扱いを定めます。利用者が自分で立てたサーバーの情報は、運営者は扱いません。</p>
@@ -68,14 +68,14 @@
 <ul>
 <li>アプリまたはWeb版の「設定」の「保存されている情報の写しを受け取る」で、アカウント番号に結びつけて保存している情報（設定、申請と答え、添付、接続した端末、通知を登録した端末の種類と言語）を、1つのファイルで受け取れます。</li>
 <li>アプリまたはWeb版の「設定」の「履歴を削除」で、操作した端末の既決の履歴と添付を削除できます。サーバーに残る既決の申請と添付、内容を削除したあとに残る記録も削除します。別の端末に保存済みの履歴は、その端末の設定から削除できます。</li>
-<li>同じく「設定」から、アカウントと、申請・答え・添付・接続した端末・通知の登録を含むすべての情報を削除できます。</li>
+<li>iPhone・iPad・Mac・Androidのアプリの「設定」から、アカウントと、申請・答え・添付・接続した端末・通知の登録を含むすべての情報を削除できます。Web版とLinux版からは、アカウントを直接削除できません。</li>
 <li>アカウントを削除すると、そのアカウントでログインしているすべての端末のログインも終わります。ほかの端末を締め出すため、サーバーはアカウントの番号とログインを終えた時刻だけを、最長14日間残し、その後は自動で消します。</li>
 <li>端末の接続は、アプリの「接続」または端末の <code>npx approval-box uninstall</code> で解除できます。</li>
 <li>開示と削除は、ログインした端末から、ご自身で行ってください。運営者はメールアドレスを持たないため、メールでのご依頼や、番号をお知らせいただくだけでは、ご本人の確認になりません。</li>
 </ul>
 
 <h2>お問い合わせ</h2>
-<p>このポリシーと情報の扱いについてのお問い合わせは、contact@kitepon.dev へお寄せください。公開の場で聞きたい時は、GitHubのIssues（<a href="https://github.com/kitepon/approval-box/issues">https://github.com/kitepon/approval-box/issues</a>）も使えますが、公開されるので個人の情報は書かないでください。アカウントとデータの削除は、アプリまたはWeb版の「設定」から行えます（<a href="/support#delete-account">手順</a>）。</p>
+<p>このポリシーと情報の扱いについてのお問い合わせは、contact@kitepon.dev へお寄せください。公開の場で聞きたい時は、GitHubのIssues（<a href="https://github.com/kitepon/approval-box/issues">https://github.com/kitepon/approval-box/issues</a>）も使えますが、公開されるので個人の情報は書かないでください。アカウントとデータの削除は、iPhone・iPad・Mac・Androidのアプリの「設定」から行えます（<a href="/support#delete-account">手順</a>）。</p>
 
 <h2>変更</h2>
 <p>このポリシーを変える時は、このページで知らせます。</p>
@@ -83,7 +83,7 @@
 <section lang="en" id="en">
 <p class="annex">Operated by kitepon.dev (trade name; operated by Quo). This page is an annex (supplementary policy) to the kitepon.dev <a href="https://kitepon.dev/terms/">Terms of Service</a> and <a href="https://kitepon.dev/privacy/">Privacy Policy</a>. Common matters (seller information, payment, cancellation, refunds, disclaimers and governing law) follow the common pages.</p>
 <h1>Privacy Policy</h1>
-<p class="muted">Approval Box (iPhone and Android apps, web app, and official server) — Effective October 2, 2026; updated December 6, 2026 (backup statement added)</p>
+<p class="muted">Approval Box (iPhone and Android apps, web app, and official server) — Effective October 2, 2026; updated December 7, 2026 (account deletion guidance corrected)</p>
 <p>Approval Box collects requests from AI agents (such as Claude Code, Codex, Cursor and Grok) that need your decision, approval or action, and lets you answer them. This policy covers the official server (approval-box.kitepon.dev). The operator does not handle data on servers you host yourself.</p>
 <p>Sign-in and purchase checks follow Article 3-2 (the shared sign-in and billing mechanism) of the kitepon.dev Privacy Policy. This page covers only what is specific to Approval Box.</p>
 <p>Diagnostics are used to investigate and fix application failures and are sent to the operator’s BugHub without account identifiers. Raw events are retained for 30 days or the latest 10,000 events. Aggregates are retained for 120 days after the latest receipt. Diagnostic receipt records (an identifier and checksum used to avoid counting a resent diagnostic twice) are deleted after 120 days. The reconnection event buffer (numbers and state only, no content) is deleted after 24 hours. Neither contains an account identifier, and the server does not record which account sent a diagnostic, so account deletion does not change diagnostics.</p>
@@ -114,10 +114,10 @@
 <h2>Access and deletion</h2>
 <p>In Settings in the app or the web app, choose "Get a copy of the information we keep" to download, as one file, what is stored under your account number (settings, requests and answers, attachments, connected computers, and the type and language of devices registered for notifications).</p>
 <p>In Settings, "Delete history" removes answered and cancelled requests and their attachments from the device you are using. It also deletes the remaining answered and cancelled requests and attachments on the server, along with records left after the server deleted their content. To remove history saved on another device, use Settings on that device.</p>
-<p>In Settings, you can also delete your account, which removes all associated data, including requests, answers, attachments, connected computers and notification registrations. Deleting the account also ends the login on every device signed in to it; to keep those devices out, the server keeps only the account number and the time the logins ended for at most 14 days, then removes them automatically. You can disconnect a computer from the Connections screen or by running <code>npx approval-box uninstall</code> on it.</p>
+<p>In Settings of the iPhone, iPad, Mac or Android app, you can also delete your account, which removes all associated data, including requests, answers, attachments, connected computers and notification registrations. The web app and the Linux app cannot delete the account directly. Deleting the account also ends the login on every device signed in to it; to keep those devices out, the server keeps only the account number and the time the logins ended for at most 14 days, then removes them automatically. You can disconnect a computer from the Connections screen or by running <code>npx approval-box uninstall</code> on it.</p>
 <p>Please make access and deletion requests yourself from a signed-in device. The operator holds no email address, so a request by email, or telling us your number, does not prove who you are.</p>
 <h2>Contact</h2>
-<p>For questions about this policy, write to contact@kitepon.dev. If you prefer to ask in public, you can also open an issue on GitHub (<a href="https://github.com/kitepon/approval-box/issues">https://github.com/kitepon/approval-box/issues</a>), but issues are public, so do not include personal information. You can delete your account and data in Settings in the app or the web app (<a href="/support#delete-account-en">steps</a>). See also the <a href="/terms">annex terms</a>.</p>
+<p>For questions about this policy, write to contact@kitepon.dev. If you prefer to ask in public, you can also open an issue on GitHub (<a href="https://github.com/kitepon/approval-box/issues">https://github.com/kitepon/approval-box/issues</a>), but issues are public, so do not include personal information. You can delete your account and data in Settings in the iPhone, iPad, Mac or Android app (<a href="/support#delete-account-en">steps</a>). See also the <a href="/terms">annex terms</a>.</p>
 <h2>Changes</h2>
 <p>We will post any changes to this policy on this page.</p>
 </section>
