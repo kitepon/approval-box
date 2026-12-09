@@ -2,7 +2,7 @@
 
 AIが人間の判断・承認・操作を求める時に、Approval Boxへも申請します。申請はスマホのアプリやWeb版に集まり、答えるとその答えが申請したAIの会話へそのまま届きます。AIが作業中なら割り込み、止まっていれば新しいターンとして届きます。AIは答えを待ってポーリングしません。
 
-対応するAI: Claude Code・Codex・Cursor・Grok（macOS・Windows・Linux）
+対応するAI: Claude Code・Codex・Cursor・Grok・Antigravity（macOS・Windows・Linux）
 
 Cursor・Grokでは、申請道具が返すコマンドで背景の受信処理を起動します。Cursorのhookは受信口と会話を結び付け、答えは背景受信が届けます。受信処理が答えを返すまで動かしておきます。
 
