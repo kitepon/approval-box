@@ -1,6 +1,6 @@
 # Approval Box login and billing with the shared library
 
-**s01b (2026-12-03): the retired 0.22.4 operator form (`createLibrary`, `/auth/v1/*`, `lb_kv`, `POST /v1/me/move-to-entry`, `LB_*` secrets, `rekeyToK`, `purgeLegacy`) has been removed from `approval-box-server`.** Schema migration 21 drops `lb_kv`. Production runs exclusively on login-billing 0.29.3 keyholes (`createAppKeyholes` via `login-billing-029`, `/v1/keys/*`, `Login-Billing-Key` signed requests) plus registered-client sessions (BellTeam). When `keyholes` is mounted, legacy personal-identifier routes (`LEGACY_ROUTES`) return 410 `gone` and unsigned non-client Bearer tokens return 401 `unauthorized`. Self-hosted servers without `keyholes` keep the legacy routes unchanged.
+**s01b (2026-12-03): the retired 0.22.4 operator form (`createLibrary`, `/auth/v1/*`, `lb_kv`, `POST /v1/me/move-to-entry`, `LB_*` secrets, `rekeyToK`, `purgeLegacy`) has been removed from `approval-box-server`.** Schema migration 21 drops `lb_kv`. Production runs exclusively on login-billing 0.31.1 keyholes (`createAppKeyholes` via `login-billing-029`, `/v1/keys/*`, `Login-Billing-Key` signed requests) plus registered-client sessions (BellTeam). When `keyholes` is mounted, legacy personal-identifier routes (`LEGACY_ROUTES`) return 410 `gone` and unsigned non-client Bearer tokens return 401 `unauthorized`. Self-hosted servers without `keyholes` keep the legacy routes unchanged.
 
 ## Current data flow (s01b)
 

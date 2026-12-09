@@ -1,4 +1,6 @@
-# Approval Box API（アプリ・Web版向け） v0.54
+# Approval Box API（アプリ・Web版向け） v0.55
+
+2026-12-09 v0.55（オーナー裁定 K-D24ZBW / login-billing 0.31.1・契約 1.75）: 2026-10-01 裁定の「購入前の AI 接続テスト関門（`setup.verified=true` を購入前に必須とする条件）」を廃止。App Store・Google Play とも初回画面からサインインや接続設定の前に1タップで契約確認・購入して未紐付け鍵で開始できる（契約 1.75 Pattern 1）。`setup_test` 自体は開始後の「接続」画面から引き続きいつでも使える。Server/Web の `login-billing` も `0.31.1` へ統一。
 
 2026-12-07 v0.54（F4、オーナー裁定）: AI の決裁申請（`POST /connector/v1/decisions`・`POST /connector/v1/decisions/:id/amend`・リモート MCP `request_decision` / `amend_decision`・コネクタの `mcp.ts` / `local-box.ts` の封緘前）に共通の可読性ゲートを追加。`context` の空文字既定値を廃止して必須とし、空の `context`、`context` 先頭のコードブロック／生ログ丸投げ、`title` や `options[].label` への内部ID（`K-…`・UUID・`bot-…` 等）やファイルパス混入、4文字未満または単体語（「はい」「いいえ」「OK」「キャンセル」「承認する」「却下する」「見送る」「進める」等）の選択肢は、`check_token` を発行せず HTTP 400 `validation_failed`（構造化された書き直し指示 `issues[]` 付き、却下本文はログ・DB に一切保存しない）で拒否する。名詞句のみの `title` は `confirm_required` にソフト警告を添えて `check_token` を発行する。既存の単一 `context` フィールド送信の後方互換は維持。
 
@@ -293,13 +295,8 @@ setup: {
 - 流れ: 利用者がAIに「Approval Boxのsetup_testを実行して」と言う → AIが `setup_test` を呼ぶ → 試しの申請が届く（`source.test: true`、check は `waiting_answer`） → 利用者が答える（`waiting_ai`） → AIが届いた確認コードを返す（`passed`）。
 - 試しの申請はふつうの申請と同じ画面で答える。カードに「テスト」の印を付ける。
 - check が変わるたびに `/events` に `setup.updated`、プッシュは音なしで `{ type: "setup.updated" }` を送る。
-- 購入の画面: `setup.verified=false` なら購入ボタンを出さず、セットアップの案内と check の一覧を出す。`true` でも `passed` でない check があれば、「Cursor はまだ確認できていない」のように並べて出す。
-- `/billing/*` は確認前なら409 `setup_not_verified`。
-- **例外: お金の動かない購入（サンドボックス）**（クオの裁定 2026-10-01）。App Reviewの審査とTestFlight、Xcodeでの購入はサンドボックスになり、審査の担当者はPCをつながないので接続テストを通せない。そこでサンドボックスでは確認を待たずに購入の画面を出し、サーバーも受け付ける。本物の購入（Production）は今までどおり確認が済むまで出さない・受け付けない。
-  - iOS: `AppTransaction.shared` の `environment` が `.sandbox` か `.xcode` なら、`setup.verified=false` でも購入ボタンを出す。
-  - サーバー: `/billing/appstore/verify` に送られた署名付きの取引（JWS）の `environment` が `Sandbox` なら、確認の関門を通す。判断は署名を確かめた取引の値だけで行い、アプリが申告した値は使わない。
-  - Android（Google Play）の試験用購入（ライセンステスター）も同じ扱いにする（購入情報の `purchaseType` が試験）。
-- 接続テストは課金の後もいつでも使える。「接続」画面にAIごとの状態（status・tested_at）と「テストする」を置く。押したら「AIに『Approval Boxのsetup_testを実行して』と言ってください」を出し、`setup.updated` で結果を待つ。アプリからAIを起こすAPIは無い（テストの始まりはAIの側）。
+- 購入の関門（2026-12-09 オーナー裁定 K-D24ZBW で廃止）: `setup.verified=false` でも購入・利用開始を止めない。`login-billing` 契約 1.75 Pattern 1 に従い、初回画面から1タップで App Store / Google Play の契約確認・購入へ進み、未紐付け鍵で開始する（両ストアとも1か月の無料期間あり）。
+- 接続テストは開始後いつでも使える。「接続」画面にAIごとの状態（status・tested_at）と「テストする」を置く。押したら「AIに『Approval Boxのsetup_testを実行して』と言ってください」を出し、`setup.updated` で結果を待つ。アプリからAIを起こすAPIは無い（テストの始まりはAIの側）。
 - 契約後のテストで failed になっても、契約と `verified` は変わらない。直し方を出すだけ。
 
 ## ペアリング（端末を追加）
