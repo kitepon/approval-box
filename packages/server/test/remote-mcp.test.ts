@@ -151,7 +151,7 @@ test("call-bridge の接続: 申請者のIDで受け、答えを通話で届け�
   assert.equal(sent.length, 1);
   assert.equal(sent[0]!.member, who.requester_id);
   assert.match(sent[0]!.text, new RegExp(`^Approval Box ${id}\\n\\[Approval Box\\]`));
-  assert.match(sent[0]!.text, /答え: 事業（option_id=biz）/);
+  assert.match(sent[0]!.text, /答え: 事業経費として計上する（option_id=biz）/);
   assert.equal((await ctx.call("GET", `/v1/decisions/${id}`, { token: ctx.session })).json.delivery, "delivered");
   await deliverer.sync();
   assert.equal(sent.length, 1, "届けたものは送り直さない");
