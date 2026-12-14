@@ -267,7 +267,7 @@ Attachment {
 |---|---|---|
 | GET | `/connections` | 接続済みの端末・クライアント `[{ id, kind: "device" \| "remote", label, os?, clients: string[], last_seen_at }]` |
 | DELETE | `/connections/{id}` | 端末・リモート接続を外す |
-| POST | `/tokens` | `{ label }` → `{ id, token, setup_command }`。tokenは1回だけ返す |
+| POST | `/tokens` | `{ label }` → `{ id, token, setup_command }`。tokenは1回だけ返す。親の端末だけ。子の端末（Webを含む）は403 `parent_required` で、tokenは作られない |
 | GET | `/tokens` | 発行済み `[{ id, label, created_at, last_used_at }]`（tokenの値は返さない） |
 | DELETE | `/tokens/{id}` | 失効 |
 | GET | `/onboarding` | クライアント別の登録手順 `[{ client, title, steps: [{ text, copy?: string }] }]`。文面はアプリに焼き込まない |
@@ -312,6 +312,7 @@ setup: {
 | POST | `/pairing/{pairing_id}/reject` | アプリ | 「心当たりがない」を押した時 |
 
 - コネクタの接続トークンを省くのは `POST /connector/v1/pairing` と `GET /connector/v1/pairing/{pairing_id}` に一致する要求だけ。後者は `X-Poll-Secret` で確かめる。それ以外は未知の経路や、申請IDに `pairing` を含む要求も接続トークンが必要。
+- `POST /connector/v1/pairing` は誰でも呼べるので、送信元ごとに1分30回まで（超えると429 `rate_limited` と `Retry-After: 60`）、本文は16KBまで（超えるとJSONを読む前に413 `too_large`）。待機中（waiting）のpairingは最大1000件で、超えると一番古い待機中の行から消える（期限切れの行は毎日の掃除でも消える）。
 - QRの中身は `qr_url`（`https://<host>/pair?c=ABCD-EFGH`）。アプリはこのURLを読んだらコードを取り出して lookup する。アプリが入っていない端末のカメラで読んだ時は、Web版のペアリング画面が開く。
 - 確認画面には端末名・OS・使うAIを出し、「この端末を追加」「心当たりがない」の2つを置く（他人のコードを打たされる詐欺への備え）。
 - コードは大文字英字と数字（紛らわしい0・O・1・Iは使わない）。打つ時はハイフンと大小文字を無視する。

@@ -10,7 +10,7 @@ test("S1: Google or Apple per /auth/config, the first-time steps, legal links an
   await expect(page.getByText("Answer your AI's questions from your phone or computer.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign in with Apple" })).toBeVisible();
-  await expect(page.getByText("Scan it with Approval Box on the iPhone of the same account", { exact: false })).toBeVisible();
+  await expect(page.getByText("Scan it with the Approval Box app on an iPhone, iPad, Mac, or Android device of the same account", { exact: false })).toBeVisible();
   await expect(page.getByRole("link", { name: "Terms of Service" })).toHaveAttribute("href", "/terms.html");
   await expect(page.getByRole("link", { name: "Privacy Policy" })).toHaveAttribute("href", "/privacy.html");
   await expect(page.getByRole("combobox", { name: "Language" })).toBeVisible();
@@ -19,14 +19,14 @@ test("S1: Google or Apple per /auth/config, the first-time steps, legal links an
   expect(s.calls).toEqual([]);
 });
 
-test("S2: Google in the same tab, then a QR of 700 px or more with plain guidance; the phone's admission opens the inbox; every /v1 call is signed, never a Bearer", async ({ page }) => {
+test("S2: Google in the same tab, then a QR that fits the screen (320 px) with plain guidance; the phone's admission opens the inbox; every /v1 call is signed, never a Bearer", async ({ page }) => {
   const s = await stubServer(page, { open: [decision("K-1")] });
   await page.goto("/");
   await page.getByRole("button", { name: "Sign in with Google" }).click();
   const qr = page.getByRole("img", { name: "QR code" }).locator("svg");
   await expect(qr).toBeVisible();
-  expect((await qr.boundingBox())!.width).toBeGreaterThanOrEqual(700);
-  await expect(page.getByText("Scan this QR code with Approval Box on the iPhone of the same account", { exact: true })).toBeVisible();
+  expect((await qr.boundingBox())!.width).toBeGreaterThanOrEqual(300); // .browser-qr is capped at 320 px so it fits without scrolling (PR #165)
+  await expect(page.getByText("Scan this QR code with the Approval Box app on an iPhone, iPad, Mac, or Android device of the same account", { exact: true })).toBeVisible();
   // login-billing 1.70 §11.12: the QR's own text sits beside it with a copy button
   await expect(page.locator(".copyline code")).toHaveText(/^https:\/\/.+#lbw1:|lbw1:/);
   await expect(page.getByRole("button", { name: "Copy code" })).toBeVisible();
@@ -68,6 +68,7 @@ test("sign out: keys/leave, the key and the history go, S1", async ({ page }) =>
   await page.getByRole("link", { name: "Settings" }).click();
   await expect(page.getByRole("button", { name: "Delete account and all data" })).toHaveCount(0); // a child leaves; it does not delete the account
   await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Sign out" }).click(); // F7: logout asks first (19c6c5e)
   await expect(page.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
   expect(s.leaves).toBe(1);
   s.admitted = true; // even if the server still knew it, the browser keeps no key now

@@ -11,6 +11,8 @@ import { PRODUCT_ID } from "./lb.ts";
 const SESSION_DAYS = 90;
 // 利用者が席を外していても、戻った時にリンクを受け取れるようにする。
 const PAIRING_DAYS = 7;
+/** Waiting pairings a stranger can leave in SQLite; past it the oldest waiting row is dropped (self-exiting, no caller is ever locked out). */
+export const MAX_WAITING_PAIRINGS = 1000;
 // 登録クライアント（BellTeamなど）の接続は、始めた直後に承認される前提なので短い。
 const CLIENT_PAIRING_MINUTES = 15;
 /** 登録クライアント。範囲付きsessionを受け取る。使えるAPIは http.ts の CLIENT_ROUTES。 */
@@ -428,6 +430,7 @@ export class Accounts {
     let code = pairingCode();
     while (get(this.db, "select 1 from pairings where code = ?", code)) code = pairingCode();
     const expires = new Date(Date.now() + (client ? CLIENT_PAIRING_MINUTES * 60_000 : PAIRING_DAYS * 86400_000)).toISOString();
+    run(this.db, "delete from pairings where id in (select id from pairings where status = 'waiting' order by created_at desc, rowid desc limit -1 offset ?)", MAX_WAITING_PAIRINGS - 1);
     run(this.db, "insert into pairings (id, code, poll_secret_hash, device_name, os, clients, status, created_at, expires_at, client) values (?, ?, ?, ?, ?, ?, 'waiting', ?, ?, ?)",
       id, code, hash(pollSecret), deviceName, os, JSON.stringify(clients), now(), expires, client ?? null);
     return { pairing_id: id, code, qr_url: `${publicUrl}/pair?c=${code}`, poll_secret: pollSecret, expires_at: expires };

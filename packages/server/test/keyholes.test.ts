@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { IncomingMessage } from "node:http";
-import { Accounts } from "../src/accounts.ts";
+import { Accounts, MAX_WAITING_PAIRINGS } from "../src/accounts.ts";
 import { Attachments } from "../src/attachments.ts";
 import { all, get, openDb, run } from "../src/db.ts";
 import { Decisions } from "../src/decisions.ts";
@@ -503,4 +503,42 @@ test("recovery removes the push registration and endpoint for each legacy parent
   assert.deepEqual(x.pc.ended.map(({ passId }) => passId).sort(), parents);
   const pushKeys = all<{ keyhole: string }>(x.db, "select keyhole from devices where user_id = ?", entry);
   assert.deepEqual(pushKeys.map(({ keyhole }) => keyhole), [sibling.publicKey]);
+});
+
+
+test("SEC-220: POST /v1/tokens is refused parent_required for a child (no token made); a parent gets one", async () => {
+  const x = setup();
+  const { device: parent } = await startParent(x.app, ORIGIN);
+  const child = await joinAs(x.app, ORIGIN, parent, "child");
+  const path = "/v1/tokens";
+  const post = async (device: typeof parent) => { const b = JSON.stringify({ label: "server" }); return x.app.request(path, { method: "POST", body: b, headers: { ...(await signed(device, "POST", path, b)), "content-type": "application/json" } }); };
+  const refused = await post(child);
+  assert.equal(refused.status, 403);
+  assert.equal(((await refused.json()) as { error: { code: string } }).error.code, "parent_required");
+  assert.equal((get(x.db, "select count(*) as n from connections where kind = 'token'") as { n: number }).n, 0);
+  const ok = await post(parent);
+  assert.equal(ok.status, 200);
+  assert.match(((await ok.json()) as { token: string }).token, /\S+/);
+  assert.equal((get(x.db, "select count(*) as n from connections where kind = 'token'") as { n: number }).n, 1);
+});
+
+test("SEC-221: anonymous POST /connector/v1/pairing: 429 + Retry-After per source, 413 before parsing, waiting rows bounded", async () => {
+  const x = setup();
+  const call = (body: string, ip: string) => x.app.request("/connector/v1/pairing", { method: "POST", body, headers: { "content-type": "application/json", "x-forwarded-for": ip } });
+  const big = await call("{" + " ".repeat(17 * 1024), "9.9.9.1");
+  assert.equal(big.status, 413);
+  assert.equal(((await big.json()) as { error: { code: string } }).error.code, "too_large");
+  const statuses: number[] = [];
+  let last: Response | undefined;
+  for (let i = 0; i < 31; i++) { last = await call(JSON.stringify({ device_name: "d" + i }), "9.9.9.2"); statuses.push(last.status); }
+  assert.equal(statuses[29], 200);
+  assert.equal(statuses[30], 429);
+  assert.equal(last!.headers.get("retry-after"), "60");
+  assert.equal((await call(JSON.stringify({ device_name: "other" }), "9.9.9.3")).status, 200); // another source is unaffected
+  for (let i = 0; i < 5; i++) x.accounts.startPairing("fill" + i, null, [], ORIGIN);
+  const before = (get(x.db, "select count(*) as n from pairings where status = 'waiting'") as { n: number }).n;
+  run(x.db, "update pairings set created_at = '2020-01-01T00:00:00.000Z' where device_name = 'fill0'");
+  for (let n = before; n < MAX_WAITING_PAIRINGS + 3; n++) x.accounts.startPairing("bulk", null, [], ORIGIN);
+  assert.equal((get(x.db, "select count(*) as n from pairings where status = 'waiting'") as { n: number }).n, MAX_WAITING_PAIRINGS);
+  assert.equal(get(x.db, "select 1 from pairings where device_name = 'fill0'"), undefined); // the oldest went first
 });

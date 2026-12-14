@@ -434,6 +434,8 @@ export function createApp(services: Services, options: { staticHandler?: (c: Con
   v1.delete("/connections/:id", (c) => idempotent(c, services, c.get("userId"), () => { accounts.revokeConnection(c.get("userId"), c.req.param("id")); services.peerChannel?.connectionRemoved(c.get("userId"), c.req.param("id")); return { ok: true }; }));
 
   v1.post("/tokens", async (c) => {
+    // A token outlives the key that asked for it, so only a parent device issues one (local-form.md section 5), as for pairing claim.
+    if (c.get("role") === "child") throw new ApiError("parent_required", PARENT_REQUIRED);
     const input = await body(c, z.object({ label: z.string().trim().min(1).max(100) }));
     // tokenは1回だけ返す。冪等の記録（返事の本文をDBに残す）には通さない。
     return c.json(await accounts.issueToken(c.get("userId"), input.label, services.publicUrl));
@@ -515,7 +517,10 @@ export function createApp(services: Services, options: { staticHandler?: (c: Con
   // ================= コネクタ（AI側）=================
   // 接続トークンを持たない端末に公開するのは、この2経路だけ。
   const pairing = new Hono();
+  const allowPairing = rateLimiter(30, 60_000);
   pairing.post("/pairing", async (c) => {
+    if (!allowPairing(clientKey(c))) throw new ApiError("rate_limited", "回数が多すぎます。少し待ってから試してください。", {}, 60);
+    await takeBody(c, KEYS_BODY_MAX, "本文は16KBまでです。"); // cap before the JSON is parsed
     const input = await body(c, z.object({ device_name: z.string().trim().min(1).max(100), os: z.string().max(20).optional(), clients: z.array(z.string().max(40)).max(10).default([]), client: z.string().max(40).optional() }));
     return c.json(accounts.startPairing(input.device_name, input.os ?? null, input.clients, services.publicUrl, input.client));
   });
