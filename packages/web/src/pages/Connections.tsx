@@ -25,22 +25,24 @@ function checkLine(check: Check) {
 function Tokens() {
   const [label, setLabel] = useState("");
   const [command, setCommand] = useState<string | null>(null);
+  const child = account()?.role !== "parent";
 
   async function create(e: Event) {
     e.preventDefault();
     if (!label.trim()) return;
     try { const r = await api<{ setup_command: string }>("POST", "/tokens", { label: label.trim() }, { idempotent: false }); setCommand(r.setup_command); setLabel(""); bump(); }
-    catch (err) { showAlert((err as Error).message); }
+    catch (err) { showAlert(err instanceof ApiError && err.body.code === "parent_required" ? PARENT_ONLY() : (err as Error).message); }
   }
 
   return (
     <details class="tokens">
       <summary><h2>{t("画面のない端末を登録")}</h2></summary>
       <p class="muted">{t("画面のない端末（サーバーなど）は、名前をつけて接続トークンを作り、表示されたコマンドをその端末で実行します。")}</p>
-      <form class="row" onSubmit={create}>
+      {child && <p class="notice" role="status">{PARENT_ONLY()}</p>}
+      {!child && <form class="row" onSubmit={create}>
         <input value={label} onInput={(e) => setLabel((e.target as HTMLInputElement).value)} placeholder={t("端末名")} aria-label={t("端末名")} maxLength={100} />
         <button class="primary" type="submit" disabled={!label.trim()}>{t("トークンを作る")}</button>
-      </form>
+      </form>}
       {command && <div class="notice"><p>{t("このトークンは、この1回しか表示されません。コマンドをコピーして、その端末で実行してください。")}</p><CopyLine text={command} /></div>}
     </details>
   );
