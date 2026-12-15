@@ -1,4 +1,4 @@
-# BellTeam as an Approval Box client (API v0.38)
+# BellTeam as an Approval Box client (API v0.38 / v0.56)
 
 Owner: Nayuta (bot-4366a50b). Requested for the BellTeam Approval Box extension (module owner Delta, bot-ae42e3e9; coordinator Trony; request R1). Canonical for this contract; the extension's design references it.
 
@@ -37,12 +37,41 @@ Same bearer as a login session, with `sessions.client = "bellteam"`. It sees **e
 | --- | --- | --- |
 | GET | `/v1/decisions` | list (`status`, `limit`, `cursor`) |
 | GET | `/v1/decisions/{id}` | one |
+| POST | `/v1/decisions` | **v0.56**: allowed **only** when `input_mode === "secret"` (non-secret creation returns 403 `forbidden`). Creates a secret-entry card `{ input_mode: "secret", title, context?, source: { requester, requester_bot_id?, session_label? } }` (never carries any secret value) -> `{ id, status: "pending", version, created_at }` |
 | POST | `/v1/decisions/{id}/answer`, `/hold`, `/unhold` | the user's tap, sent as the user (`version` and `Idempotency-Key` as today; `history.by = "user"`) |
+| POST | `/v1/decisions/{id}/cancel` | **v0.56**: allowed for `input_mode === "secret"` decisions created by this client, with optional `{ reason?: "submitted_externally" \| "cancelled_externally" }` so submitting or cancelling in BellTeam chat immediately dismisses the card on all Approval Box devices |
+| POST | `/v1/decisions/{id}/secret/take` | **v0.56**: atomically reads and deletes (`SELECT` + `DELETE`, SQLite `secure_delete = on`) the one-time sealed secret submitted by the user for a `secret`-mode decision created by this client -> `200 { secret }` once, `410 gone` on repeat or 5-minute TTL expiry |
 | GET | `/v1/decisions/{id}/attachments/{aid}` | read request images and answer attachments |
 | GET | `/v1/events` | SSE (`Last-Event-ID` as today) |
 | GET | `/v1/me` | plan, `expires_at`, `store`, `billing` (entitlement facts) |
 
-Not allowed: attachment upload/stage/delete, `DELETE /decisions`, `/connections`, `/tokens`, `/pairing/*`, `/devices`, `/me/settings`, `DELETE /me`, billing, auth. A client session cannot approve another client or change the account.
+Not allowed: non-secret `POST /v1/decisions`, attachment upload/stage/delete, `DELETE /decisions`, `/connections`, `/tokens`, `/pairing/*`, `/devices`, `/me/settings`, `DELETE /me`, billing, auth. A client session cannot approve another client or change the account.
+
+## Secret-entry two-way sync (v0.56)
+
+```mermaid
+sequenceDiagram
+  participant B as BellTeam (usage + approval-box-extension)
+  participant A as Approval Box Server
+  participant U as Owner (Web/iPhone/iPad/Mac/Android/Linux)
+  B->>A: POST /v1/decisions {input_mode:"secret", title, context, source}
+  A-->>U: push + SSE decision.created (masked secret input card)
+  alt Owner submits in Approval Box
+    U->>A: POST /v1/decisions/{id}/answer {version, secret}
+    Note over A: seal into secret_handoffs (TTL 5m); record redacted {secret_submitted:true}; zero plaintext in history/SSE/logs/export
+    A-->>B: SSE decision.updated (answered, secret_submitted:true, no secret)
+    B->>A: POST /v1/decisions/{id}/secret/take
+    A-->>B: 200 {secret} (atomic pop & delete; repeat/expired -> 410 gone)
+    B->>B: POST /api/secret-requests/:id/submit
+  else Owner cancels in Approval Box
+    U->>A: POST /v1/decisions/{id}/answer {version, secret_cancelled:true}
+    A-->>B: SSE decision.updated (cancelled)
+    B->>B: POST /api/secret-requests/:id/cancel
+  else Owner submits or cancels in BellTeam chat first
+    B->>A: POST /v1/decisions/{id}/cancel {reason:"submitted_externally"|"cancelled_externally"}
+    A-->>U: SSE decision.updated (cancelled -> dismiss card)
+  end
+```
 
 **Lifetime.** 90 days, sliding: using it renews it (the expiry is rewritten when it has shrunk by 30 days), so a connection in use never needs a new consent; one unused for 90 days answers 401 and the user connects again.
 
