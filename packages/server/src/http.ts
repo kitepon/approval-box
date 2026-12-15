@@ -13,7 +13,7 @@ import { type Attachment, type Attachments, MAX_FILE_BYTES, contentDisposition, 
 import { type Db, get, run, tx } from "./db.ts";
 import { ApiError } from "./errors.ts";
 import type { EventHub, UserEvent } from "./events.ts";
-import { Decisions, amendSchema, answerSchema, createSchema, routeSchema } from "./decisions.ts";
+import { Decisions, amendSchema, answerSchema, createSchema, routeSchema, secretCreateSchema } from "./decisions.ts";
 import { now } from "./ids.ts";
 import { type RemoteMcpOptions, remoteMcpHandler } from "./remote-mcp.ts";
 import { vaultOf } from "./seal.ts";
@@ -32,6 +32,9 @@ const CLIENT_ROUTES: [string, RegExp][] = [
   ["GET", /^\/decisions$/],
   ["GET", /^\/decisions\/[^/]+$/],
   ["POST", /^\/decisions\/[^/]+\/(answer|hold|unhold)$/],
+  // v0.56: BellTeam creates, withdraws and takes back a secret-entry card (the handlers refuse everything else).
+  ["POST", /^\/decisions$/],
+  ["POST", /^\/decisions\/[^/]+\/(cancel|secret\/take)$/],
   ["GET", /^\/decisions\/[^/]+\/attachments\/[^/]+$/],
   ["GET", /^\/events$/],
   ["GET", /^\/me$/],
@@ -63,6 +66,11 @@ function keyholeRequest(c: Context, body: Uint8Array) {
   const incoming = (c.env as { incoming?: { url?: string } } | undefined)?.incoming?.url;
   const url = new URL(c.req.url);
   return { method: c.req.method, path: incoming ?? `${url.pathname}${url.search}`, headers: c.req.raw.headers, body };
+}
+
+/** The request's `input_mode`, read from a copy so the route can still parse the body itself (undefined when absent or not JSON). */
+async function peekInputMode(c: Context): Promise<unknown> {
+  try { return (JSON.parse(await c.req.raw.clone().text()) as { input_mode?: unknown }).input_mode; } catch { return undefined; }
 }
 
 /** Reads the raw body once for the signed-request check and puts the same bytes back on the request, so the route reads it as before. */
@@ -313,7 +321,7 @@ export function createApp(services: Services, options: { staticHandler?: (c: Con
     return c.json(await accounts.redeemAppCode(input.code, input.code_verifier));
   });
 
-  const v1 = new Hono<{ Variables: { userId: string; clientSessionId: string | undefined; keyhole: string | undefined; role: "parent" | "child" | undefined } }>();
+  const v1 = new Hono<{ Variables: { userId: string; clientName: string | undefined; clientSessionId: string | undefined; keyhole: string | undefined; role: "parent" | "child" | undefined } }>();
   v1.use("*", async (c, next) => {
     const path = c.req.path.slice("/v1".length);
     // The new form: a request signed with the device's library key -> the entry is the account. No paid gate: the paid check is on each device.
@@ -349,6 +357,7 @@ export function createApp(services: Services, options: { staticHandler?: (c: Con
     }
     c.set("userId", auth.userId);
     c.set("clientSessionId", auth.sessionId);
+    c.set("clientName", auth.client);
     await next();
   });
 
@@ -374,6 +383,29 @@ export function createApp(services: Services, options: { staticHandler?: (c: Con
     const keyhole = c.get("keyhole");
     if (!keyhole) throw new ApiError("forbidden", "端末の鍵で署名した要求が要ります。アプリを新しい版にしてください。");
     return c.json(decisions.stored(c.get("userId"), c.req.param("id"), keyhole));
+  });
+  // v0.56 secret cards: only a registered client session (BellTeam) creates, withdraws and takes; a signed device only answers.
+  const clientCreator = (userId: string, client: string | undefined) => {
+    if (client !== "bellteam") throw new ApiError("forbidden", "この操作はBellTeamの接続だけに許可されています。");
+    return { id: `client:${client}`, user_id: userId, label: client, os: null };
+  };
+  v1.post("/decisions", async (c) => {
+    const conn = clientCreator(c.get("userId"), c.get("clientName"));
+    if (await peekInputMode(c) !== "secret") throw new ApiError("forbidden", "この許可で出せるのは、秘密入力の申請（input_mode: \"secret\"）だけです。");
+    const row = await decisions.createSecret(conn, await body(c, secretCreateSchema), "bellteam", "remote");
+    return c.json({ id: row.id, status: row.status, version: row.version, created_at: row.created_at });
+  });
+  v1.post("/decisions/:id/cancel", async (c) => {
+    const input = await body(c, z.object({ reason: z.enum(["submitted_externally", "cancelled_externally"]).optional() }));
+    const view = await decisions.cancelSecretByCreator(clientCreator(c.get("userId"), c.get("clientName")), c.req.param("id"), input.reason);
+    sweep();
+    return c.json(view);
+  });
+  v1.post("/decisions/:id/secret/take", async (c) => {
+    // Never through idempotent(): a replayed reply would keep the secret.
+    const secret = await decisions.takeSecret(clientCreator(c.get("userId"), c.get("clientName")), c.req.param("id"));
+    c.header("cache-control", "no-store");
+    return c.json({ secret });
   });
   v1.post("/decisions/:id/answer", async (c) => {
     const input = await body(c, answerSchema);
@@ -557,6 +589,11 @@ export function createApp(services: Services, options: { staticHandler?: (c: Con
     return c.json(await files().uploadRequest(me, { name: c.req.query("name") ?? "image", contentType: mediaType(c.req.header("content-type")), data }));
   });
   conn.post("/decisions", async (c) => {
+    if (await peekInputMode(c) === "secret") {
+      accounts.assertCanUse(c.get("conn").user_id);
+      const secretRow = await decisions.createSecret(c.get("conn"), await body(c, secretCreateSchema), c.get("conn").label, "connector");
+      return c.json(decisions.toAi(secretRow, routeChannel(c)));
+    }
     const input = await body(c, createSchema);
     accounts.assertCanUse(c.get("conn").user_id);
     const row = await decisions.create(c.get("conn"), input);
@@ -573,6 +610,11 @@ export function createApp(services: Services, options: { staticHandler?: (c: Con
     const result = await decisions.amend(c.get("conn"), c.req.param("id"), await body(c, amendSchema));
     sweep();
     return c.json(result);
+  });
+  conn.post("/decisions/:id/secret/take", async (c) => {
+    const secret = await decisions.takeSecret(c.get("conn"), c.req.param("id"));
+    c.header("cache-control", "no-store");
+    return c.json({ secret });
   });
   conn.post("/decisions/:id/cancel", async (c) => {
     const input = await body(c, z.object({ reason: z.string().trim().min(1).max(500) }));

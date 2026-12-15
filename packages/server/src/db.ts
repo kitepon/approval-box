@@ -456,6 +456,12 @@ const MIGRATIONS: ((db: Db) => void)[] = [
       if (!has(table).includes("sealed_set")) db.exec(`alter table ${table} add column sealed_set text`);
     }
   },
+  // 23: input_mode "secret" (api.md v0.56): the card kind, and the one-time sealed hand-over table (5 minute TTL; the plaintext is never in decisions).
+  (db) => {
+    const columns = all<{ name: string }>(db, "select name from pragma_table_info('decisions')").map((c) => c.name);
+    if (!columns.includes("input_mode")) db.exec("alter table decisions add column input_mode text not null default 'decision'");
+    db.exec("create table if not exists secret_handoffs (decision_id text primary key references decisions(id) on delete cascade, ciphertext blob not null, expires_at text not null)");
+  },
 ];
 
 function migrate(db: Db) {

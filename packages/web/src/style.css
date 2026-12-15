@@ -213,3 +213,8 @@ dialog.alert { max-width: min(92vw, 420px); border: 1px solid var(--line); borde
 dialog.alert::backdrop { background: rgba(0, 0, 0, 0.4); }
 dialog.alert h2 { margin-top: 0; }
 .plan-status { font-size: 1.1rem; margin: 0; }
+
+/* Card text (inbox, detail, history) can always be selected and copied; a link card is not dragged as a link. */
+.card, .card *, .decision, .decision h1, .decision h2, .decision p, .decision li, .decision .result, .request-title { -webkit-user-select: text; user-select: text; }
+a.card { -webkit-user-drag: none; }
+.secret-entry input { width: 100%; font: inherit; }

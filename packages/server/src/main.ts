@@ -206,6 +206,7 @@ const app = createApp({ shutdown: shutdown.signal, diagnosticsAdminToken, ...(di
 setInterval(() => {
   new Diagnostics(db).prune();
   decisions.purgeExpired();
+  decisions.pruneSecrets();
   attachments.gc();
   accounts.prunePairings();
   keyholes?.store.sweep();

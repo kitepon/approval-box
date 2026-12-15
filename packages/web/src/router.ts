@@ -25,6 +25,8 @@ export function linkProps(href: string, state: NavState = null) {
     href,
     onClick: (event: MouseEvent) => {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+      const picked = window.getSelection();
+      if (picked && !picked.isCollapsed && event.currentTarget instanceof Node && event.currentTarget.contains(picked.anchorNode)) return; // dragging to copy a card's text is not a click on the card
       event.preventDefault();
       navigate(href, state);
     },

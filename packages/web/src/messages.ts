@@ -134,5 +134,14 @@ export const en = {
   "接続へ戻る": "Back to Connections",
   "バージョン": "Version",
   "ログイン": "Sign in",
+  "秘密情報を入力": "Enter secret",
+  "秘密情報": "Secret",
+  "表示する": "Show",
+  "隠す": "Hide",
+  "送信しても、申請にも履歴にも内容は保存されません。受け取る側が取りに来るまで、暗号化して5分だけ預かります。": "The value is not kept in the request or the history. It is held encrypted for 5 minutes only, until the requester picks it up.",
+  "送信": "Send",
+  "秘密情報を送信しました（内容は保存していません）": "Secret sent (the value is not stored)",
+  "秘密入力をキャンセルしました": "Secret entry was cancelled",
+  "秘密入力": "Secret entry",
 } as const;
 export type MessageKey = keyof typeof en;

@@ -33,7 +33,7 @@ export function History() {
       )}
       <div class="cards">
         {shown.map((d) => (
-          <a key={d.id} class="card closed" {...linkProps(`/d/${d.id}`, { from: "history" })}>
+          <a key={d.id} class="card closed" draggable={false} {...linkProps(`/d/${d.id}`, { from: "history" })}>
             <div class="card-meta">
               <Source source={d.source} />
               <span class="time">{dateTime(d.updated_at)}</span>
@@ -41,11 +41,11 @@ export function History() {
             <div class="card-title">{d.title}</div>
             <div class="card-tags">
               {d.status === "cancelled"
-                ? <><span class="tag">{t("取り下げ")}</span>{d.cancel_reason && <span class="tag">{d.cancel_reason}</span>}</>
+                ? <><span class="tag">{d.input_mode === "secret" ? t("秘密入力をキャンセルしました") : t("取り下げ")}</span>{d.cancel_reason && <span class="tag">{d.cancel_reason}</span>}</>
                 : <>
                     <span class="tag">{t("回答済み")}</span>
-                    <span class="tag">{d.answer?.option_id ? d.options.find((o) => o.id === d.answer!.option_id)?.label : t("文で回答")}</span>
-                    <span class={`tag delivery-${d.delivery}`}>{DELIVERY_LABEL[d.delivery ?? ""] ?? d.delivery}</span>
+                    <span class="tag">{d.answer?.secret_submitted ? t("秘密情報を送信しました（内容は保存していません）") : d.answer?.option_id ? d.options.find((o) => o.id === d.answer!.option_id)?.label : t("文で回答")}</span>
+                    {d.input_mode !== "secret" && <span class={`tag delivery-${d.delivery}`}>{DELIVERY_LABEL[d.delivery ?? ""] ?? d.delivery}</span>}
                   </>}
               {d.source.test && <span class="tag tag-test">{t("テスト")}</span>}
             </div>
