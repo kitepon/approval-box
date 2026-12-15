@@ -1,4 +1,6 @@
-# Approval Box API（アプリ・Web版向け） v0.55
+# Approval Box API（アプリ・Web版向け） v0.56
+
+2026-12-16 v0.56（オーナー要望・追加のみ）: ① **全画面テキスト選択・コピー対応**: Web・Apple（iPhone/iPad/Mac）・Android・Linux の全クライアントで、申請カード（一覧・詳細・履歴の件名・背景・選択肢・回答）のテキストを選択・コピー可能にする（SwiftUI `.textSelection(.enabled)`、Compose `SelectionContainer`、Web は選択を阻害しない CSS）。② **秘密入力モード（`input_mode: "secret"`）**: 選択肢の代わりに伏せ字の秘密入力欄（表示切替つき）＋送信・キャンセルを出す独立機能を追加。コネクタ（`POST /connector/v1/decisions`）および登録クライアント `bellteam`（`POST /v1/decisions` の `input_mode: "secret"` 限定、`POST /v1/decisions/{id}/cancel`、`POST /v1/decisions/{id}/secret/take`）から利用できる。利用者が `POST /v1/decisions/{id}/answer` で `{ version, secret }` を送ると、サーバーは既存の暗号封緘で一時表 `secret_handoffs`（TTL 5分、SQLite `secure_delete = on`）にのみ保管し、申請履歴・SSE・プッシュ通知・ログ・`/me/export`・冪等キャッシュには**一切平文を残さない**。履歴には伏せ状態 `{ secret_submitted: true }` のみ記録し、作成元が `POST /v1/decisions/{id}/secret/take` を呼ぶと1回だけ取り出すと同時に消去する（2回目以降・期限切れは `410 gone`）。契約は [bellteam-client.md](bellteam-client.md) と [storage-lifecycle.md](architecture/storage-lifecycle.md) を正本とする。
 
 2026-12-09 v0.55（オーナー裁定 K-D24ZBW / login-billing 0.31.1・契約 1.75）: 2026-10-01 裁定の「購入前の AI 接続テスト関門（`setup.verified=true` を購入前に必須とする条件）」を廃止。App Store・Google Play とも初回画面からサインインや接続設定の前に1タップで契約確認・購入して未紐付け鍵で開始できる（契約 1.75 Pattern 1）。`setup_test` 自体は開始後の「接続」画面から引き続きいつでも使える。Server/Web の `login-billing` も `0.31.1` へ統一。
 
@@ -123,9 +125,10 @@ v0.10: 製品名を Approval Box に決定（契約の中身は v0.9 と同じ�
 ```
 Decision {
   id: "K-1234",
+  input_mode?: "decision" | "secret", // 省略時は "decision"。"secret" は秘密入力カード（v0.56、options は空配列、伏せ字入力欄＋送信・キャンセル）
   title: string,                 // 120字まで
-  context: string,               // プレーンテキスト。20,000字まで。Markdownとして描画しない。http・httpsのリンクは1回のタップで標準ブラウザに開く（確認を挟まない）。長押しでコピーできる
-  options: [{ id: string, label: string }],   // 2〜6
+  context: string,               // プレーンテキスト。20,000字まで。Markdownとして描画しない。http・httpsのリンクは1回のタップで標準ブラウザに開く（確認を挟まない）。Web・Apple・Android・Linux の一覧・詳細・履歴でテキスト選択・コピーできる（v0.56）
+  options: [{ id: string, label: string }],   // 通常 2〜6。input_mode="secret" の時は []
   recommendation?: option_id,    // AIの推奨
   urgency: "low" | "normal" | "high",
   deadline?: time,
@@ -139,7 +142,7 @@ Decision {
     via: "connector" | "remote"
   },
   status: "pending" | "held" | "answered" | "cancelled",
-  answer?: { option_id?: string, text?: string, attachments?: Attachment[], answered_at: time },
+  answer?: { option_id?: string, text?: string, attachments?: Attachment[], secret_submitted?: true, answered_at: time }, // input_mode="secret" の回答は secret_submitted: true のみ（平文は一切保存しない）
   delivery?: "waiting" | "delivered" | "unknown" | "fetched",
   resume_phrase: string,         // 例「Approval Box K-1234 の答えを確認して続けて」
   created_at: time,
@@ -179,7 +182,10 @@ Decision {
 |---|---|---|
 | GET | `/decisions?status=pending,held&limit=50&cursor=…` | 一覧 `{ items: Decision[], next_cursor?: string }` |
 | GET | `/decisions/{id}` | 1件 |
-| POST | `/decisions/{id}/answer` | `{ option_id?, text?, attachment_ids?: string[], version }`。option_id・text・attachment_ids（1件以上）のどれか1つは必須（添付だけの答えも可）。versionは必須。pending・heldの時だけ。応答は更新後のDecision |
+| POST | `/decisions/{id}/answer` | 通常: `{ option_id?, text?, attachment_ids?: string[], version }`（どれか1つ必須）。`input_mode="secret"` の時（v0.56）: `{ secret: string, version }`（送信：平文は `decisions`・履歴・SSE・ログ・冪等キャッシュに一切残さず、封緘して5分TTLの `secret_handoffs` に1回限り保管し、`answer: { secret_submitted: true, answered_at }` を返す）または `{ secret_cancelled: true, version }`（キャンセル：`status: "cancelled"` に遷移し SSE `decision.updated` を送る）。versionは必須。pending・heldの時だけ。親・子どの署名済み端末（Web含む）からも送信可 |
+| POST | `/decisions` | 登録クライアント（`bellteam`）の `input_mode: "secret"` 作成専用（v0.56、他は 403 `forbidden`）。`{ input_mode: "secret", title, context?, source: { requester, requester_bot_id?, session_label? } }`（選択肢リントは適用しない・秘密値は載せない）→ `{ id, status: "pending", version, created_at }` |
+| POST | `/decisions/{id}/cancel` | 登録クライアント（`bellteam`）が作成した `input_mode: "secret"` 申請の取消（v0.56）。任意 `{ reason?: "submitted_externally" \| "cancelled_externally" }`。`status: "cancelled"` へ遷移し、SSE で全端末のカードを閉じる |
+| POST | `/decisions/{id}/secret/take` | 作成元（`bellteam` セッションまたはコネクタ `/connector/v1/decisions/{id}/secret/take`）が、一時保管された封緘秘密値を1トランザクションで読出・即時削除（`SELECT`＋`DELETE`、`secure_delete = on`）する（v0.56）。成功時は1回だけ `200 { secret }`、2回目以降または5分期限切れは `410 gone` |
 | POST | `/decisions/{id}/hold` | 保留にする。応答はDecision |
 | POST | `/decisions/{id}/unhold` | 保留を戻す。応答はDecision |
 | POST | `/decisions/{id}/stored` | 決まった申請（answered・cancelled）を端末の履歴に保存したと知らせる（v0.51）。本文なし。署名つきの要求（鍵穴）だけ（通行証・BellTeamのsessionは403 `forbidden`。ログインへは戻さない）。何度送ってもよい。応答 `{ decision_id, stored: true, content_removed?: true }`。未決・保留は409 `conflict` |
