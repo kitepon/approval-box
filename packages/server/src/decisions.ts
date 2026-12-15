@@ -26,7 +26,9 @@ const REMOVED_FOR_AI = "この申請はすでに決まり、中身はサーバ�
 
 export type Option = { id: string; label: string };
 export type Route = { channel_id: string; harness: string };
-export type Answer = { option_id?: string; text?: string; attachments?: Attachment[]; answered_at: string };
+export type Answer = { option_id?: string; text?: string; attachments?: Attachment[]; secret_submitted?: true; answered_at: string };
+/** How long a submitted secret waits for its creator to take it (api.md v0.56). */
+const SECRET_TTL_MS = 5 * 60_000;
 
 /** A decisions row as stored: content and sealed metadata columns hold sealed blobs (text only before the migration or for test client / operational delivery_detail). */
 type Stored = Omit<Row, (typeof CONTENT)[number] | (typeof META_SEALED)[number]> & { [K in (typeof CONTENT)[number] | (typeof META_SEALED)[number]]: string | Uint8Array | null };
@@ -37,7 +39,7 @@ type Row = {
   title: string; context: string; options: string; recommendation: string | null;
   urgency: string; deadline: string | null; client: string; session_label: string; requester: string | null; requester_bot_id: string | null; via: string; test: number;
   status: string; answer: string | null; delivery: string | null; delivery_id: string | null; delivery_detail: string | null; delivery_text: string | null;
-  resume_phrase: string; cancel_reason: string | null; distinct_reason: string | null; amend_count: number;
+  input_mode: string; resume_phrase: string; cancel_reason: string | null; distinct_reason: string | null; amend_count: number;
   created_at: string; updated_at: string; version: number;
 };
 type HistoryRow = { decision_id: string; at: string; kind: string; by: string; note: string | null; fields: string | null };
@@ -67,7 +69,41 @@ export const createSchema = z.object({
   distinct_reason: z.string().trim().min(1).max(500).optional(),
   check_token: z.string().max(200).optional(),
   request_attachment_ids: requestIds.optional(),
+  input_mode: z.literal("decision").optional(),
 });
+
+/** A secret-entry card (v0.56): no options, no quality lint, and never a secret value (an unknown key such as "secret" is refused). Flat for the connector, nested `source` for BellTeam. */
+export const secretCreateSchema = z.object({
+  input_mode: z.literal("secret"),
+  title: z.string().trim().min(1).max(120),
+  context: z.string().trim().max(20000).default(""),
+  options: z.array(z.never()).max(0).default([]),
+  urgency: z.enum(URGENCIES).default("normal"),
+  deadline: z.iso.datetime({ offset: true }).optional(),
+  session_label: z.string().trim().min(1).max(200).optional(),
+  requester: z.string().trim().min(1).max(60).optional(),
+  requester_bot_id: z.string().regex(/^bot-[a-z0-9]+$/).max(64).optional(),
+  client: z.string().trim().min(1).max(40).optional(),
+  route: z.object({ channel_id: z.string().min(1).max(100), harness: z.string().min(1).max(20) }).optional(),
+  source: z.object({
+    requester: z.string().trim().min(1).max(60).optional(),
+    requester_bot_id: z.string().regex(/^bot-[a-z0-9]+$/).max(64).optional(),
+    session_label: z.string().trim().min(1).max(200).optional(),
+  }).optional(),
+  check_token: z.string().max(200).optional(),
+  distinct_reason: z.string().max(500).optional(),
+  request_attachment_ids: z.array(z.string()).max(0).optional(),
+}).catchall(z.never());
+
+function secretCreateInput(input: z.infer<typeof secretCreateSchema>, client: string): z.infer<typeof createSchema> {
+  const requester = input.requester ?? input.source?.requester;
+  const botId = input.requester_bot_id ?? input.source?.requester_bot_id;
+  return {
+    title: input.title, context: input.context, options: [], urgency: input.urgency, ...(input.deadline ? { deadline: input.deadline } : {}),
+    session_label: input.session_label ?? input.source?.session_label ?? requester ?? client, ...(requester ? { requester } : {}), ...(botId ? { requester_bot_id: botId } : {}),
+    client: input.client ?? client, ...(input.route ? { route: input.route } : {}),
+  };
+}
 
 export const routeSchema = z.object({ channel_id: z.string().min(1).max(100), harness: z.string().min(1).max(20) });
 
@@ -90,8 +126,11 @@ export const answerSchema = z.object({
   option_id: z.string().optional(),
   text: z.string().trim().max(5000).optional(),
   attachment_ids: z.array(z.string().min(1).max(100)).max(MAX_PER_ANSWER, `添付は${MAX_PER_ANSWER}ファイルまでです`).optional(),
+  /** input_mode "secret" only: sent as is (never trimmed), sealed into secret_handoffs and kept nowhere else. */
+  secret: z.string().min(1).max(10_000).optional(),
+  secret_cancelled: z.literal(true).optional(),
   version: z.number().int().positive(),
-}).refine((body) => body.option_id || body.text || body.attachment_ids?.length, "選択肢・文・添付のどれかが必要です");
+}).refine((body) => body.option_id || body.text || body.attachment_ids?.length || body.secret || body.secret_cancelled, "選択肢・文・添付のどれかが必要です");
 
 const CHECK_TTL_MS = 30 * 60_000;
 
@@ -215,7 +254,7 @@ export class Decisions {
     if (row.purged) {
       // Tombstone: id, state and timestamps; the content went after the devices stored it (or after 7 days).
       return {
-        id: row.id, title: "", context: "", request_attachments: [], options: [], urgency: row.urgency, source, status: row.status,
+        id: row.id, title: "", context: "", request_attachments: [], options: [], ...(row.input_mode === "secret" ? { input_mode: "secret" } : {}), urgency: row.urgency, source, status: row.status,
         ...(row.delivery ? { delivery: row.delivery } : {}), resume_phrase: row.resume_phrase, content_removed: true, history: [],
         created_at: row.created_at, updated_at: row.updated_at, version: row.version,
       };
@@ -231,6 +270,7 @@ export class Decisions {
       context: row.context,
       request_attachments: row.requestAttachmentList,
       options: JSON.parse(row.options) as Option[],
+      ...(row.input_mode === "secret" ? { input_mode: "secret" } : {}),
       ...(row.recommendation ? { recommendation: row.recommendation } : {}),
       urgency: row.urgency,
       ...(row.deadline ? { deadline: row.deadline } : {}),
@@ -258,6 +298,7 @@ export class Decisions {
       version: row.version,
       urgency: row.urgency,
       options: JSON.parse(row.options) as Option[],
+      ...(row.input_mode === "secret" ? { input_mode: "secret" } : {}),
       ...(row.recommendation ? { recommendation: row.recommendation } : {}),
       ...(row.deadline ? { deadline: row.deadline } : {}),
       context: row.context,
@@ -339,6 +380,7 @@ export class Decisions {
 
   async answer(userId: string, id: string, body: z.infer<typeof answerSchema>) {
     this.vault.assertReady();
+    if (body.secret !== undefined || body.secret_cancelled || this.forUser(userId, id).input_mode === "secret") return this.answerSecret(userId, id, body);
     const answered = await this.change(() => this.forUser(userId, id), async (row) => {
       this.assertOpen(row, "user");
       if (row.version !== body.version) throw new ApiError("conflict", "AIが内容を直したか、別の画面で答えが出ています。最新の内容を確かめてください。", { decision: this.toApi(row) });
@@ -386,6 +428,81 @@ export class Decisions {
   private bindAttachments(row: Pick<Stored, "id" | "user_id">, ids: string[]) {
     this.stagedFor(row, ids).forEach((a, i) => run(this.db, "update attachments set position = ? where id = ?", i, a.id));
     run(this.db, "delete from attachments where decision_id = ? and position is null", row.id);
+  }
+
+  // ---- 秘密入力（input_mode "secret"、api.md v0.56）----
+
+  /** Creates a secret-entry card for a registered client or the connector. The card never carries a secret value. */
+  async createSecret(conn: Connection, input: z.infer<typeof secretCreateSchema>, client: string, via: "connector" | "remote") {
+    return this.create(conn, secretCreateInput(input, client), { via, secret: true });
+  }
+
+  /** The user submits (sealed into secret_handoffs only) or cancels a secret card. The decision, history, events and the idempotent reply never hold the value. */
+  private async answerSecret(userId: string, id: string, body: z.infer<typeof answerSchema>) {
+    const cancelled = body.secret_cancelled === true;
+    const updated = await this.change(() => this.forUser(userId, id), async (row) => {
+      if (row.input_mode !== "secret") throw new ApiError("validation_failed", "この申請は秘密入力ではありません。");
+      if (cancelled === (body.secret !== undefined)) throw new ApiError("validation_failed", "秘密情報の送信か、キャンセルのどちらか一方だけを指定してください。");
+      this.assertOpen(row, "user");
+      if (row.version !== body.version) throw new ApiError("conflict", "AIが内容を直したか、別の画面で答えが出ています。最新の内容を確かめてください。", { decision: this.toApi(row) });
+      const set = row.sealed_set ?? row.user_id;
+      if (cancelled) {
+        const reason = "利用者が秘密情報の入力をキャンセルしました。";
+        return { set, cipher: null, note: await this.sealNote(set, row.id, reason), sealed: await this.sealContent(set, row.id, { ...this.content(row), cancel_reason: reason }) };
+      }
+      const answer: Answer = { secret_submitted: true, answered_at: now() };
+      const text = `[Approval Box] あなたが出した秘密入力の申請 ${row.id}「${row.title}」に、利用者が秘密情報を送信しました。内容は申請に保存していません。作成元だけが secret/take で1回だけ受け取れます。`;
+      return {
+        set, note: null, cipher: await this.vault.seal(set, `secret|${row.id}`, body.secret!),
+        sealed: await this.sealContent(set, row.id, { ...this.content(row), answer: JSON.stringify(answer), delivery_text: text }),
+      };
+    }, (row, p) => {
+      const at = now();
+      if (p.cipher) {
+        run(this.db, "update decisions set status = 'answered', delivery = 'waiting', delivery_id = ?, delivery_detail = null, decided_at = ?, purge_by = ?, updated_at = ?, version = version + 1 where id = ?",
+          uuid(), at, capFrom(at), at, row.id);
+        run(this.db, "insert or replace into secret_handoffs (decision_id, ciphertext, expires_at) values (?, ?, ?)", row.id, p.cipher, new Date(Date.now() + SECRET_TTL_MS).toISOString());
+        this.history(row.id, "answered", "user");
+      } else {
+        run(this.db, "update decisions set status = 'cancelled', decided_at = ?, purge_by = ?, updated_at = ?, version = version + 1 where id = ?", at, capFrom(at), at, row.id);
+        this.history(row.id, "cancelled", "user", p.note);
+      }
+      this.writeContent(row.id, p.set, p.sealed);
+      const next = this.row(row.id)!;
+      this.changed(next, p.cipher ? "answered" : "cancelled");
+      if (next.connection_id) this.events.notifyConnection(next.connection_id);
+    });
+    return this.toApi(updated);
+  }
+
+  /** The creator reads the submitted secret once: one transaction reads and deletes it. A repeat, an expired or a missing one is 410 gone. */
+  async takeSecret(conn: Connection, id: string): Promise<string> {
+    const row = this.forConnection(conn, id);
+    const gone = () => new ApiError("gone", "この秘密情報はもう取り出せません（取り出し済みか、5分の期限切れです）。利用者にもう一度送ってもらってください。");
+    const cipher = tx(this.db, () => {
+      const h = get<{ ciphertext: Uint8Array; expires_at: string }>(this.db, "select ciphertext, expires_at from secret_handoffs where decision_id = ?", id);
+      if (!h) return null;
+      run(this.db, "delete from secret_handoffs where decision_id = ?", id);
+      return h.expires_at > now() ? h.ciphertext : null;
+    });
+    if (!cipher) throw gone();
+    const plain = await this.vault.open(row.sealed_set ?? row.user_id, `secret|${id}`, cipher);
+    if (plain === null) throw gone();
+    return plain;
+  }
+
+  /** The creator withdraws its secret card because the user answered or cancelled elsewhere (BellTeam chat). A card that is already closed stays as it is. */
+  async cancelSecretByCreator(conn: Connection, id: string, reason?: "submitted_externally" | "cancelled_externally") {
+    const row = this.forConnection(conn, id);
+    if (row.input_mode !== "secret") throw new ApiError("forbidden", "この操作は秘密入力の申請だけに使えます。");
+    run(this.db, "delete from secret_handoffs where decision_id = ?", id);
+    if (OPEN.includes(row.status)) await this.cancel(conn, id, reason === "submitted_externally" ? "BellTeamのチャットで送信されました。" : "BellTeamのチャットで取り消されました。");
+    return this.view(this.forConnection(conn, id));
+  }
+
+  /** Hourly: an unclaimed secret is gone after its 5 minutes (take also refuses an expired one on its own). */
+  pruneSecrets() {
+    run(this.db, "delete from secret_handoffs where expires_at <= ?", now());
   }
 
   async setHold(userId: string, id: string, hold: boolean) {
@@ -530,16 +647,16 @@ export class Decisions {
   }
 
   /** Refuses (503) without a window: nothing is ever stored in plaintext. */
-  async create(conn: Connection, input: z.infer<typeof createSchema>, options: { test?: boolean; via?: "connector" | "remote" } = {}) {
+  async create(conn: Connection, input: z.infer<typeof createSchema>, options: { test?: boolean; via?: "connector" | "remote"; secret?: boolean } = {}) {
     this.vault.assertReady();
-    if (!options.test) {
+    if (!options.test && !options.secret) {
       const issues = checkDecisionQuality(input);
       if (issues.length) throw new ApiError("validation_failed", formatQualityRejection(issues), { issues });
       await this.requireCheck(conn, input);
     }
     const prepared = await this.prepareCreate(conn, input, options);
     const row = tx(this.db, () => {
-      if (!options.test) this.useCheck(conn, input.check_token!);
+      if (!options.test && !options.secret) this.useCheck(conn, input.check_token!);
       return this.insert(conn, input, options, prepared);
     });
     return this.open(row);
@@ -552,10 +669,10 @@ export class Decisions {
   }
 
   /** The checks before the insert and the seals. Titles are sealed, so the duplicate check compares them opened. */
-  private async prepareCreate(conn: Connection, input: z.infer<typeof createSchema>, options: { test?: boolean }) {
+  private async prepareCreate(conn: Connection, input: z.infer<typeof createSchema>, options: { test?: boolean; secret?: boolean }) {
     this.rateLimit(conn);
     if (input.recommendation && !input.options.some((o) => o.id === input.recommendation)) throw new ApiError("validation_failed", "recommendation が選択肢のidにありません。");
-    if (!options.test && !input.distinct_reason) {
+    if (!options.test && !options.secret && !input.distinct_reason) {
       const norm = normalizeTitle(input.title);
       const open = all<Stored>(this.db, "select * from decisions where connection_id = ? and status in ('pending','held')", conn.id);
       const titles = await Promise.all(open.map((row) => this.title(row)));
@@ -581,16 +698,16 @@ export class Decisions {
   }
 
   /** Inside the create's transaction. */
-  private insert(conn: Connection, input: z.infer<typeof createSchema>, options: { test?: boolean; via?: "connector" | "remote" }, prepared: { id: string; sealed: Sealed; meta: { sessionLabel: Uint8Array; requester: Uint8Array | null; requesterBotId: Uint8Array | null; client: string | Uint8Array } }) {
+  private insert(conn: Connection, input: z.infer<typeof createSchema>, options: { test?: boolean; via?: "connector" | "remote"; secret?: boolean }, prepared: { id: string; sealed: Sealed; meta: { sessionLabel: Uint8Array; requester: Uint8Array | null; requesterBotId: Uint8Array | null; client: string | Uint8Array } }) {
     this.rateLimit(conn);
     const { id, sealed: s, meta: m } = prepared;
     const at = now();
     run(this.db, `insert into decisions (id, user_id, connection_id, route, title, norm_title, context, options, recommendation, urgency, deadline,
-        client, session_label, requester, requester_bot_id, via, test, status, resume_phrase, distinct_reason, created_at, updated_at, version, content_state, sealed_set)
-        values (?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, 1, 'sealed', ?)`,
+        client, session_label, requester, requester_bot_id, via, test, status, resume_phrase, distinct_reason, created_at, updated_at, version, content_state, sealed_set, input_mode)
+        values (?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, 1, 'sealed', ?, ?)`,
       id, conn.user_id, conn.id, input.route ? JSON.stringify(input.route) : null, s.title, s.context,
       s.options, s.recommendation, input.urgency, input.deadline ?? null,
-      m.client, m.sessionLabel, m.requester, m.requesterBotId, options.via ?? "connector", options.test ? 1 : 0, `Approval Box ${id} の答えを確認して続けて`, s.distinct_reason, at, at, conn.user_id);
+      m.client, m.sessionLabel, m.requester, m.requesterBotId, options.via ?? "connector", options.test ? 1 : 0, `Approval Box ${id} の答えを確認して続けて`, s.distinct_reason, at, at, conn.user_id, options.secret ? "secret" : "decision");
     this.bindRequest(conn, id, input.request_attachment_ids ?? []);
     this.history(id, "created", "ai");
     this.events.publish(conn.user_id, "decision.created", { decision_id: id, version: 1 });
@@ -688,6 +805,7 @@ export class Decisions {
       const at = now();
       // The AI cancelled it itself: it has the decided state.
       run(this.db, "update decisions set status = 'cancelled', decided_at = ?, purge_by = ?, ai_seen_at = ?, updated_at = ?, version = version + 1 where id = ?", at, capFrom(at), at, at, row.id);
+      run(this.db, "delete from secret_handoffs where decision_id = ?", row.id);
       this.writeContent(row.id, p.set, p.sealed);
       run(this.db, "delete from attachments where decision_id = ? and position is null", row.id);
       this.history(row.id, "cancelled", "ai", p.note);
@@ -707,6 +825,7 @@ export class Decisions {
       if (!p || !OPEN.includes(row.status)) return;
       const at = now();
       run(this.db, "update decisions set status = 'cancelled', decided_at = ?, purge_by = ?, updated_at = ?, version = version + 1 where id = ?", at, capFrom(at), at, row.id);
+      run(this.db, "delete from secret_handoffs where decision_id = ?", row.id);
       this.writeContent(row.id, p.set, p.sealed);
       run(this.db, "delete from attachments where decision_id = ? and position is null", row.id);
       this.history(row.id, "cancelled", "ai", p.note);

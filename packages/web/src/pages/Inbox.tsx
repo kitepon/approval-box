@@ -12,7 +12,7 @@ import { Source } from "./Source";
 export function DecisionCard({ d }: { d: Decision }) {
   const amended = d.history.at(-1)?.kind === "amended";
   return (
-    <a class={`card urgency-${d.urgency}`} {...linkProps(`/d/${d.id}`)}>
+    <a class={`card urgency-${d.urgency}`} draggable={false} {...linkProps(`/d/${d.id}`)}>
       <div class="card-meta">
         <Source source={d.source} />
         <span class="time">{ago(d.created_at)}</span>
@@ -22,6 +22,7 @@ export function DecisionCard({ d }: { d: Decision }) {
         {d.urgency === "high" && <span class="tag tag-high">{URGENCY_LABEL.high}</span>}
         {d.deadline && <span class="tag">{deadlineText(d.deadline)}</span>}
         <span class="tag">{d.status === "held" ? t("保留") : t("未回答")}</span>
+        {d.input_mode === "secret" && <span class="tag">{t("秘密入力")}</span>}
         {amended && <span class="tag tag-amended">{t("修正あり")}</span>}
         {d.source.test && <span class="tag tag-test">{t("テスト")}</span>}
       </div>

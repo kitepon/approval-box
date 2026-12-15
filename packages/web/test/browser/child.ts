@@ -40,6 +40,7 @@ export async function stubServer(page: Page, o: Partial<Server> = {}): Promise<S
     if (path === "/v1/events") return route.fulfill({ status: 200, contentType: "text/event-stream", body: "" });
     if (path === "/v1/decisions" && req.method() === "GET") return json(route, 200, { items: url.searchParams.get("status")?.includes("answered") ? s.closed : s.open });
     if (path === "/v1/decisions" && req.method() === "DELETE") { const n = s.closed.length; s.closed = []; return json(route, 200, { deleted: n }); }
+    if (/^\/v1\/decisions\/[^/]+\/attachments$/.test(path) && req.method() === "GET") return json(route, 200, { items: [] }); // the open request's staged answer files
     const file = /^\/v1\/decisions\/[^/]+\/attachments\/([^/]+)$/.exec(path);
     if (file) { const bytes = s.files.get(file[1]!); return bytes ? route.fulfill({ status: 200, contentType: "image/png", body: bytes }) : json(route, 404, { error: { code: "not_found", message: "その添付は見つかりません。" } }); }
     const stored = /^\/v1\/decisions\/([^/]+)\/stored$/.exec(path);

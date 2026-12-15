@@ -26,10 +26,15 @@ export function DecisionView({ id }: { id: string }) {
   const [noContract, setNoContract] = useState(false);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  // A secret lives only in this field's state until it is sent; it is never written to the history copy, the URL or a log.
+  const [secret, setSecret] = useState("");
+  const [reveal, setReveal] = useState(false);
   const swipe = useRef<{ x: number; y: number; at: number } | null>(null);
   const exitAnimation = useRef<Animation | null>(null);
   const shown = useRef<Decision | null>(null);
   const drafts = useDraftAttachments(id, decision?.status === "pending" || decision?.status === "held");
+
+  useEffect(() => { setSecret(""); setReveal(false); }, [id]);
 
   useEffect(() => () => {
     exitAnimation.current?.cancel();
@@ -71,7 +76,7 @@ export function DecisionView({ id }: { id: string }) {
       setNotice(null);
       void localHistory.keep(updated); // an answer goes into this browser's history at once
       bump();
-      if (path === "answer") { setSelected(null); setText(""); } // 答えた相談にとどまる（一覧へは飛ばない）
+      if (path === "answer") { setSelected(null); setText(""); setSecret(""); setReveal(false); } // 答えた相談にとどまる（一覧へは飛ばない）
     } catch (e) {
       if (isNoContract(e)) return setNoContract(true);
       if (e instanceof ApiError && e.body.decision) {
@@ -165,7 +170,25 @@ export function DecisionView({ id }: { id: string }) {
       {d.context && <><h2>{t("背景")}</h2><PlainText text={d.context} /></>}
       <RequestImages decisionId={d.id} items={d.request_attachments ?? []} />
 
-      {open && (
+      {open && d.input_mode === "secret" && (
+        <form class="answer secret-entry" onSubmit={(e) => { e.preventDefault(); if (secret) void act("answer", { secret, version: d.version }); }}>
+          <h2>{t("秘密情報を入力")}</h2>
+          <label class="field">
+            <span>{t("秘密情報")}</span>
+            <input type={(reveal ? "text" : "password") as "text"} value={secret} onInput={(e) => setSecret((e.target as HTMLInputElement).value)}
+              autoComplete="off" autoCapitalize="off" spellcheck={false} disabled={busy} />
+          </label>
+          <button type="button" class="ghost small" aria-pressed={reveal} onClick={() => setReveal(!reveal)}>{reveal ? t("隠す") : t("表示する")}</button>
+          <p class="muted">{t("送信しても、申請にも履歴にも内容は保存されません。受け取る側が取りに来るまで、暗号化して5分だけ預かります。")}</p>
+          <div class="answer-origin"><Source source={d.source} /></div>
+          <div class="row">
+            <button type="button" class="ghost" disabled={busy} onClick={() => act("answer", { secret_cancelled: true, version: d.version })}>{t("キャンセル")}</button>
+            <button class="primary" type="submit" disabled={busy || !secret}>{t("送信")}</button>
+          </div>
+        </form>
+      )}
+
+      {open && d.input_mode !== "secret" && (
         <div class="answer">
           <h2>{t("どう進める？")}</h2>
           <div class="options" role="radiogroup" aria-label={t("どう進める？")}>
@@ -208,16 +231,17 @@ export function DecisionView({ id }: { id: string }) {
 
       {d.status === "answered" && d.answer && (
         <div class="result">
-          <div><strong>{t("あなたの回答")}</strong> {d.answer.option_id ? d.options.find((o) => o.id === d.answer!.option_id)?.label : d.answer.text ? t("（文で回答）") : t("（添付で回答）")}</div>
+          {d.answer.secret_submitted && <div><strong>{t("秘密情報を送信しました（内容は保存していません）")}</strong></div>}
+          {!d.answer.secret_submitted && <div><strong>{t("あなたの回答")}</strong> {d.answer.option_id ? d.options.find((o) => o.id === d.answer!.option_id)?.label : d.answer.text ? t("（文で回答）") : t("（添付で回答）")}</div>}
           {d.answer.text && <div class="answer-text">{d.answer.text}</div>}
           {d.answer.attachments?.length ? <AttachmentList decisionId={d.id} items={d.answer.attachments} /> : null}
-          <div class={`delivery delivery-${d.delivery}`}>{DELIVERY_LABEL[d.delivery ?? ""] ?? d.delivery}</div>
+          {d.input_mode !== "secret" && <div class={`delivery delivery-${d.delivery}`}>{DELIVERY_LABEL[d.delivery ?? ""] ?? d.delivery}</div>}
           {d.delivery === "unknown" && <p class="muted">{t("AIへ届いたか確かめられませんでした。元の会話に下の一言を送ると、AIが答えを取りに来ます。")}</p>}
           {d.delivery === "waiting" && d.source.via === "remote" && <p class="muted">{t("チャットへ戻った時に、AIが答えを受け取ります。")}</p>}
-          <button class="ghost copy" onClick={copyResume}>{copied ? t("コピーしました") : t("再開の一言をコピー")}</button>
+          {d.input_mode !== "secret" && <button class="ghost copy" onClick={copyResume}>{copied ? t("コピーしました") : t("再開の一言をコピー")}</button>}
         </div>
       )}
-      {d.status === "cancelled" && <div class="result"><strong>{t("AIが取り下げました")}</strong>{d.cancel_reason && <div>{d.cancel_reason}</div>}</div>}
+      {d.status === "cancelled" && <div class="result"><strong>{d.input_mode === "secret" ? t("秘密入力をキャンセルしました") : t("AIが取り下げました")}</strong>{d.cancel_reason && <div>{d.cancel_reason}</div>}</div>}
 
 
       <details class="history">
