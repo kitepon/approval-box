@@ -392,8 +392,12 @@ export function createApp(services: Services, options: { staticHandler?: (c: Con
   v1.post("/decisions", async (c) => {
     const conn = clientCreator(c.get("userId"), c.get("clientName"));
     if (await peekInputMode(c) !== "secret") throw new ApiError("forbidden", "この許可で出せるのは、秘密入力の申請（input_mode: \"secret\"）だけです。");
-    const row = await decisions.createSecret(conn, await body(c, secretCreateSchema), "bellteam", "remote");
-    return c.json({ id: row.id, status: row.status, version: row.version, created_at: row.created_at });
+    const input = await body(c, secretCreateSchema);
+    // The create payload carries no secret, so the idempotency cache holds none (secret/take stays unwrapped).
+    return idempotent(c, services, c.get("userId"), async () => {
+      const row = await decisions.createSecret(conn, input, "bellteam", "remote");
+      return { id: row.id, status: row.status, version: row.version, created_at: row.created_at };
+    });
   });
   v1.post("/decisions/:id/cancel", async (c) => {
     const input = await body(c, z.object({ reason: z.enum(["submitted_externally", "cancelled_externally"]).optional() }));

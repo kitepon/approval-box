@@ -192,7 +192,7 @@ Decision {
 | GET | `/events` | SSE（下記） |
 
 - 並び順: pending・held は 急ぎ度（high→low）、期限の近い順、古い順。answered・cancelled は updated_at の新しい順。 期限は時差と小数秒を反映した実時刻で比べ、期限なしは期限ありの後、同じ時刻は作成の古い順とする。保存・返却する期限の表記は変えない。
-- 書き込み（answer・hold・unhold）には `Idempotency-Key: <UUID>` を付ける。通信が切れて送り直しても二重に答えない。
+- 書き込み（answer・hold・unhold）には `Idempotency-Key: <UUID>` を付ける。BellTeam接続の秘密入力申請 `POST /v1/decisions`（`input_mode: "secret"`）も任意で付けられ、同じキーなら最初の `{ id, status, version, created_at }` を返し、申請を二重に作らない（キーなし・新しいキーは新しい申請）。`secret/take` には使わない。通信が切れて送り直しても二重に答えない。
 - answer の `version` がサーバー側と違えば409 `conflict`（AIが内容を直した、Webで先に答えた等）。古い内容のまま答えさせないため、versionは必須。応答の `error.decision` に最新のDecisionが入るので、それで画面を差し替える。
 - 取り下げ（cancelled）と修正（amended）はAI側だけが行う。アプリからは行わない。
 - 決まった申請の中身（v0.51）: サーバーは、AIが答えを受け取り（配送の delivered・fetched、AIが決まった申請を読んだ、AIの取り下げ）、アカウントの全ての鍵穴が `stored` を送ったら中身を消す。鍵穴の無いアカウント（通行証だけの古いアプリ）は7日で消える。消えた申請はアプリの履歴にだけ残る。
