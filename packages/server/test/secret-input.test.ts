@@ -157,3 +157,21 @@ test("v0.56: the connector creates a secret card and takes the value through its
   assert.equal((await x.call("POST", `/connector/v1/decisions/${id}/secret/take`, { token })).status, 410);
   assert.equal(x.dump().includes(SECRET), false);
 });
+
+test("v0.56: POST /v1/decisions honors Idempotency-Key (same key replays, new or no key creates)", async (t) => {
+  const x = await setup();
+  t.after(() => x.db.close());
+  const body = { input_mode: "secret", title: "APIキーを入力してください", source: { requester: "ベル" } };
+  const post = (key?: string) => x.call("POST", "/v1/decisions", { token: x.bellteam, body, headers: key ? { "idempotency-key": key } : {} });
+  const a = await post("abx-secret-r1-1");
+  const again = await post("abx-secret-r1-1");
+  assert.equal(a.status, 200);
+  assert.deepEqual(again.json, a.json);
+  const b = await post("abx-secret-r1-2");
+  const c = await post();
+  assert.notEqual(b.json.id, a.json.id);
+  assert.notEqual(c.json.id, a.json.id);
+  assert.notEqual(c.json.id, b.json.id);
+  const n = (x.db.prepare("select count(*) n from decisions").get() as { n: number }).n;
+  assert.equal(n, 3);
+});
