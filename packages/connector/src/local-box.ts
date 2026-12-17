@@ -199,10 +199,7 @@ export class LocalBox {
   /** 申請の前の確かめ（クオの裁定 2026-10-01、F4 可読性ゲート 2026-12-07）。サーバーの requireCheck と同じ文と形。 */
   private requireCheck(input: z.infer<typeof createSchema>) {
     if (input.check_token && this.checkUsable(input.check_token)) return;
-    const token = `chk_${randomBytes(32).toString("base64url")}`;
-    this.store.checks = this.store.checks.filter((c) => c.expires_at >= now());
-    this.store.checks.push({ hash: hash(token), expires_at: new Date(Date.now() + CHECK_TTL_MS).toISOString() });
-    this.save();
+    const token = this.issueCheckToken();
     const head = input.check_token ? "確認の札が古いか、もう使われています。もう一度確かめてください。\n" : "";
     const nameless = input.requester ? "" : "申請者の名前（requester_name）が空です。このままでは利用者に誰からの申請か分かりません。Botや担当としての名前を持つなら、requester_name に入れて出し直してください。\n";
     const titleWarn = titleClarityWarning(input.title);
@@ -213,6 +210,15 @@ export class LocalBox {
     error("confirm_required",
       `${head}${nameless}${titleWarn}申請はまだ受け付けていません。下は同じ接続から出した申請の要約一覧です。直す申請があれば amend_decision、要らなくなった申請があれば cancel_decision を先に済ませてください。答えが出ている申請は get_decision で確認してください。問題が無ければ、同じ申請に check_token: "${token}" を付けて出し直してください。\n${list}`,
       { check_token: token, decisions });
+  }
+
+  /** 単回・TTL付きの check_token を発行する。requireCheck と GET /decisions が使う（B4、2026-12-17）。 */
+  issueCheckToken(): string {
+    const token = `chk_${randomBytes(32).toString("base64url")}`;
+    this.store.checks = this.store.checks.filter((c) => c.expires_at >= now());
+    this.store.checks.push({ hash: hash(token), expires_at: new Date(Date.now() + CHECK_TTL_MS).toISOString() });
+    this.save();
+    return token;
   }
 
   private checkUsable(token: string) {
@@ -442,7 +448,7 @@ export class LocalBox {
     const key = `${method} /${p.map((s, i) => (i === 1 && (p[0] === "decisions" || p[0] === "deliveries") ? ":id" : s)).join("/")}`;
     const id = p[1] ?? "";
     switch (key) {
-      case "GET /decisions": return { items: this.list(channel) };
+      case "GET /decisions": return { items: this.list(channel), check_token: this.issueCheckToken() };
       case "POST /decisions": return this.toAi(this.create(body), (body as { route?: Route })?.route?.channel_id);
       case "GET /decisions/:id": return this.toAi(this.rec(id), channel);
       case "POST /decisions/:id/fetched": { const r = this.rec(id); this.markFetched(r); this.save(); return this.toAi(r); }

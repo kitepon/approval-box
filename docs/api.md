@@ -49,6 +49,8 @@ AIの認証・認可は接続トークン単位。同じトークンを共有す
 
 `GET /connector/v1/decisions`、リモートMCP `list_my_decisions`、`confirm_required.decisions` と `duplicate_suspected.existing` は同じ接続の要約一覧。項目は `decision_id,title,status,version,session_label,requester?,this_session,has_answer,delivery?,test?,created_at,updated_at`。`channel_id` があっても一覧の認可範囲は変わらず、`this_session` の表示だけに使う。回答済みの要約は `has_answer: true` とし、本文は `get_decision` / `GET /connector/v1/decisions/:id` で明示取得する。既存クライアントも同じ一覧APIから本文を受け取らなくなる。
 
+2026-12-17（B4、オーナー承認）: `GET /connector/v1/decisions` とリモートMCP・コネクタMCPの `list_my_decisions` は `{ items, check_token }` を返す（`check_token` の追加のみで後方互換）。この `check_token` は `confirm_required` が返すものと同じ札で、**接続に結び付き、1回だけ使え、30分で失効する**。`list_my_decisions` で一覧を確かめたAIは、その札を付けた `request_decision` を1回で通せる（2026-10-01 の申請前確認の裁定は弱めない）。`check_token` を付けても、可読性ハードブロック（F4、`validation_failed`）は `check_token` の確認より先に走り、不合格の申請は受け付けない。使用済み・失効・他接続の札は従来どおり `confirm_required`（新しい札と一覧つき）。`confirm_required` を返す MCP の text は、一覧と札を含む `error.message` を1回だけ出す。`check_token` と `decisions` は `structuredContent`（`{ error, check_token, decisions }`）にだけ重ねて持つ。0.1.6 以前のコネクタは `message` だけをAIに見せるため、`message` は維持する。
+
 v0.36（2026-10-27）: 診断に任意の`diagnostic_log.request_key_sha256`（小文字hex64）を追加。回答POST timeoutで、実際に送信へ付けた重複防止キーのSHA256を保存記録との照合に使えます。原キー・本文・認証情報は含めず、既存のfingerprint・重大度・欠測許容・原本は保持します。serverの受理を先に反映してからnativeの出力を配布してください。詳細は[diagnostics.md](diagnostics.md#optional-answer-request-key-digest-2026-10-27)。
 
 v0.35（2026-10-25）: 管理GETの既存`message_template`へ、保存済診断の処理名・失敗内容・対処/回復の観測状態を自動表示する。未送信の詳細は不明と表示し、診断の受付・登録条件、重大度、原本、fingerprint、回数、状態、DB版9は維持する。元の保存値は書換えず、出力時だけ説明を生成する。詳細は[diagnostics.md](diagnostics.md)。

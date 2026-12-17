@@ -77,7 +77,9 @@ test("正規接続トークンは業務経路へ進み、存在しない申請�
   const connection = await app.request("/connector/v1/connection", { headers });
   assert.equal(connection.status, 200);
   const decisions = await app.request("/connector/v1/decisions", { headers });
-  assert.deepEqual(await decisions.json(), { items: [] });
+  const listed = await decisions.json() as { items: unknown[]; check_token: string };
+  assert.deepEqual(listed.items, []);
+  assert.match(listed.check_token, /^chk_/);
   const missing = await app.request("/connector/v1/decisions/pairing", { headers });
   assert.equal(missing.status, 404);
   assert.equal((await missing.json()).error.code, "not_found");

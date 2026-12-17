@@ -43,12 +43,12 @@ function tools(callBridge: boolean) {
   return [
     {
       name: "list_my_decisions",
-      description: "この接続から出した申請の一覧（未決・保留と、直近24時間に答えが出た・取り下げた申請）。申請の前に必ず呼ぶ。",
+      description: "この接続から出した申請の一覧（未決・保留と、直近24時間に答えが出た・取り下げた申請）と、request_decision に付ける check_token（1回だけ使える）を返す。申請の前に必ず呼ぶ。",
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
     },
     {
       name: "request_decision",
-      description: QUESTION_STYLE + "\n利用者に判断・承認・操作を申請する。1回目は受け付けず、自分の申請の一覧と check_token を返す。直す・取り下げる申請が無いか確かめ、要れば amend_decision・cancel_decision を済ませてから、check_token を付けて同じ申請を出し直す。"
+      description: QUESTION_STYLE + "\n利用者に判断・承認・操作を申請する。check_token なしの1回目は受け付けず、自分の申請の一覧と check_token を返す。list_my_decisions が返した check_token を付ければ、1回で受け付ける。直す・取り下げる申請が無いか確かめ、要れば amend_decision・cancel_decision を済ませてから、check_token を付けて同じ申請を出し直す。"
         + (callBridge ? "答えは requester_id のあなたへ、Approval Boxからの通話で自動で届く。待って何度も呼ばない。" : ""),
       inputSchema: {
         type: "object",
@@ -63,7 +63,7 @@ function tools(callBridge: boolean) {
           session_label: { type: "string", description: "何の仕事の申請か（例: プロジェクト名 / 作業名）。利用者はこれで、どの仕事の申請かを見分ける" },
           distinct_reason: { type: "string", description: "同じ件名の未決があるのに別件として出す時だけ、その理由" },
           request_attachment_ids: { type: "array", items: { type: "string" }, maxItems: 10, description: "upload_request_imageの返却ID。全画像が揃ってから申請する" },
-          check_token: { type: "string", description: "1回目の request_decision で返った確認の札" },
+          check_token: { type: "string", description: "1回目の request_decision、または list_my_decisions で返った確認の札（1回だけ使える）" },
         },
         required: ["title", "options", "requester_name", "session_label", ...(callBridge ? ["requester_id"] : [])],
         additionalProperties: false,
@@ -142,7 +142,8 @@ function buildServer(conn: Connection, accounts: Accounts, decisions: Decisions,
     try {
       if (name === "list_my_decisions") {
         const items = await decisions.listMine(conn);
-        return result(`${describe(items)}\n\n${JSON.stringify({ items })}`, { items });
+        const check_token = decisions.issueCheckToken(conn);
+        return result(`${describe(items)}\n\n${JSON.stringify({ items, check_token })}`, { items, check_token });
       }
       if (name === "request_decision") {
         const { requester_id: _id, requester_name: _name, ...rest } = args;
@@ -166,7 +167,8 @@ function buildServer(conn: Connection, accounts: Accounts, decisions: Decisions,
           return result(`申請しました: 「${decision.title}」（申請のID: ${decision.decision_id}）。${SPEAK_BY_TITLE}${tail}\n\n${JSON.stringify(decision)}`, decision);
         } catch (error) {
           if (error instanceof ApiError && error.code === "confirm_required") {
-            return result(`${error.message}\n\ncheck_token: ${String(error.extra.check_token)}`, { error: error.code, ...error.extra }, true);
+            // message が一覧と札を含む。textへ重ねず、structuredContent に同じ値を持つ。
+            return result(error.message, { error: error.code, ...error.extra }, true);
           }
           if (error instanceof ApiError && error.code === "duplicate_suspected") {
             const existing = (error.extra.existing ?? []) as Awaited<ReturnType<Decisions["listMine"]>>;

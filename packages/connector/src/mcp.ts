@@ -46,12 +46,12 @@ const optionSchema = { type: "object", properties: { id: { type: "string" }, lab
 const TOOLS = [
   {
     name: "list_my_decisions",
-    description: "この端末から出した自分の申請の一覧（未決・保留と、直近24時間に答えが出た・取り下げた申請）。申請の前に必ず呼ぶ。this_session=true は今の会話から出した申請。",
+    description: "この端末から出した自分の申請の一覧（未決・保留と、直近24時間に答えが出た・取り下げた申請）と、request_decision に付ける check_token（1回だけ使える）を返す。申請の前に必ず呼ぶ。this_session=true は今の会話から出した申請。",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
   {
     name: "request_decision",
-    description: QUESTION_STYLE + "\n利用者に判断を申請する。1回目は受け付けず、自分の申請の一覧と check_token を返す。直す・取り下げる申請が無いか確かめ、要れば amend_decision・cancel_decision を済ませてから、check_token を付けて同じ申請を出し直す。答えはこの会話へ自動で届くので、待って何度も呼ばない。同じ件名の未決があると duplicate_suspected で断られる。",
+    description: QUESTION_STYLE + "\n利用者に判断を申請する。check_token なしの1回目は受け付けず、自分の申請の一覧と check_token を返す。list_my_decisions が返した check_token を付ければ、1回で受け付ける。直す・取り下げる申請が無いか確かめ、要れば amend_decision・cancel_decision を済ませてから、check_token を付けて同じ申請を出し直す。答えはこの会話へ自動で届くので、待って何度も呼ばない。同じ件名の未決があると duplicate_suspected で断られる。",
     inputSchema: {
       type: "object",
       properties: {
@@ -66,7 +66,7 @@ const TOOLS = [
         distinct_reason: { type: "string", description: "同じ件名の未決があるのに別件として出す時だけ、その理由" },
         image_paths: { type: "array", items: { type: "string" }, maxItems: 10, description: "申請に添えるローカル画像パス。10件/単体20MiB/合計50MiBまで。パス自体は人へ送らない" },
         request_attachment_ids: { type: "array", items: { type: "string" }, maxItems: 10 },
-        check_token: { type: "string", description: "1回目の request_decision で返った確認の札。一覧を確かめ、直す・取り下げる申請が無いと判断した時に付ける" },
+        check_token: { type: "string", description: "1回目の request_decision、または list_my_decisions で返った確認の札（1回だけ使える）。一覧を確かめ、直す・取り下げる申請が無いと判断した時に付ける" },
       },
       required: ["title", "options", "requester_name", "session_label"],
       additionalProperties: false,
@@ -270,8 +270,8 @@ export async function runMcp() {
       const channelQuery = lastChannel ? `?channel_id=${encodeURIComponent(lastChannel)}` : "";
 
       if (name === "list_my_decisions") {
-        const { items } = await api.call<{ items: Record<string, unknown>[] }>("GET", `/decisions${channelQuery}`);
-        return text(`${describe(items)}\n\n${JSON.stringify({ items })}`, { items });
+        const { items, check_token } = await api.call<{ items: Record<string, unknown>[]; check_token?: string }>("GET", `/decisions${channelQuery}`);
+        return text(`${describe(items)}\n\n${JSON.stringify({ items, check_token })}`, { items, check_token });
       }
       if (name === "request_decision") {
         const {image_paths, requester_name, ...rest} = args;
@@ -307,7 +307,8 @@ export async function runMcp() {
           if (error instanceof ServerError && error.code === "confirm_required") {
             const decisions = (error.body.decisions ?? []) as Record<string, unknown>[];
             const checkToken = String(error.body.check_token);
-            return text(`${error.message}\n\n自分の申請:\n${describe(decisions)}\n\ncheck_token: ${checkToken}\n\n${JSON.stringify({ error: error.code, check_token: checkToken, decisions })}`,
+            // error.message が一覧と札を含む（0.1.6以前のコネクタ向け）。textへ重ねず、structuredContent に同じ値を持つ。
+            return text(error.message,
               { error: error.code, check_token: checkToken, decisions }, true);
           }
           if (error instanceof ServerError && error.code === "duplicate_suspected") {

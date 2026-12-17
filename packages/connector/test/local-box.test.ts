@@ -102,3 +102,18 @@ test("request images travel as blobs and stay on the PC; answer attachments are 
     assert.throws(() => x.b.download(`/decisions/${d.decision_id}/attachments/nope`), (e: unknown) => e instanceof ServerError && e.code === "not_found");
   } finally { x.done(); }
 });
+
+test("B4: GET /decisions returns a single-use check_token that makes request_decision one call; F4 still blocks first", () => {
+  const x = box();
+  try {
+    const body = { title: "件名を確認してよいですか？", context: "ローカル試験の背景説明です。", options: [{ id: "a", label: "案Aを採用して進める" }, { id: "b", label: "案Bを採用して進める" }], session_label: "作業", client: "codex" };
+    const listed = x.b.route("GET", "/decisions") as { items: unknown[]; check_token: string };
+    assert.ok(listed.check_token.startsWith("chk_"));
+    // F4: bad input is rejected even with a valid token, and the token stays usable (not consumed by the rejection)
+    fails(() => x.b.route("POST", "/decisions", { ...body, context: "", check_token: listed.check_token }), "validation_failed");
+    const made = x.b.route("POST", "/decisions", { ...body, check_token: listed.check_token }) as { decision_id: string };
+    assert.ok(made.decision_id);
+    // single use
+    assert.throws(() => x.b.route("POST", "/decisions", { ...body, title: "別の件名を確認してよいですか？", check_token: listed.check_token }), (e: unknown) => e instanceof ServerError && e.code === "confirm_required");
+  } finally { x.done(); }
+});

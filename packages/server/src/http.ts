@@ -585,7 +585,7 @@ export function createApp(services: Services, options: { staticHandler?: (c: Con
     await accounts.updateConnectionClients(c.get("conn"), input.clients, input.os);
     return c.json(await accounts.connectionInfo(c.get("conn")));
   });
-  conn.get("/decisions", async (c) => c.json({ items: await decisions.listMine(c.get("conn"), routeChannel(c)) }));
+  conn.get("/decisions", async (c) => c.json({ items: await decisions.listMine(c.get("conn"), routeChannel(c)), check_token: decisions.issueCheckToken(c.get("conn")) }));
   conn.post("/request-images", async (c) => {
     const me = c.get("conn");
     accounts.assertCanUse(me.user_id);

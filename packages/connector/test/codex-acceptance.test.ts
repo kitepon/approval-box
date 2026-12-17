@@ -52,6 +52,8 @@ await runMcp();`;
   const args = { title: "受付確認を進めてよいですか？", context: "Codexからの受付確認テストです。", options: [{ id: "ok", label: "受付確認を完了する" }], requester_name: " ナユタ ", session_label: "Approval Box / 受付の試験" };
   const first = await client.callTool({ name: "request_decision", arguments: args, _meta: { threadId } });
   assert.equal((first.structuredContent as any)?.check_token, "test-confirm", JSON.stringify(first));
+  // B4: text は error.message を1回だけ出し、check_token と decisions は structuredContent にだけ重ねる。
+  assert.equal((first.content as { text: string }[])[0]!.text, "一覧を確認");
   const accepted = await client.callTool({ name: "request_decision", arguments: { ...args, check_token: "test-confirm" }, _meta: { threadId } });
   assert.equal((accepted.structuredContent as any)?.decision_id, "K-TEST");
   // 案内は structuredContent にも載る（Claude Code は成功した返りを structuredContent だけでAIへ渡す）。答えの届き方と確かめ方を先に伝える。
