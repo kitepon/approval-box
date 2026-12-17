@@ -722,11 +722,7 @@ export class Decisions {
    */
   private async requireCheck(conn: Connection, input: z.infer<typeof createSchema>) {
     if (input.check_token && this.checkUsable(conn, input.check_token)) return;
-    const token = secret("chk");
-    const at = new Date();
-    run(this.db, "delete from request_checks where expires_at < ?", at.toISOString());
-    run(this.db, "insert into request_checks (token_hash, connection_id, created_at, expires_at) values (?, ?, ?, ?)",
-      hash(token), conn.id, at.toISOString(), new Date(at.getTime() + CHECK_TTL_MS).toISOString());
+    const token = this.issueCheckToken(conn);
     const head = input.check_token ? "確認の札が古いか、もう使われています。もう一度確かめてください。\n" : "";
     // 名前を入れずに出すと、利用者のカードに誰の申請か出ない（ヘンゼル 2026-11-21）。名前を持たないAIは空のまま出し直せる。
     const nameless = input.requester ? "" : "申請者の名前（requester_name）が空です。このままでは利用者に誰からの申請か分かりません。Botや担当としての名前を持つなら、requester_name に入れて出し直してください。\n";
@@ -739,6 +735,16 @@ export class Decisions {
     throw new ApiError("confirm_required",
       `${head}${nameless}${titleWarn}申請はまだ受け付けていません。下は同じ接続から出した申請の要約一覧です。直す申請があれば amend_decision、要らなくなった申請があれば cancel_decision を先に済ませてください。答えが出ている申請は get_decision で確認してください。問題が無ければ、同じ申請に check_token: "${token}" を付けて出し直してください。\n${list}`,
       { check_token: token, decisions });
+  }
+
+  /** 単回・接続限定・TTL付きの check_token を発行する。requireCheck と list_my_decisions が使う（B4、2026-12-17）。 */
+  issueCheckToken(conn: Connection): string {
+    const token = secret("chk");
+    const at = new Date();
+    run(this.db, "delete from request_checks where expires_at < ?", at.toISOString());
+    run(this.db, "insert into request_checks (token_hash, connection_id, created_at, expires_at) values (?, ?, ?, ?)",
+      hash(token), conn.id, at.toISOString(), new Date(at.getTime() + CHECK_TTL_MS).toISOString());
+    return token;
   }
 
   private checkUsable(conn: Connection, token: string) {

@@ -242,3 +242,39 @@ test("call-bridge一時切断の再試行期限は回答時刻から10分、再�
   assert.equal(decision.answer.option_id, "biz");
   await client.close();
 });
+
+test("B4: list_my_decisions / GET connector decisions return check_token; one-call request_decision, single use, F4 first, confirm_required text prints each id once", async () => {
+  const ctx = await setup();
+  const issued = await ctx.call("POST", "/v1/tokens", { token: ctx.session, body: { label: "B4" } });
+  const token = issued.json.token as string;
+  const client = await mcpClient(ctx, token);
+  const named = { ...ask, requester_name: "Claude" };
+
+  const listed = await tool(client, "list_my_decisions");
+  const ct = listed.structuredContent!.check_token as string;
+  assert.match(ct, /^chk_/);
+  assert.ok(listed.content[0]!.text.includes(ct));
+  // F4 hard block runs before the token is checked, and does not burn it
+  const bad = await tool(client, "request_decision", { ...named, context: "", check_token: ct });
+  assert.equal(bad.isError, true);
+  assert.notEqual(bad.structuredContent?.error, "confirm_required");
+  const made = await tool(client, "request_decision", { ...named, check_token: ct });
+  assert.ok(made.structuredContent!.decision_id, JSON.stringify(made));
+  // single use: the same token again is refused with confirm_required and a fresh token
+  const again = await tool(client, "request_decision", { ...named, title: "別の件の確認をしてほしい", check_token: ct });
+  assert.equal(again.structuredContent!.error, "confirm_required");
+  assert.notEqual(again.structuredContent!.check_token, ct);
+  // text prints each decision id and the token once; structuredContent still carries both
+  const text = again.content[0]!.text;
+  const id = made.structuredContent!.decision_id as string;
+  assert.equal(text.split(id).length - 1, 1);
+  assert.equal(text.split(again.structuredContent!.check_token as string).length - 1, 1);
+  assert.equal(again.structuredContent!.decisions.length, 1);
+
+  // HTTP: another connection's token cannot be used; list token is connection-scoped
+  const http = await ctx.call("GET", "/connector/v1/decisions", { token });
+  assert.ok(http.json.check_token && Array.isArray(http.json.items));
+  const other = (await ctx.call("POST", "/v1/tokens", { token: ctx.session, body: { label: "other" } })).json.token as string;
+  const stolen = await ctx.call("POST", "/connector/v1/decisions", { token: other, body: { ...named, title: "別接続からの件", client: "other", check_token: http.json.check_token } });
+  assert.equal(stolen.json.error.code, "confirm_required");
+});
