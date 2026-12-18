@@ -24,7 +24,7 @@ test("harness entries are exactly what register writes for Claude and Cursor", a
     assert.deepEqual(readJson(join(root, "cursor", "hooks.json")).hooks, entries.hooks.cursor);
     assert.deepEqual(readJson(join(root, "cursor", "cli-config.json")).permissions.allow, entries.permissions.cursor.allow);
     // Codex and Grok share registration(); Codex adds only the forwarded env name.
-    assert.deepEqual(server.codex, { ...server.cursor, env_vars: ["CODEX_HOME"] });
+    assert.deepEqual(server.codex, { ...server.cursor, env_vars: ["CODEX_HOME", "BELLTEAM_ROOT", "AITERM_SESSION_ID"] });
     assert.deepEqual(server.grok, server.cursor);
     assert.equal(entries.schema, "bellteam.harness-entries.v1");
     for (const name of entries.owns.commandIncludes) assert.ok(JSON.stringify(entries.hooks).includes(name));

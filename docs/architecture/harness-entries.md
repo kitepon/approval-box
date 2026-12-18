@@ -20,7 +20,7 @@ Output (paths from the runtime that prints them; `<node>` is the stable node exe
 {"schema":"bellteam.harness-entries.v1","product":"approval-box","version":"0.1.37",
  "mcpServers":{"approval-box":{
    "claude":{"type":"stdio","command":"<node>","args":["<runtime>/cli.mjs","mcp"]},
-   "codex":{"command":"<node>","args":["<runtime>/cli.mjs","mcp"],"env_vars":["CODEX_HOME"]},
+   "codex":{"command":"<node>","args":["<runtime>/cli.mjs","mcp"],"env_vars":["CODEX_HOME","BELLTEAM_ROOT","AITERM_SESSION_ID"]},
    "cursor":{"command":"<node>","args":["<runtime>/cli.mjs","mcp"]},
    "grok":{"command":"<node>","args":["<runtime>/cli.mjs","mcp"]},
    "antigravity":{"command":"<node>","args":["<runtime>/cli.mjs","mcp"]}}},
@@ -36,7 +36,7 @@ Output (paths from the runtime that prints them; `<node>` is the stable node exe
  "owns":{"commandIncludes":["approval-box-claude-hook.mjs","approval-box-cursor-hook.mjs"]}}
 ```
 
-The export shares builders with `register` for Claude MCP and hooks (`mergeClaudeParentHooks`), Codex `mcp_servers.approval-box` (`config/batchWrite`; `env_vars` forwards the name `CODEX_HOME`), Cursor `mcp.json`, hooks (`mergeCursorParentHooks`) and `cli-config.json` `permissions.allow`, and Grok `grok mcp add`. The Antigravity entry uses the same stdio command and arguments. BellTeam writes it to the seat's `~/.gemini/config/mcp_config.json` and a restarted seat reads it. It uses the existing generic MCP answer flow and BellTeam requester wake. Codex answers go through Aiterm's shared Steer. `owns.commandIncludes` lets the host recognise hooks an older runtime wrote. The export contains no credentials.
+The export shares builders with `register` for Claude MCP and hooks (`mergeClaudeParentHooks`), Codex `mcp_servers.approval-box` (`config/batchWrite`; `env_vars` forwards the names `CODEX_HOME`, `BELLTEAM_ROOT` and `AITERM_SESSION_ID`: Codex strips every process variable not listed, and `bellteamBotId()` in `bellteam-wake.ts` reads the last two to attach `requester_bot_id`. Codex omits a listed variable that is unset, so non-BellTeam machines are unaffected), Cursor `mcp.json`, hooks (`mergeCursorParentHooks`) and `cli-config.json` `permissions.allow`, and Grok `grok mcp add`. The Antigravity entry uses the same stdio command and arguments. BellTeam writes it to the seat's `~/.gemini/config/mcp_config.json` and a restarted seat reads it. It uses the existing generic MCP answer flow and BellTeam requester wake. Codex answers go through Aiterm's shared Steer. `owns.commandIncludes` lets the host recognise hooks an older runtime wrote. The export contains no credentials.
 
 ## Data flow
 
