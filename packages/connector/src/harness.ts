@@ -96,7 +96,8 @@ export const cursorContextRegistered = () => JSON.stringify(readJson(join(cursor
 
 const registration = () => ({ command: stableNode(), args: [runtimeEntry("cli"), "mcp"] });
 // CodexはMCPへ決まった環境変数しか渡さない。CODEX_HOMEを渡さないと、MCPは別のCODEX_HOME（~/.codex）を親だと思い、hookの確認に失敗する。
-const CODEX_ENV_VARS = ["CODEX_HOME"];
+// Codex は一覧に無い環境変数を子へ渡さない。bellteamBotId()（bellteam-wake.ts）が BELLTEAM_ROOT と AITERM_SESSION_ID を読む。未設定の名前は Codex が省く。
+const CODEX_ENV_VARS = ["CODEX_HOME", "BELLTEAM_ROOT", "AITERM_SESSION_ID"];
 const hookRuntime = (kind: "claude" | "cursor") => ({ command: stableNode(), script: runtimeEntry(kind) });
 const cursorHookEntry = () => ({ command: steer.cursorParentHookCommand(hookRuntime("cursor")), timeout: 15 });
 
