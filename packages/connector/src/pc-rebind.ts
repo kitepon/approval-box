@@ -8,6 +8,7 @@ import { Api } from "./api.ts";
 import { writeJsonFile } from "./config.ts";
 import { admissionFile, pcRoot, serverOffersPeerChannel } from "./pc-mode.ts";
 import { newKeys, saveKeys } from "./pc-keys.ts";
+import { tr } from "./i18n.ts";
 
 export async function rebindKeys(config: { server: string; token: string }, o: {
   /** QRの文と入力用の16文字を見せる。 */
@@ -16,7 +17,7 @@ export async function rebindKeys(config: { server: string; token: string }, o: {
   restart(): Promise<void>;
   timeoutMs?: number;
 }) {
-  if (!(await serverOffersPeerChannel(config.server))) throw Object.assign(new Error("このサーバーは peer-channel を出していません。鍵の結び直しは要りません。"), { code: "server_flag_off" });
+  if (!(await serverOffersPeerChannel(config.server))) throw Object.assign(new Error(tr("このサーバーは peer-channel を出していません。鍵の結び直しは要りません。", "This server does not offer peer-channel, so there is no key to link again.")), { code: "server_flag_off" });
   const info = await new Api(config).call<{ connection_id: string; me: { user_id: string } }>("GET", "/connection");
   const fresh = await newKeys();
   const binding = startPairingBinding(fresh.keys);

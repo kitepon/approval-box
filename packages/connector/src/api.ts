@@ -1,4 +1,5 @@
 import type { Config } from "./config.ts";
+import { tr } from "./i18n.ts";
 
 export class ServerError extends Error {
   readonly status: number;
@@ -36,7 +37,7 @@ export class Api {
         ...(signal ? { signal } : {}),
       });
     } catch (error) {
-      throw new ServerError(0, "network", `Approval Boxサーバー（${this.server}）につながりません: ${(error as Error).message}`, {});
+      throw new ServerError(0, "network", tr(`Approval Boxサーバー（${this.server}）につながりません: ${(error as Error).message}`, `Cannot reach the Approval Box server (${this.server}): ${(error as Error).message}`), {});
     }
     const text = await response.text();
     let json: Record<string, unknown>;
@@ -75,7 +76,7 @@ export class Api {
     try {
       response = await fetch(this.url(path), { headers: this.token ? { authorization: `Bearer ${this.token}` } : {} });
     } catch (error) {
-      throw new ServerError(0, "network", `Approval Boxサーバー（${this.server}）につながりません: ${(error as Error).message}`, {});
+      throw new ServerError(0, "network", tr(`Approval Boxサーバー（${this.server}）につながりません: ${(error as Error).message}`, `Cannot reach the Approval Box server (${this.server}): ${(error as Error).message}`), {});
     }
     if (response.ok) return Buffer.from(await response.arrayBuffer());
     const json = (await response.json().catch(() => ({}))) as { error?: { code?: string; message?: string } };

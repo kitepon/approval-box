@@ -8,6 +8,7 @@ import { hasInstructions, hasInstructionsInDir, managedElsewhere, removeInstruct
 import { HOOK_FILES, MCP_SERVER, PROFILE } from "./profile.ts";
 import { runtimeEntry } from "./runtime.ts";
 import { VERSION } from "./version.ts";
+import { tr } from "./i18n.ts";
 
 export const HARNESSES = ["claude", "codex", "cursor", "grok"] as const;
 export type Target = (typeof HARNESSES)[number];
@@ -159,7 +160,7 @@ export async function register(target: Target, options: { instructions?: boolean
   let note: string | undefined;
   if (options.instructions && file) {
     try {
-      if (writeInstructions(file) === "managed_elsewhere") note = `全体の指示（${file} → ${managedElsewhere(file)}）は別の所で管理されているので書きませんでした。管理元の規範に一節を足してください`;
+      if (writeInstructions(file) === "managed_elsewhere") note = tr(`全体の指示（${file} → ${managedElsewhere(file)}）は別の所で管理されているので書きませんでした。管理元の規範に一節を足してください`, `The global instructions (${file} → ${managedElsewhere(file)}) are managed elsewhere and were not written. Add the paragraph to the source`);
     } catch (error) { return { target, status: "failed", detail: `${file}: ${(error as Error).message}` }; }
   }
   const result = await registerTools(target, options);
@@ -189,10 +190,10 @@ async function registerTools(target: Target, options: { instructions?: boolean }
       // 旧版の専用登録と承認だけを撤去する。回答配送はAitermの共通Steerが所有する。
       // 旧会話が保持する入口のため、旧runtimeは消さず専用設定を無効にする。
       await steer.configureCodexSteer(PROFILE, "disable", { hook: runtimeEntry("codex"), codex_home: codexHome() });
-      return { target, status: "registered", note: "Codexの回答配送はAitermの共通Steerを使います。旧版の専用配送hookは登録しません。" };
+      return { target, status: "registered", note: tr("Codexの回答配送はAitermの共通Steerを使います。旧版の専用配送hookは登録しません。", "Codex answer delivery uses Aiterm shared Steer. The old dedicated delivery hook is not registered.") };
     }
     const grok = onPath("grok");
-    if (!grok) throw new Error("grok コマンドが見つかりません");
+    if (!grok) throw new Error(tr("grok コマンドが見つかりません", "The grok command was not found"));
     backupOnce(join(grokDir(), "config.toml"));
     const reg = registration();
     execFileSync(grok, ["mcp", "add", MCP_SERVER, "--scope", "user", reg.command, "--", ...reg.args], { stdio: "pipe" });
