@@ -160,7 +160,7 @@ input, textarea, select {
 .library-login .copyline { width: 100%; max-width: 360px; }
 .library-login .copyline button { min-height: 44px; flex: none; }
 .idlogin { display: flex; flex-direction: column; align-items: center; gap: 12px; margin: 16px 0; }
-.apple-button { width: 280px; min-height: 44px; height: 44px; border-radius: 4px; background: #000; color: #fff; border: 1px solid #000; font-weight: 600; }
+.apple-button { width: min(280px, 100%); max-width: 100%; min-height: 44px; height: auto; border-radius: 4px; background: #000; color: #fff; border: 1px solid #000; font-weight: 600; }
 @media (prefers-color-scheme: dark) { .apple-button { background: #fff; color: #000; border-color: #fff; } }
 .error { color: var(--danger); }
 button.link { background: none; border: none; color: inherit; text-decoration: underline; padding: 0; cursor: pointer; }
@@ -180,20 +180,32 @@ button.link { background: none; border: none; color: inherit; text-decoration: u
 .image-overlay > button { align-self:flex-end; }
 .request-images { margin:1.5rem 0; }
 
-.language-picker { display: flex; align-items: center; justify-content: flex-start; gap: .6rem; padding: .75rem 0; }
-.language-picker select { width: auto; max-width: 70%; }
+.language-picker { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: .6rem; padding: .75rem 0; }
+.language-picker select { width: auto; max-width: 100%; min-height: 44px; }
 @media (max-width: 719px) {
   .nav-item { flex: 1 1 0; min-width: 0; gap: 3px; padding-inline: 3px; font-size: clamp(.75rem, 3.2vw, 1rem); }
   .nav-item .count { flex-shrink: 0; }
+}
+/* 200% zoom on a 320-390px phone leaves 160-195px: the four tabs wrap to two rows. */
+@media (max-width: 299px) {
+  .nav { flex-wrap: wrap; height: calc(88px + env(safe-area-inset-bottom)); }
+  body { overflow-wrap: anywhere; }
+  h1 { font-size: 1.15rem; }
+  .shell { padding-inline: 10px; }
+  .nav-item { flex-basis: 50%; min-height: 44px; padding-inline: 0; font-size: .7rem; }
+  .copyline { flex-wrap: wrap; }
+  .shell { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
 }
 
 /* common screens (docs/architecture/screens.md) */
 .login button.wide { width: 100%; margin: 12px 0; }
 .first-time { margin: 8px 0; }
-.first-time summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
+.first-time summary { cursor: pointer; font-weight: 600; padding: 10px 0; }
 .first-time ol { padding-left: 1.3rem; }
 .first-time li { margin-bottom: 10px; }
-.links { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 12px 0; }
+.links { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 12px 0; }
+.links a { display: inline-flex; align-items: center; min-height: 44px; }
+.app-icon { display: block; border-radius: 16px; }
 .filters { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 12px; }
 .chips { display: flex; gap: 8px; flex-wrap: wrap; }
 button.filter { min-height: 44px; padding: 6px 14px; border-radius: 999px; font-weight: 600; }

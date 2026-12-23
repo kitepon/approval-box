@@ -87,6 +87,7 @@ export function Login({ reason, onLogin }: { reason: string | null; onLogin: (wh
   const google = !!config?.google_client_id, apple = !!config?.apple_services_id;
   return (
     <section class="login">
+      <img class="app-icon" src="/icon.svg" alt="" width="72" height="72" />
       <h1>Approval Box</h1>
       <p>{t("AIの相談に、スマホやPCから答えます。")}</p>
       {reason !== null && <Reason code={reason} />}
@@ -100,8 +101,9 @@ export function Login({ reason, onLogin }: { reason: string | null; onLogin: (wh
       <details class="first-time">
         <summary>{t("はじめての方へ")}</summary>
         <ol>
-          <li>{t("iPhone・iPad・Mac または Android の決裁箱で、Apple または Google でログインし、設定 → 契約 から契約します。")}</li>
+          <li>{t("iPhone・iPad・Mac・Android の決裁箱アプリで「この端末で始める・再開」を押し、契約します（ログインは要りません）。契約した端末が親端末になります。")}</li>
           <li>{t("PCでコマンドを実行して、AIとつなぎます。")}<CopyLine text={INSTALL} /></li>
+          <li>{t("このブラウザを使うには、親端末の 設定 で Apple か Google に連携してから、この画面で同じアカウントでログインし、出た QR を親端末の 設定 → ほかの端末 で読み取ります。")}</li>
         </ol>
       </details>
       <p class="links">

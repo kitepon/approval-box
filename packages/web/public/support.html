@@ -19,7 +19,7 @@
 <h2>はじめかた</h2>
 <p>使うには、PC（macOS・Windows・Linux）に Node.js 20 以上と、Claude Code・Codex・Cursor・Grok のどれか1つが要ります。</p>
 <ol>
-<li>アプリを開いて、iPhone・iPad・Mac では Apple、Android では Google でログインします。Web版には、Web版の「スマホの承認でログイン」を押し、契約したスマホ（iPhone・iPad・Mac・Androidのアプリ）の「設定」の「ほかの端末をログインさせる」で、画面のQRコードを読むかコードを入力して承認します（先にスマホのアプリで契約してください。契約がないと承認できません）。</li>
+<li>iPhone・iPad・Mac または Android のアプリを開き、「この端末で始める・再開」から月額プランを契約（または確認）します（1台目の利用開始に Apple・Google でのサインインは要りません）。Web版・Linux版や2台目以降の端末を使う時は、親端末の「設定」→「ほかの端末」で Apple または Google を連携したうえで、追加する端末で同じアカウントにサインインして出る QR コードまたはコードを親端末で読み取るか貼り付けて承認します（有効な契約がないと追加できません）。</li>
 <li>PCで次のコマンドを実行します。<br><code>npx -y approval-box@latest setup</code></li>
 <li>PCに出るQRコードを、アプリの「接続」→「AIをつなぐ」で読みます（コードの入力でも結べます）。</li>
 <li>PCのAIを開いて「Approval Boxのsetup_testを実行して」と言います。アプリにテストの申請が届くので、答えます。答えがAIに届けば、準備は終わりです。</li>
@@ -33,11 +33,11 @@
 <h3>使うのをやめたい</h3>
 <p>PCで <code>npx approval-box uninstall</code> を実行すると、AIへの登録を外し、端末の接続を解除します。アカウントは、iPhone・iPad・Mac・Androidのアプリの「設定」から削除できます。</p>
 <h3>端末をなくした</h3>
-<p>PCなどをなくした時は、スマホのアプリからその端末のログインを止めてください。スマホをなくした時は、ほかの iPhone・iPad・Mac・Android の端末でログインし、ほかの端末をすべて止めてください。メールアドレスやパスワードのアカウントはないので、メールでの再設定はありません。</p>
+<p>子端末（PC・Web版・予備の端末など）をなくした時は、親端末のアプリの「設定」→「ほかの端末」から「ほかの端末をすべて停止」を実行してください（使い続ける子端末はもう一度追加します）。親端末をなくしたり壊したりした時は、あらかじめ子端末として登録してある別の iPhone・iPad・Mac・Android のアプリの「設定」→「ほかの端末」で、連携済みの Apple または Google でサインインしてその端末を新しい親端末に引き継ぐと、なくした旧親端末からのアクセスが止まります（Web版とLinux版は親端末になれません）。公式サーバーはメールアドレスやアカウント識別子を持たないため、登録済みの端末をすべて失うとサーバー上のデータは復元できません（新しい端末では新しい利用として始まり、ストアの購読は App Store または Google Play で管理・復元・解約できます）。</p>
 <h3>契約の解約と返金</h3>
 <p>App Store と Google Play で契約した月額プランは、それぞれの定期購入の管理で解約してください。支払い済みの期間の終わりまで使えます。返金は<a href="https://kitepon.dev/specified-commercial-transactions/#approval-box">特定商取引法に基づく表記</a>に従います。</p>
 <h3 id="delete-account">アカウントとデータを削除したい</h3>
-<p>iPhone・iPad・Mac・Androidのアプリにログインし、「設定」の「アカウントと全データを削除」を選んでください。削除の前に、「設定」の「保存されている情報の写しを受け取る」で、保存されている情報を1つのファイルで受け取れます。この受け取りと「履歴を削除」は、<a href="/">Web版</a>の「設定」でもできます。</p>
+<p>利用中の親端末（iPhone・iPad・Mac・Androidのアプリ）で「設定」の「アカウント管理」→「アカウントと全データを削除」を選んでください。削除の前に、「設定」の「保存されている情報の写しを受け取る」で、保存されている情報を1つのファイルで受け取れます。この受け取りと「履歴を削除」は、<a href="/">Web版</a>の「設定」でもできます。</p>
 <p>Web版とLinux版は、アカウントを直接削除できません。「設定」の案内に従い、契約したスマホなど、上のアプリから削除してください。</p>
 <p>削除すると、アカウント、申請と答え（未決も含む）、添付、接続した端末、通知の登録をすぐに消します。元に戻せません。</p>
 <p>App Store と Google Play で契約した月額プランは、アカウントを削除しても自動では解約されないので、先にそれぞれの定期購入の管理で解約してください。</p>
@@ -55,7 +55,7 @@
 <h2>Getting started</h2>
 <p>You need a computer (macOS, Windows or Linux) with Node.js 20 or later and one of Claude Code, Codex, Cursor or Grok.</p>
 <ol>
-<li>Open the app and sign in with Apple on iPhone, iPad and Mac, or with Google on Android. For the web app, choose "Sign in with phone approval" there, then approve it in Settings → "Sign in another device" of the app on your subscribed iPhone, iPad, Mac or Android phone, by scanning the QR code on the screen or entering the code (subscribe in the phone app first; without a subscription it cannot be approved).</li>
+<li>Open the iPhone, iPad, Mac or Android app and choose "Start or resume on this device" to subscribe to (or confirm) the monthly plan—no Apple or Google sign-in is needed on your first device. To use the web app, the Linux app or another device, link Apple or Google on your parent device under Settings → Other devices, sign in with the same account on the device you are adding, and scan its QR code or paste its code on the parent device to approve (an active subscription is required).</li>
 <li>On your computer, run <code>npx -y approval-box@latest setup</code>.</li>
 <li>Scan the QR code shown on your computer from Connections → Connect an AI in the app (or enter the code).</li>
 <li>Open your AI and say "Approval Boxのsetup_testを実行して" (run Approval Box setup_test). Answer the test request that arrives in the app. Setup is complete when the answer reaches the AI.</li>
@@ -68,11 +68,11 @@
 <h3>Stop using Approval Box</h3>
 <p>Run <code>npx approval-box uninstall</code> on your computer to remove it from your AI tools and disconnect the computer. You can delete your account in Settings in the iPhone, iPad, Mac or Android app.</p>
 <h3>Lost a device</h3>
-<p>If you lose a computer or other device, stop its sign-in from the phone app. If you lose your phone, sign in on another iPhone, iPad, Mac or Android device and stop all other devices. There are no email or password accounts, so there is no reset by email.</p>
+<p>If you lose a child device (such as a computer, browser or backup device), open Settings → Other devices on your parent device and choose "Stop all other devices" (then re-add any child devices you still use). If your parent device is lost or broken, open Settings → Other devices on an iPhone, iPad, Mac or Android app that you had already registered as a child device and sign in with your linked Apple or Google account to take over as the new parent device, which cuts off the old parent device (the web and Linux apps cannot become a parent device). Because the official server holds no email address or account identifier, server-stored data cannot be recovered if you lose every registered device (a new device starts fresh, while your store subscription can still be managed, restored or canceled in the App Store or Google Play).</p>
 <h3>Cancel and refunds</h3>
 <p>Cancel a monthly plan bought through the App Store or Google Play in that store's subscription settings. You can use it until the end of the paid period. Refunds follow the <a href="https://kitepon.dev/specified-commercial-transactions/#approval-box">notation based on the Specified Commercial Transactions Act</a>.</p>
 <h3 id="delete-account-en">Delete your account and data</h3>
-<p>Sign in to the iPhone, iPad, Mac or Android app, open Settings and choose "Delete account and all data". Before deleting, you can download what is stored as one file with "Get a copy of the information we keep" in Settings; that, and "Delete history", also work in Settings of the <a href="/">web app</a>.</p>
+<p>On your parent device (the iPhone, iPad, Mac or Android app), open Settings → Account management and choose "Delete account and all data". Before deleting, you can download what is stored as one file with "Get a copy of the information we keep" in Settings; that, and "Delete history", also work in Settings of the <a href="/">web app</a>.</p>
 <p>The web app and the Linux app cannot delete the account directly. Follow the guidance in their Settings and delete it from one of the apps above, such as your subscribed phone.</p>
 <p>Deletion immediately removes your account, requests and answers (including pending ones), attachments, connected computers and notification registrations. It cannot be undone.</p>
 <p>Monthly plans bought through the App Store or Google Play are not canceled when you delete your account; cancel them first in that store's subscription settings.</p>

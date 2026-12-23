@@ -48,13 +48,13 @@ Always 4 items, in this order: `受信` (with the pending count), `履歴`, `接
 
 ### S1 `ログイン` (signed out)
 In this order:
-1. `Approval Box` / `AIの相談に、スマホやPCから答えます。`
+1. The canonical app icon (indigo `#5550BD`, white open inbox with a checkmark), `Approval Box` / `AIの相談に、スマホやPCから答えます。`
 2. The native button where the contract has one: Apple's `Appleでサインイン` or Google's `Googleでログイン`.
 3. `スマホの承認でログイン`. This is the main button on Linux/Web, and the second button where a native sign-in exists.
-4. Disclosure `はじめての方へ` (the same 3 steps everywhere, shown with the numbers `1.` `2.` `3.`):
-   1. `iPhone・iPad・Mac または Android の決裁箱で、Apple または Google でログインし、設定 → 契約 から契約します。`
+4. Disclosure `はじめての方へ` (3 steps, shown with the numbers `1.` `2.` `3.`; Web wording):
+   1. `iPhone・iPad・Mac・Android の決裁箱アプリで「この端末で始める・再開」を押し、契約します（ログインは要りません）。契約した端末が親端末になります。`
    2. `PCでコマンドを実行して、AIとつなぎます。` + command + `コマンドをコピー`
-   3. `ほかの端末（Linux・ブラウザ・もう一方のスマホ）は、この画面の「スマホの承認でログイン」を押し、契約したスマホの 設定 → ほかの端末をログインさせる で承認します。`
+   3. `このブラウザを使うには、親端末の 設定 で Apple か Google に連携してから、この画面で同じアカウントでログインし、出た QR を親端末の 設定 → ほかの端末 で読み取ります。`
 5. Links `利用規約` `プライバシーポリシー` `サポート`, then the language picker `言語`.
 - Banner (only after an automatic sign-out, see S1b): the reason in one line.
 - Reading 3 (login-billing 1.20, builds with `oldHandoff: "off"`; ruling 2026-11-22): every device signs in itself. Item 2 becomes the sign-in buttons of this device, item 3 (`スマホの承認でログイン`) goes:

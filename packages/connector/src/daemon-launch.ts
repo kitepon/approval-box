@@ -1,3 +1,4 @@
+import { tr } from "./i18n.ts";
 import { spawn, spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -41,8 +42,8 @@ export function launchDaemon(executable: string, entry: string, cwd: string) {
   if (process.platform === "win32") {
     const script = windowsDaemonLaunchScript(executable, entry, cwd, { ...process.env, APPROVAL_BOX_HOME: resolve(home()) });
     const result = spawnSync("pwsh.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")], { cwd, windowsHide: true, encoding: "utf8", timeout: 15_000 });
-    if ((result.error as NodeJS.ErrnoException | undefined)?.code === "ENOENT") throw new Error("PowerShell 7（pwsh.exe）が見つかりません。標準PATHにPowerShell 7を導入してください。");
-    if (result.error || result.status !== 0 || !/^\s*\d+\s*$/.test(result.stdout ?? "")) throw new Error(`Windowsの常駐起動に失敗しました（${result.error?.message ?? `exit ${result.status}`}）`);
+    if ((result.error as NodeJS.ErrnoException | undefined)?.code === "ENOENT") throw new Error(tr("PowerShell 7（pwsh.exe）が見つかりません。標準PATHにPowerShell 7を導入してください。", "PowerShell 7 (pwsh.exe) was not found. Install PowerShell 7 on the standard PATH."));
+    if (result.error || result.status !== 0 || !/^\s*\d+\s*$/.test(result.stdout ?? "")) throw new Error(tr(`Windowsの常駐起動に失敗しました（${result.error?.message ?? `exit ${result.status}`}）`, `Starting the Windows background process failed (${result.error?.message ?? `exit ${result.status}`})`));
     return;
   }
   const file = join(cwd, "daemon.log");

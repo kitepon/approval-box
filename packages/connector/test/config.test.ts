@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { renameWithRetry, writeJsonFile } from "../src/config.ts";
 
+process.env.LC_ALL = "ja_JP.UTF-8"; // 文面を日本語で確かめる
+
 test("設定保存は正常fileだけを残し、rename失敗は元対象と元エラーを保って専有tempを回収する", () => {
   const root = mkdtempSync(join(tmpdir(), "ab-config-cleanup-"));
   try {

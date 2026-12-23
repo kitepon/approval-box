@@ -371,8 +371,8 @@ test("pairing claim: a child's signed request is refused parent_required (scan w
     x.app.request(path, { method: "POST", body: "{}", headers: { ...(await signed(device, "POST", path, "{}")), "content-type": "application/json", ...extra } });
   const refused = await claim(child);
   assert.equal(refused.status, 403);
-  assert.deepEqual(await refused.json(), { error: { code: "parent_required", message: "AIとの接続は、スマホ（iPhone・iPad・Android）のアプリでQRコードを読み取って承認してください。" } });
-  assert.match(((await (await claim(child, { "accept-language": "en" })).json()) as { error: { message: string } }).error.message, /scanning the QR code with the app on your phone/);
+  assert.deepEqual(await refused.json(), { error: { code: "parent_required", message: "AIとの接続は、親端末（iPhone・iPad・Mac・Android）のアプリでQRコードを読み取って承認してください。" } });
+  assert.match(((await (await claim(child, { "accept-language": "en" })).json()) as { error: { message: string } }).error.message, /scanning the QR code with the app on your parent device/);
   const passed = await claim(parent);
   assert.equal(passed.status, 404); // past the gate: the pairing itself is unknown
   assert.equal(((await passed.json()) as { error: { code: string } }).error.code, "not_found");
