@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const require = createRequire("/srv/bellteam/bots/bot-4366a50b/repos/approval-box/package.json");
+const require = createRequire(new URL("../../../package.json", import.meta.url));
 const { chromium } = require("playwright");
 
 const here = dirname(fileURLToPath(import.meta.url));

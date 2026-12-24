@@ -1,8 +1,9 @@
 import { t, days, legalHref } from "../i18n.ts";
 import { useState } from "preact/hooks";
+import { systemMessage } from "../i18n.ts";
 import { api, downloadExport } from "../api";
-import { logout } from "../account";
-import { showAlert, showConfirm } from "../dialog";
+import { confirmLogout } from "../account";
+import { showAlert } from "../dialog";
 import { LanguagePicker } from "../language";
 import { linkProps } from "../router";
 import { bump, loadMe, localHistory, useResource } from "../store";
@@ -29,10 +30,6 @@ export function Settings() {
   }
   async function exportCopy() {
     try { await downloadExport(); } catch (e) { showAlert((e as Error).message); }
-  }
-  async function confirmLogout() {
-    if (!await showConfirm(t("ログアウトすると、このブラウザに保存された履歴も消去されます。よろしいですか？"), t("ログアウト"))) return;
-    await logout();
   }
 
   const m = me.data;
@@ -69,10 +66,11 @@ export function Settings() {
         <h2>{t("履歴の保存")}</h2>
         <label class="field">
           <span>{t("保存期間")}</span>
-          <select value={settings.data?.retention_days ?? 30} onChange={(e) => setRetention(Number((e.target as HTMLSelectElement).value))}>
+          <select value={settings.data?.retention_days} disabled={!settings.data} onChange={(e) => setRetention(Number((e.target as HTMLSelectElement).value))}>
             {[7, 30, 90, 365].map((d) => <option key={d} value={d}>{days(d)}</option>)}
           </select>
         </label>
+        {settings.error && <p class="error">{systemMessage(settings.error)}</p>}
         <button class="ghost danger" disabled={busy} onClick={deleteHistory}>{t("履歴を削除")}</button>
         {deleted !== null && <p class="muted" role="status">{t("{count}件消しました。", { count: deleted })}</p>}
       </div>

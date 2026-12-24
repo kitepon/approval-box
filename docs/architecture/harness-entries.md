@@ -1,6 +1,6 @@
 # Harness entries for a single host writer (since 0.1.37)
 
-Public interface: `approval-box harness-entries --json`, invoked through the stable executable (`<profile>/bin/approval-box`, `/home/bell/.approval-box/bin/approval-box` for BellTeam). Consumer contract: BellTeam `docs/architecture/modules/runtime/cli-registration.md`, "One writer per CLI file" (bd14, PR kitepon/BellTeam#1396), schema `bellteam.harness-entries.v1`, shape "E1 v1.1" (PR head 35c8bc23): native entries per harness, verbatim.
+Public interface: `approval-box harness-entries --json`, invoked through the stable executable (`<profile>/bin/approval-box`, `~/.approval-box/bin/approval-box` for BellTeam). Consumer contract: BellTeam `docs/architecture/modules/runtime/cli-registration.md`, "One writer per CLI file" (bd14, PR kitepon/BellTeam#1396), schema `bellteam.harness-entries.v1`, shape "E1 v1.1" (PR head 35c8bc23): native entries per harness, verbatim.
 
 It prints the native MCP entries, hooks and Cursor tool permissions for a host that owns the CLI files (BellTeam). The Antigravity MCP entry is available through this export for host-managed installation. `setup --no-register` keeps pairing, runtime install, client report and daemon while leaving CLI configuration to the host.
 

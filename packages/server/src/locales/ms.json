@@ -1,5 +1,8 @@
 {
  "messages": {
+  "利用者が秘密情報の入力をキャンセルしました。": "Kemasukan rahsia telah dibatalkan.",
+  "BellTeamのチャットで送信されました。": "Dihantar dalam sembang BellTeam.",
+  "BellTeamのチャットで取り消されました。": "Dibatalkan dalam sembang BellTeam.",
   "ログインしてください。": "Sila log masuk.",
   "ログインの期限が切れました。もう一度ログインしてください。": "Sesi anda telah tamat tempoh. Sila log masuk semula.",
   "ログインの手続きの期限が切れました。最初からやり直してください。": "Proses log masuk telah tamat tempoh. Sila mulakan semula.",

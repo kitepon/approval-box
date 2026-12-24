@@ -1,5 +1,8 @@
 {
  "messages": {
+  "利用者が秘密情報の入力をキャンセルしました。": "Vnos skrivnosti je bil preklican.",
+  "BellTeamのチャットで送信されました。": "Poslano v klepetu BellTeam.",
+  "BellTeamのチャットで取り消されました。": "Preklicano v klepetu BellTeam.",
   "ログインしてください。": "Prijavite se.",
   "ログインの期限が切れました。もう一度ログインしてください。": "Vaša seja je potekla. Prijavite se znova.",
   "ログインの手続きの期限が切れました。最初からやり直してください。": "Postopek prijave je potekel. Začnite znova.",

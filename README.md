@@ -16,7 +16,7 @@
 [Quick Start](#quick-start) · [Clients & Languages](#clients-and-languages) · [Architecture](#architecture) · [Self-Hosting](#self-hosting) · [Packages & Licenses](#packages-and-licenses) · [Product Page](https://kitepon.dev/en/products/approval-box/) · [BellTeam](https://bellteam.kitepon.dev/)
 
 > **Bring every AI confirmation and approval request to one inbox — answer on your phone, desktop, or browser and deliver the decision straight back to the waiting session.**
-> Works standalone with **Claude Code, Codex, Cursor, Grok, and Antigravity** (`npx -y approval-box@latest setup`), runs on a zero-PII public-key architecture (no login required to start on your parent device), and pairs with [BellTeam](https://bellteam.kitepon.dev/) to keep multi-agent lanes moving.
+> Works standalone with **Claude Code, Codex, Cursor, and Grok** (`npx -y approval-box@latest setup`; Antigravity connects through BellTeam), runs on a zero-PII public-key architecture (no login required to start on your parent device), and pairs with [BellTeam](https://bellteam.kitepon.dev/) to keep multi-agent lanes moving.
 
 Built and maintained by [Quo](https://x.com/QLyun35332) at [kitepon.dev](https://kitepon.dev/en).
 
@@ -24,14 +24,14 @@ Built and maintained by [Quo](https://x.com/QLyun35332) at [kitepon.dev](https:/
 
 ## Quick Start
 
-Connect any supported AI coding CLI (`Claude Code`, `Codex`, `Cursor`, `Grok`, or `Antigravity`, requiring Node.js `>= 20` on macOS, Windows, or Linux) in one command:
+Connect any supported AI coding CLI (`Claude Code`, `Codex`, `Cursor`, or `Grok`; `Antigravity` connects through BellTeam; requiring Node.js `>= 20` on macOS, Windows, or Linux) in one command:
 
 ```bash
 npx -y approval-box@latest setup
 ```
 
 1. **Install or open a client**: Start directly on iPhone, iPad, Mac, or Android with **no upfront account login required** (Contract `1.76`), or open the 43-locale Web client at `https://approval-box.kitepon.dev/`.
-2. **Pair your PC**: Run `npx -y approval-box@latest setup` in your terminal and scan the QR code from **Add device** (sign in with Apple or Google when linking a second device or PC).
+2. **Pair your PC**: Run `npx -y approval-box@latest setup` in your terminal and scan the QR code from **Connections → Connect an AI** in the app (sign in with Apple or Google when linking a second device or PC).
 3. **Verify end-to-end**: Ask your AI agent to run `setup_test`. Answer the test card on your device and confirm the reply lands back in the active conversation (interrupting an active run or starting a new turn when idle — zero polling).
 
 ## Clients and Languages

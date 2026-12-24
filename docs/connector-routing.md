@@ -84,7 +84,7 @@ What failed, for an MCP process that was started before the update:
 
 From 0.1.25:
 
-- The daemon is started with `liveNodeExecutable()` of the shared module: the Homebrew `opt` path when the running Node is a Homebrew versioned path, the running path when it still exists, otherwise `node` from `PATH`.
+- The daemon is started with `liveNodeExecutable()` of the shared module: the Homebrew `opt` path when the running Node is a Homebrew versioned path, the running path when it still exists, otherwise it fails with `node_runtime_unavailable` (no fall back to `PATH`; aiterm-steer-delivery 0.6.1).
 - A failed daemon start is written to `daemon.log` and to stderr with the name `DAEMON_LAUNCH_FAILED`, and the calling process keeps running.
 - The three places inside the shared module use the same lookup (0.4.6).
 

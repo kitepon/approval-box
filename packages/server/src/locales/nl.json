@@ -1,5 +1,8 @@
 {
  "messages": {
+  "利用者が秘密情報の入力をキャンセルしました。": "Het invoeren van het geheim is geannuleerd.",
+  "BellTeamのチャットで送信されました。": "Verzonden in de BellTeam-chat.",
+  "BellTeamのチャットで取り消されました。": "Geannuleerd in de BellTeam-chat.",
   "ログインしてください。": "Log in.",
   "ログインの期限が切れました。もう一度ログインしてください。": "Je sessie is verlopen. Log opnieuw in.",
   "ログインの手続きの期限が切れました。最初からやり直してください。": "Het inlogproces is verlopen. Begin opnieuw.",

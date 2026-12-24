@@ -232,12 +232,10 @@ test("他の接続の申請は見えない", async () => {
   assert.equal(other.status, 404);
 });
 
-test("セットアップ確認が済むまで課金させない（契約の無いアカウントでも確認できる）", async () => {
+test("契約の無いアカウントでもセットアップ確認を済ませられる", async () => {
   const ctx = await setup();
   ctx.entitled.delete(ctx.userId);
   const token = await paired(ctx);
-  const blocked = await ctx.call("POST", "/v1/billing/play/verify", { token: ctx.session });
-  assert.equal(blocked.json.error.code, "setup_not_verified");
   const me0 = await ctx.call("GET", "/v1/me", { token: ctx.session });
   assert.equal(me0.json.setup.verified, false);
   assert.equal(me0.json.setup.checks.length, 2);
@@ -254,10 +252,7 @@ test("セットアップ確認が済むまで課金させない（契約の無�
   assert.equal(ok.json.status, "passed");
   const me = await ctx.call("GET", "/v1/me", { token: ctx.session });
   assert.equal(me.json.setup.verified, true);
-  assert.equal(me.json.setup.checks.find((c: { client: string }) => c.client === "claude-code").status, "passed");
-  const nowAllowed = await ctx.call("POST", "/v1/billing/play/verify", { token: ctx.session });
-  assert.notEqual(nowAllowed.json.error.code, "setup_not_verified");
-});
+  assert.equal(me.json.setup.checks.find((c: { client: string }) => c.client === "claude-code").status, "passed");});
 
 test("既決の削除は未決を残す", async () => {
   const ctx = await setup();

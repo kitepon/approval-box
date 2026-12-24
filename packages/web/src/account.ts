@@ -1,5 +1,5 @@
 import { browserDevice, setAccount } from "./device.ts";
-import { showAlert } from "./dialog";
+import { showAlert, showConfirm } from "./dialog";
 import { t } from "./i18n.ts";
 import { localHistory } from "./store";
 
@@ -7,6 +7,11 @@ import { localHistory } from "./store";
 let afterSignOut: () => void = () => {};
 export const setSignOutHandler = (fn: () => void) => { afterSignOut = fn; };
 export const signedOut = () => afterSignOut();
+
+/** The logout button (設定・契約): this browser's history goes with it, so ask first. */
+export async function confirmLogout() {
+  if (await showConfirm(t("ログアウトすると、このブラウザに保存された履歴も消去されます。よろしいですか？"), t("ログアウト"))) await logout();
+}
 
 /** keys/leave: the server forgets this browser's key. Then the key and this browser's history go too. A key the server no longer knows leaves anyway. */
 export async function logout() {

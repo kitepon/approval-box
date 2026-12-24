@@ -41,7 +41,7 @@ export function History() {
             <div class="card-title">{d.title}</div>
             <div class="card-tags">
               {d.status === "cancelled"
-                ? <><span class="tag">{d.input_mode === "secret" ? t("秘密入力をキャンセルしました") : t("取り下げ")}</span>{d.cancel_reason && <span class="tag">{d.cancel_reason}</span>}</>
+                ? <><span class="tag">{d.input_mode === "secret" ? t("秘密入力をキャンセルしました") : t("取り下げ")}</span>{d.cancel_reason && <span class="tag">{d.input_mode === "secret" ? systemMessage(d.cancel_reason) : d.cancel_reason}</span>}</>
                 : <>
                     <span class="tag">{t("回答済み")}</span>
                     <span class="tag">{d.answer?.secret_submitted ? t("秘密情報を送信しました（内容は保存していません）") : d.answer?.option_id ? d.options.find((o) => o.id === d.answer!.option_id)?.label : t("文で回答")}</span>

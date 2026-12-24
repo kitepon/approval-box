@@ -4,7 +4,7 @@ Public interface since connector 0.1.35: `approval-box connection export --json`
 
 ## Stable executable and installation
 
-The product-owned executable is `<profile>/bin/approval-box`; for the default BellTeam profile it is `/home/bell/.approval-box/bin/approval-box`. Invoke that executable with argv `connection export --json`. The launcher uses `node` from the caller PATH and imports the installed versioned CLI; callers never construct a `runtime/<version>` path.
+The product-owned executable is `<profile>/bin/approval-box`; for the default BellTeam profile it is `~/.approval-box/bin/approval-box`. Invoke that executable with argv `connection export --json`. The launcher uses `node` from the caller PATH and imports the installed versioned CLI; callers never construct a `runtime/<version>` path.
 
 `approval-box install-runtime` copies the current published bundle to its versioned runtime and atomically replaces the stable executable (mode 0755). It prints the stable path, performs no network request, and does not pair, change config/hooks or start a daemon. Normal `setup` uses the same installer, so each installed release refreshes the executable. `uninstall` removes the stable launcher while retaining the existing historical-runtime policy for old conversations. To bootstrap without an existing launcher, use `npx --yes approval-box@0.1.35 install-runtime`; subsequent releases can be installed through the same published command.
 

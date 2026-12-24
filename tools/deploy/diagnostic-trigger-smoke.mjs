@@ -7,7 +7,7 @@ import {Accounts} from '/app/server/dist/accounts.js';
 import {EventHub} from '/app/server/dist/events.js';
 const db=openDb('/data/approval-box.db');
 const accounts=new Accounts(db,new EventHub(db),'off');
-const user=accounts.createUser(), token=accounts.issueSession(user,'trigger-smoke').session;
+const user=accounts.createUser(), token=(await accounts.issueSession(user,'trigger-smoke')).session;
 const base='https://approval-box.kitepon.dev/v1';
 const headers={'content-type':'application/json',authorization:`Bearer ${token}`};
 const send=body=>fetch(`${base}/diagnostics`,{method:'POST',headers,body:JSON.stringify(body)});
@@ -20,10 +20,10 @@ try {
  assert.equal((await (await send(newEvent)).json()).duplicate,true);
  assert.equal((await send({...event,diagnostic_log:newEvent.diagnostic_log})).status,409);
  for(const log of [{...newEvent.diagnostic_log,trigger:'unknown'},{...newEvent.diagnostic_log,secret:'invalid'}]) assert.equal((await send({...event,event_id:randomUUID(),diagnostic_log:log})).status,400);
- const raw=get(db,'select payload,fingerprint from diagnostics where user_id=? and event_id=?',user,newEvent.event_id);
+ const raw=get(db,'select payload,fingerprint from diagnostics where event_id=?',newEvent.event_id);
  fingerprint=raw.fingerprint;
  assert.equal(JSON.parse(raw.payload).diagnostic_log.trigger,'foreground_refresh');
- assert.equal(get(db,'select fingerprint from diagnostics where user_id=? and event_id=?',user,event.event_id).fingerprint,fingerprint);
+ assert.equal(get(db,'select fingerprint from diagnostics where event_id=?',event.event_id).fingerprint,fingerprint);
  const key=readFileSync(process.env.DIAGNOSTICS_ADMIN_KEY_FILE,'utf8').trim();
  const adminHeaders={authorization:`Bearer ${key}`,'content-type':'application/json'};
  const admin=`http://127.0.0.1:${process.env.PORT || 8787}/api/admin`;
@@ -35,7 +35,5 @@ try {
 } finally {
  const res=await fetch(`${base}/me`,{method:'DELETE',headers});assert.equal(res.status,200);
  assert.equal((await fetch(`${base}/me`,{headers})).status,401);
- assert.equal(get(db,'select count(*) n from diagnostics where user_id=?',user).n,0);
- assert.equal(get(db,'select count(*) n from diagnostic_receipts where user_id=?',user).n,0);
- db.close();console.log('Disposable account, raw events and receipts removed; session returns 401.');
+ db.close();console.log('Disposable account removed; session returns 401.');
 }

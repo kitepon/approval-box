@@ -45,7 +45,7 @@ const app = createApp({ db, accounts, decisions, events, publicUrl: "http://127.
 const server = await new Promise((resolve) => { const s = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" }, (info) => { port = info.port; resolve(s); }); });
 const serverUrl = `http://127.0.0.1:${port}`;
 const userId = accounts.createUser();
-const conn = accounts.createConnection(userId, "e2e", process.platform, [harness]);
+const conn = await accounts.createConnection(userId, "e2e", process.platform, [harness]);
 const connection = { id: conn.id, user_id: userId };
 
 // ---- コネクタの設定（未指定なら試験用フォルダへ隔離する）----
@@ -102,14 +102,14 @@ if (installed) {
 log("server", serverUrl, "project", project);
 
 // ---- 利用者の操作（アプリの代わり）----
-const openOf = () => decisions.list(userId, ["pending", "held"], 50, 0).items;
+const openOf = async () => (await decisions.list(userId, ["pending", "held"], 50, 0)).items;
 const waitFor = async (fn, ms, label) => {
   const deadline = Date.now() + ms;
-  while (Date.now() < deadline) { const v = fn(); if (v) return v; await sleep(1500); }
+  while (Date.now() < deadline) { const v = await fn(); if (v) return v; await sleep(1500); }
   log("timeout:", label);
   return null;
 };
-const waitDecision = (title, ms = 240_000) => waitFor(() => openOf().find((d) => d.title === title), ms, `申請「${title}」`);
+const waitDecision = (title, ms = 240_000) => waitFor(async () => (await openOf()).find((d) => d.title === title), ms, `申請「${title}」`);
 const answer = (d, option = d.options[0].id) => decisions.answer(userId, d.id, { option_id: option, version: d.version });
 const deliveryOf = (id) => decisions.toApi(decisions.forUser(userId, id)).delivery;
 
@@ -223,7 +223,7 @@ try {
   await waitScreen(sid, /STARTED/u, 120_000);
   await sleep(harness === "claude-code" ? 5000 : 15000);
   answer(test);
-  result.checks.setup_passed = !!(await waitFor(() => accounts.me(userId).setup.checks.find((c) => c.status === "passed"), 240_000, "セットアップ確認"));
+  result.checks.setup_passed = !!(await waitFor(async () => (await accounts.me(userId)).setup.checks.find((c) => c.status === "passed"), 240_000, "セットアップ確認"));
   result.checks.idle1 = await waitScreen(sid, new RegExp(`GOT ${test.id}`, "u"), 120_000);
   result.deliveries[test.id] = deliveryOf(test.id);
   log("setup", result.checks.setup_passed, "idle1", result.checks.idle1);

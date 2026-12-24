@@ -11,5 +11,8 @@ export const redirectOptions = (config: Config, provider: Provider): RedirectOpt
 });
 
 let configPromise: Promise<Config> | null = null;
-/** Unsigned (it is public and the sign-in page has no key yet). */
-export const loginConfig = (): Promise<Config> => (configPromise ??= fetch("/v1/auth/config").then((r) => r.json() as Promise<Config>).catch((): Config => ({})));
+/** Unsigned (it is public and the sign-in page has no key yet). A failure is not kept: the next call asks again. */
+export const loginConfig = (): Promise<Config> => (configPromise ??= fetch("/v1/auth/config").then((r) => {
+  if (!r.ok) throw new Error(`auth config ${r.status}`);
+  return r.json() as Promise<Config>;
+}).catch((error: unknown) => { configPromise = null; throw error; }));

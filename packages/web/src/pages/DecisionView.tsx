@@ -241,7 +241,7 @@ export function DecisionView({ id }: { id: string }) {
           {d.input_mode !== "secret" && <button class="ghost copy" onClick={copyResume}>{copied ? t("コピーしました") : t("再開の一言をコピー")}</button>}
         </div>
       )}
-      {d.status === "cancelled" && <div class="result"><strong>{d.input_mode === "secret" ? t("秘密入力をキャンセルしました") : t("AIが取り下げました")}</strong>{d.cancel_reason && <div>{d.cancel_reason}</div>}</div>}
+      {d.status === "cancelled" && <div class="result"><strong>{d.input_mode === "secret" ? t("秘密入力をキャンセルしました") : t("AIが取り下げました")}</strong>{d.cancel_reason && <div>{d.input_mode === "secret" ? systemMessage(d.cancel_reason) : d.cancel_reason}</div>}</div>}
 
 
       <details class="history">

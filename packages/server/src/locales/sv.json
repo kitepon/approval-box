@@ -1,5 +1,8 @@
 {
  "messages": {
+  "利用者が秘密情報の入力をキャンセルしました。": "Inmatningen av hemligheten avbröts.",
+  "BellTeamのチャットで送信されました。": "Skickat i BellTeam-chatten.",
+  "BellTeamのチャットで取り消されました。": "Avbrutet i BellTeam-chatten.",
   "ログインしてください。": "Logga in.",
   "ログインの期限が切れました。もう一度ログインしてください。": "Din session har gått ut. Logga in igen.",
   "ログインの手続きの期限が切れました。最初からやり直してください。": "Tiden för inloggningen har gått ut. Börja om.",

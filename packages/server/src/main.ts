@@ -96,7 +96,7 @@ let apnsSend: Apns["send"] | undefined;
 const apnsItem = moduleItem("AUTH_ITEM_APNS", "approvalbox-apns");
 const apnsSigner: Signer | undefined = !(env.APNS_KEY_ID && env.APNS_TEAM_ID) ? undefined : apnsItem ? moduleSigner(authSocket, apnsItem) : apnsKey ? keySigner(createPrivateKey(apnsKey), "ES256") : undefined; // 環境の鍵が読めなければ、今まで通りここで止まる
 if (apnsSigner && env.APNS_KEY_ID && env.APNS_TEAM_ID) {
-  const apns = new Apns({ sign: apnsSigner, keyId: env.APNS_KEY_ID, teamId: env.APNS_TEAM_ID, topic: env.APNS_TOPIC ?? "dev.kitepon.approvalbox" });
+  const apns = new Apns({ sign: apnsSigner, keyId: env.APNS_KEY_ID, teamId: env.APNS_TEAM_ID, topic: env.APNS_TOPIC || "dev.kitepon.approvalbox" });
   console.log(`approval-box-server: iPhoneへの通知を送ります（key ${env.APNS_KEY_ID}${apnsItem ? "、署名は認証モジュール" : ""}）`);
   apnsSend = apns.send;
 }
@@ -133,6 +133,7 @@ if (play) console.log("approval-box-server: Google Playでの契約を受け付�
 const fcmProject = (env.FCM_PROJECT_ID ?? "").trim();
 const fcm = fcmProject && playSigning ? new Fcm({ projectId: fcmProject, serviceAccount: playSigning }) : undefined;
 if (fcm) console.log(`approval-box-server: Androidへの通知を送ります（project ${fcmProject}）`);
+else if (fcmProject) console.error("approval-box-server: FCM_PROJECT_ID はありますが署名の鍵（PLAY_CLIENT_EMAIL と PLAY_PRIVATE_KEY か認証モジュール）がありません。Androidへの通知は送りません。");
 if (apnsSend || fcm) new Notifier(db, events, { ...(apnsSend ? { apns: apnsSend } : {}), ...(fcm ? { fcm: fcm.send } : {}) });
 // 答えを call-bridge の通話で届ける接続（GrokBotなど）。認証モジュールの項目が無く、ヘッダーのファイル（Authorization など）も読めなければ使わない。
 const callBridgeIds = (env.CALL_BRIDGE_CONNECTIONS ?? "").split(",").map((s) => s.trim()).filter(Boolean);

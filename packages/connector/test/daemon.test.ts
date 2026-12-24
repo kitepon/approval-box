@@ -38,8 +38,8 @@ test("配送デーモンを起こすnode: 更新で消える場所ではなく�
   assert.equal(daemonNode(cellar, file => file === opt || file === cellar), opt);
   // それ以外で実体があれば、そのまま使う
   assert.equal(daemonNode("/usr/bin/node", () => true), "/usr/bin/node");
-  // 実体が消えていて代わりも無ければ、PATHから探させる
-  assert.equal(daemonNode("/gone/bin/node", () => false), "node");
+  // 実体が消えていて代わりも無ければ、PATH任せにせず名前付きで失敗する（ensureDaemon が1行で知らせる）
+  assert.throws(() => daemonNode("/gone/bin/node", () => false), /node_runtime_unavailable|node/i);
 });
 
 test("受け口の有無: 閉じた印、結んだprocess、起動し直した同じ会話の待機で決める", t => {

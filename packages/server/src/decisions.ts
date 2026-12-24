@@ -4,7 +4,8 @@ import { type Attachment, MAX_ANSWER_BYTES, MAX_PER_ANSWER, attachmentMeta, form
 import { type Db, all, get, run, tx } from "./db.ts";
 import { PURGE_CAP_MS, isOperationalDeliveryDetail, vaultOf } from "./seal.ts";
 import { checkDecisionQuality, formatQualityRejection, titleClarityWarning } from "./decision-quality.ts";
-import { ApiError } from "./errors.ts";
+import { ApiError, fixedErrorTranslation } from "./errors.ts";
+import type { Locale } from "./locales.ts";
 import type { EventHub } from "./events.ts";
 import { decisionId, hash, normalizeTitle, now, secret, testCode, uuid } from "./ids.ts";
 
@@ -148,6 +149,8 @@ function compareDeadlines(a: string | null, b: string | null) {
   const fractionB = (b.match(/\.(\d+)/)?.[1] ?? "").replace(/0+$/, "");
   return fractionA < fractionB ? -1 : fractionA > fractionB ? 1 : 0;
 }
+
+const localized = (message: string, locale: Locale) => fixedErrorTranslation(message, locale) ?? message;
 
 export class Decisions {
   private readonly db: Db;
@@ -378,9 +381,9 @@ export class Decisions {
     return { items: await Promise.all(page.map((row) => this.view(row))), ...(next ? { next_cursor: next } : {}) };
   }
 
-  async answer(userId: string, id: string, body: z.infer<typeof answerSchema>) {
+  async answer(userId: string, id: string, body: z.infer<typeof answerSchema>, locale: Locale = "ja") {
     this.vault.assertReady();
-    if (body.secret !== undefined || body.secret_cancelled || this.forUser(userId, id).input_mode === "secret") return this.answerSecret(userId, id, body);
+    if (body.secret !== undefined || body.secret_cancelled || this.forUser(userId, id).input_mode === "secret") return this.answerSecret(userId, id, body, locale);
     const answered = await this.change(() => this.forUser(userId, id), async (row) => {
       this.assertOpen(row, "user");
       if (row.version !== body.version) throw new ApiError("conflict", "AIが内容を直したか、別の画面で答えが出ています。最新の内容を確かめてください。", { decision: this.toApi(row) });
@@ -438,7 +441,7 @@ export class Decisions {
   }
 
   /** The user submits (sealed into secret_handoffs only) or cancels a secret card. The decision, history, events and the idempotent reply never hold the value. */
-  private async answerSecret(userId: string, id: string, body: z.infer<typeof answerSchema>) {
+  private async answerSecret(userId: string, id: string, body: z.infer<typeof answerSchema>, locale: Locale) {
     const cancelled = body.secret_cancelled === true;
     const updated = await this.change(() => this.forUser(userId, id), async (row) => {
       if (row.input_mode !== "secret") throw new ApiError("validation_failed", "この申請は秘密入力ではありません。");
@@ -447,7 +450,7 @@ export class Decisions {
       if (row.version !== body.version) throw new ApiError("conflict", "AIが内容を直したか、別の画面で答えが出ています。最新の内容を確かめてください。", { decision: this.toApi(row) });
       const set = row.sealed_set ?? row.user_id;
       if (cancelled) {
-        const reason = "利用者が秘密情報の入力をキャンセルしました。";
+        const reason = localized("利用者が秘密情報の入力をキャンセルしました。", locale);
         return { set, cipher: null, note: await this.sealNote(set, row.id, reason), sealed: await this.sealContent(set, row.id, { ...this.content(row), cancel_reason: reason }) };
       }
       const answer: Answer = { secret_submitted: true, answered_at: now() };
@@ -496,7 +499,11 @@ export class Decisions {
     const row = this.forConnection(conn, id);
     if (row.input_mode !== "secret") throw new ApiError("forbidden", "この操作は秘密入力の申請だけに使えます。");
     run(this.db, "delete from secret_handoffs where decision_id = ?", id);
-    if (OPEN.includes(row.status)) await this.cancel(conn, id, reason === "submitted_externally" ? "BellTeamのチャットで送信されました。" : "BellTeamのチャットで取り消されました。");
+    if (OPEN.includes(row.status)) {
+      // The user reads this reason; the request comes from BellTeam, so their device's language decides.
+      const locale = get<{ locale: Locale }>(this.db, "select locale from devices where user_id = ? order by rowid desc limit 1", row.user_id)?.locale ?? "ja";
+      await this.cancel(conn, id, localized(reason === "submitted_externally" ? "BellTeamのチャットで送信されました。" : "BellTeamのチャットで取り消されました。", locale));
+    }
     return this.view(this.forConnection(conn, id));
   }
 
@@ -821,34 +828,6 @@ export class Decisions {
     return this.toAi(cancelled);
   }
 
-  /** The server ends an open request (no contract). The AI learns it when it next reads the request. */
-  private async cancelByServer(load: () => Stored, reason: string) {
-    await this.change(load, async (row) => {
-      if (!OPEN.includes(row.status)) return null;
-      const set = row.sealed_set ?? row.user_id;
-      return { set, sealed: await this.sealContent(set, row.id, { ...this.content(row), cancel_reason: reason }), note: await this.sealNote(set, row.id, reason) };
-    }, (row, p) => {
-      if (!p || !OPEN.includes(row.status)) return;
-      const at = now();
-      run(this.db, "update decisions set status = 'cancelled', decided_at = ?, purge_by = ?, updated_at = ?, version = version + 1 where id = ?", at, capFrom(at), at, row.id);
-      run(this.db, "delete from secret_handoffs where decision_id = ?", row.id);
-      this.writeContent(row.id, p.set, p.sealed);
-      run(this.db, "delete from attachments where decision_id = ? and position is null", row.id);
-      this.history(row.id, "cancelled", "ai", p.note);
-      if (row.test) run(this.db, "update setup_checks set status = 'untested', decision_id = null where decision_id = ?", row.id);
-      this.changed(this.row(row.id)!, "cancelled");
-    });
-  }
-
-  /** 契約が無くなったアカウントの、待っている申請（セットアップ確認以外）を取り下げる。共有ライブラリの onNone から呼ぶ。失敗は記録だけ（次の onNone か期限で終わる）。 */
-  endForNoContract(userId: string): Promise<void> {
-    return (async () => {
-      for (const { id } of all<{ id: string }>(this.db, "select id from decisions where user_id = ? and test = 0 and status in ('pending', 'held')", userId)) {
-        await this.cancelByServer(() => this.forUser(userId, id), "subscription_expired");
-      }
-    })().catch((error: unknown) => console.error(`approval-box-server: end_for_no_contract_failed ${error instanceof ApiError ? error.code : "error"}`));
-  }
-
   async aiView(conn: Connection, id: string, routeChannel?: string) {
     return this.toAi(await this.open(this.forConnection(conn, id)), routeChannel);
   }
@@ -911,13 +890,14 @@ export class Decisions {
     return all<{ id: string }>(this.db, "select id from decisions where connection_id = ? and status = 'answered' and delivery = 'waiting' and delivery_detail = 'sending'", connectionId).map((r) => r.id);
   }
 
-  async reportDelivery(conn: Connection, id: string, state: "delivered" | "unknown" | "failed", detail?: string) {
+  async reportDelivery(conn: Connection, id: string, state: "delivered" | "unknown" | "failed", detail?: string, record: () => void = () => {}) {
     const peek = this.forConnection(conn, id);
-    if (peek.status !== "answered" || peek.delivery !== "waiting") return { decision_id: id, delivery: peek.delivery };
+    if (peek.status !== "answered" || peek.delivery !== "waiting") { record(); return { decision_id: id, delivery: peek.delivery }; }
     const sealedDetail = detail === undefined || detail === null ? null
       : isOperationalDeliveryDetail(detail) ? detail
       : await this.vault.seal(peek.sealed_set ?? peek.user_id, `${peek.id}|delivery_detail`, detail);
     return tx(this.db, () => {
+      record();
       const row = this.forConnection(conn, id);
       if (row.status !== "answered" || row.delivery !== "waiting") return { decision_id: id, delivery: row.delivery };
       // 届いたか確かめられない配送と、届けられなかった配送は、どちらも利用者には「届いたか不明」として見せる。

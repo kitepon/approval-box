@@ -160,8 +160,8 @@ export async function startDaemonPeerChannel(config: { server: string; token: st
 }
 
 /**
- * 引き継ぎ（peer-channel 契約 5.4 carry-over, 0.7.0、旦那 2026-11-28「既にQRで繋がってるのだから。再度やるのはあり得ない。」）:
- * 製品のペアリングで既につないだ接続が、鍵をまだ持たない時、読み取りなしで新しい道の鍵を結ぶ。旦那の端末（親）が自分で認めるまで待つ。
+ * 引き継ぎ（peer-channel 契約 5.4 carry-over, 0.7.0、Owner 2026-11-28「既にQRで繋がってるのだから。再度やるのはあり得ない。」）:
+ * 製品のペアリングで既につないだ接続が、鍵をまだ持たない時、読み取りなしで新しい道の鍵を結ぶ。親端末が自分で認めるまで待つ。
  * サーバーが peer_channel を出していない時、/v1 の接続、サーバーが引き継ぎを出していない（carry_off）時は偽（今の道のまま）。
  */
 async function carryIfOffered(config: { server: string; token: string }, log: (message: string) => void): Promise<boolean> {
@@ -171,7 +171,7 @@ async function carryIfOffered(config: { server: string; token: string }, log: (m
   const { carryConnection } = await import("@kitepon/peer-channel/pairing");
   const { newKeys, saveKeys } = await import("./pc-keys.ts");
   const fresh = await newKeys();
-  log("前につないだ接続を、新しい道へ引き継ぎます（旦那の端末が認めるまで待ちます）");
+  log("前につないだ接続を、新しい道へ引き継ぎます（親端末が認めるまで待ちます）");
   try {
     const admission = await carryConnection(fresh.keys, { server: { url: config.server, headers: { authorization: `Bearer ${config.token}` } }, connectionId: info.connection_id, label: readConfig()?.device_name ?? hostname() });
     saveKeys(fresh.saved); // 認められてから置く（結び直しと同じ）

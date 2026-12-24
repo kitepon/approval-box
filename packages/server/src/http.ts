@@ -414,7 +414,7 @@ export function createApp(services: Services, options: { staticHandler?: (c: Con
   });
   v1.post("/decisions/:id/answer", async (c) => {
     const input = await body(c, answerSchema);
-    const res = await idempotent(c, services, c.get("userId"), () => decisions.answer(c.get("userId"), c.req.param("id"), input));
+    const res = await idempotent(c, services, c.get("userId"), () => decisions.answer(c.get("userId"), c.req.param("id"), input, requestLocale(c.req.header("Accept-Language"))));
     sweep();
     return res;
   });

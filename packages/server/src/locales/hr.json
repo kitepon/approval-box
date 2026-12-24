@@ -1,5 +1,8 @@
 {
  "messages": {
+  "利用者が秘密情報の入力をキャンセルしました。": "Unos tajnog podatka je otkazan.",
+  "BellTeamのチャットで送信されました。": "Poslano u BellTeam razgovoru.",
+  "BellTeamのチャットで取り消されました。": "Otkazano u BellTeam razgovoru.",
   "ログインしてください。": "Prijavite se.",
   "ログインの期限が切れました。もう一度ログインしてください。": "Vaša je sesija istekla. Prijavite se ponovno.",
   "ログインの手続きの期限が切れました。最初からやり直してください。": "Postupak prijave je istekao. Počnite ispočetka.",

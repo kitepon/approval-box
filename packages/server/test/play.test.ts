@@ -151,11 +151,8 @@ test("Play: 別のアカウントの印が付いた購入・別のアカウン�
   assert.equal(t.acks.length, 0);
 });
 
-test("Play: 本物の購入は確認の前に受け付けず、試験用購入（testPurchase）は関門を通す", async () => {
+test("Play: 試験用購入（testPurchase）は契約中になる", async () => {
   const t = await setup();
-  t.subs.set("tok_1", t.sub());
-  assert.equal((await t.verifyCall()).json.error.code, "setup_not_verified");
-  assert.equal(t.acks.length, 0);
   t.subs.set("tok_2", t.sub({ testPurchase: {} }));
   const res = await t.verifyCall("tok_2");
   assert.equal(res.status, 200);
@@ -274,9 +271,8 @@ test("Play: サービスアカウントの鍵が使えない時は購入を受�
   assert.equal((await t.me()).plan, "expired");
 });
 
-test("Play: 設定が無いサーバーでは、購入の窓口も通知も404（購入は確認前の関門が先）", async () => {
+test("Play: 設定が無いサーバーでは、購入の窓口も通知も404", async () => {
   const t = await setup({ play: false });
-  assert.equal((await t.verifyCall()).json.error.code, "setup_not_verified");
   t.verified();
   assert.equal((await t.verifyCall()).status, 404);
   assert.equal((await t.notify(t.event())).status, 404);

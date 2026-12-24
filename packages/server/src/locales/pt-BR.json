@@ -1,5 +1,8 @@
 {
  "messages": {
+  "利用者が秘密情報の入力をキャンセルしました。": "A inserção do segredo foi cancelada.",
+  "BellTeamのチャットで送信されました。": "Enviado no chat do BellTeam.",
+  "BellTeamのチャットで取り消されました。": "Cancelado no chat do BellTeam.",
   "ログインしてください。": "Faça login.",
   "ログインの期限が切れました。もう一度ログインしてください。": "Sua sessão expirou. Faça login novamente.",
   "ログインの手続きの期限が切れました。最初からやり直してください。": "O processo de login expirou. Comece novamente.",

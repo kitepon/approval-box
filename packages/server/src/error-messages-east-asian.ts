@@ -75,6 +75,9 @@ export const errorMessagesKo: Record<string, string> = {
   "App Storeの照合は設定されていません。": "App Store 검증이 설정되지 않았습니다.",
   "消せるのは履歴（回答済み・取り下げ）だけです（status=answered,cancelled）。": "처리 완료 요청만 삭제할 수 있습니다(status=answered,cancelled).",
   "Idempotency-Key が要ります。": "Idempotency-Key가 필요합니다.",
+  "利用者が秘密情報の入力をキャンセルしました。": "사용자가 비밀 정보 입력을 취소했습니다.",
+  "BellTeamのチャットで送信されました。": "BellTeam 채팅에서 전송되었습니다.",
+  "BellTeamのチャットで取り消されました。": "BellTeam 채팅에서 취소되었습니다.",
   "課金の受付はまだ準備中です。": "결제는 아직 지원하지 않습니다.",
   "そのAPIはありません。": "해당 API가 없습니다.",
   "画像のbase64が正しくありません。": "이미지 base64 데이터가 올바르지 않습니다."
@@ -156,6 +159,9 @@ export const errorMessagesHans: Record<string, string> = {
   "App Storeの照合は設定されていません。": "尚未配置App Store验证。",
   "消せるのは履歴（回答済み・取り下げ）だけです（status=answered,cancelled）。": "只能删除已处理的请求（status=answered,cancelled）。",
   "Idempotency-Key が要ります。": "需要Idempotency-Key。",
+  "利用者が秘密情報の入力をキャンセルしました。": "用户取消了机密信息的输入。",
+  "BellTeamのチャットで送信されました。": "已在 BellTeam 聊天中发送。",
+  "BellTeamのチャットで取り消されました。": "已在 BellTeam 聊天中取消。",
   "課金の受付はまだ準備中です。": "付费功能尚未开放。",
   "そのAPIはありません。": "API端点不存在。",
   "画像のbase64が正しくありません。": "图片base64数据无效。"
@@ -237,6 +243,9 @@ export const errorMessagesHant: Record<string, string> = {
   "App Storeの照合は設定されていません。": "尚未設定App Store驗證。",
   "消せるのは履歴（回答済み・取り下げ）だけです（status=answered,cancelled）。": "只能刪除已處理的請求（status=answered,cancelled）。",
   "Idempotency-Key が要ります。": "需要Idempotency-Key。",
+  "利用者が秘密情報の入力をキャンセルしました。": "使用者取消了機密資訊的輸入。",
+  "BellTeamのチャットで送信されました。": "已在 BellTeam 聊天中傳送。",
+  "BellTeamのチャットで取り消されました。": "已在 BellTeam 聊天中取消。",
   "課金の受付はまだ準備中です。": "付費功能尚未開放。",
   "そのAPIはありません。": "API端點不存在。",
   "画像のbase64が正しくありません。": "圖片base64資料無效。"

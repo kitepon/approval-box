@@ -88,11 +88,8 @@ test("App Store: Sandboxの購入は確認前でも受け付け、署名を確�
   assert.ok(res.json.expires_at > new Date().toISOString());
 });
 
-test("App Store: 本番の購入はセットアップ確認の後だけ。署名の違う取引・他人の取引・知らない商品は断る", async () => {
+test("App Store: 署名の違う取引・他人の取引・知らない商品は断る", async () => {
   const t = await setup();
-  const prod = await t.call("POST", "/v1/billing/appstore/verify", { jws: t.sign(t.transaction({ environment: "Production", appAppleId: 6818175213 })) });
-  assert.equal(prod.json.error.code, "setup_not_verified");
-
   const forged = t.sign(t.transaction()).split(".");
   const tampered = `${forged[0]}.${Buffer.from(JSON.stringify({ ...t.transaction(), expiresDate: Date.now() + 9e12 })).toString("base64url")}.${forged[2]}`;
   assert.equal((await t.call("POST", "/v1/billing/appstore/verify", { jws: tampered })).json.error.code, "validation_failed");

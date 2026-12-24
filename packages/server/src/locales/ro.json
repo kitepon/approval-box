@@ -1,5 +1,8 @@
 {
  "messages": {
+  "利用者が秘密情報の入力をキャンセルしました。": "Introducerea secretului a fost anulată.",
+  "BellTeamのチャットで送信されました。": "Trimis în chatul BellTeam.",
+  "BellTeamのチャットで取り消されました。": "Anulat în chatul BellTeam.",
   "ログインしてください。": "Vă rugăm să vă autentificați.",
   "ログインの期限が切れました。もう一度ログインしてください。": "Sesiunea a expirat. Autentificați-vă din nou.",
   "ログインの手続きの期限が切れました。最初からやり直してください。": "Procesul de autentificare a expirat. Începeți din nou.",

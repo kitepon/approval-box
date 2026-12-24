@@ -341,8 +341,9 @@ export async function runMcp() {
         const channelId = await channelFor(harness, clientName, request.params._meta);
         const decision = await api.call("POST", `/decisions/${encodeURIComponent(String(args.decision_id))}/resume`, { channel_id: channelId, harness });
         lastChannel = channelId;
-        const head = decision.answer_text ? String(decision.answer_text) : `再開しました: ${named(decision)}。${ARRIVAL}`;
-        return announced(`${head}${decision.answer_text ? "" : receiveGuide(harness, channelId)}`, decision, channelId);
+        const settled = decision.content_removed ? decision.message : decision.answer_text;
+        const head = settled ? String(settled) : `再開しました: ${named(decision)}。${ARRIVAL}`;
+        return announced(`${head}${settled ? "" : receiveGuide(harness, channelId)}`, decision, channelId);
       }
       if (name === "cancel_decision") {
         const decision = await api.call("POST", `/decisions/${encodeURIComponent(String(args.decision_id))}/cancel`, { reason: args.reason });
@@ -352,7 +353,7 @@ export async function runMcp() {
         const id = encodeURIComponent(String(args.decision_id));
         let decision = await api.call("GET", `/decisions/${id}${channelQuery}`);
         if (decision.status === "answered" && decision.delivery === "waiting") decision = await api.call("POST", `/decisions/${id}/fetched`);
-        const head = decision.answer_text ? String(decision.answer_text) : `${decision.decision_id}「${decision.title}」 status=${decision.status}（まだ答えはありません。届くまで待って呼び直さないでください）`;
+        const head = decision.content_removed ? String(decision.message) : decision.answer_text ? String(decision.answer_text) : `${decision.decision_id}「${decision.title}」 status=${decision.status}（まだ答えはありません。届くまで待って呼び直さないでください）`;
         return text(`${head}\n\n${JSON.stringify(decision)}`, decision);
       }
       if (name === "get_attachment") {

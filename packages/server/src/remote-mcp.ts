@@ -193,7 +193,7 @@ function buildServer(conn: Connection, accounts: Accounts, decisions: Decisions,
         // 答えを取ったら、自動の配送はもう要らない（二重に届けない）。
         if (row.status === "answered" && row.delivery === "waiting") decisions.markFetched(row);
         const decision = await decisions.aiRead(conn, row.id);
-        const head = decision.answer_text ? String(decision.answer_text) : `${decision.decision_id}「${decision.title}」 status=${decision.status}（まだ答えはありません）`;
+        const head = "message" in decision ? String(decision.message) : decision.answer_text ? String(decision.answer_text) : `${decision.decision_id}「${decision.title}」 status=${decision.status}（まだ答えはありません）`;
         return result(`${head}\n\n${JSON.stringify(decision)}`, decision);
       }
       if (name === "upload_request_image") {

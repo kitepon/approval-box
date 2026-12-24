@@ -35,7 +35,7 @@ v0.53（開発候補）: login-billing 0.29.3 の契約 1.66 §11.13 に沿い�
 
 2026-11-19 v0.41（追加のみ）: ブラウザで始めるログインを、AppleだけでなくGoogleにも広げ、戻り先に任意の `redirect_uri`（RFC 8252 §7.3 のループバック）を足した。Linuxデスクトップ版が、システムのブラウザでAppleかGoogleにログインし、アプリが待ち受ける `http://127.0.0.1:<ポート>/…` か `http://[::1]:<ポート>/…` へ戻る。`POST /auth/google/web/start` と `POST /auth/google/callback` を追加し、`POST /auth/apple/web/start` に任意の `redirect_uri` を足した。`redirect_uri` を送らなければ、今までと同じく `approvalbox://auth/<provider>` へ戻る（Androidは変わらない）。戻り先はサーバーが開始時に保存した値だけで、callbackのリクエストからは決めない。`POST /auth/link` は変わらない。既存の形・既存クライアントは変わらない。
 
-2026-11-19 v0.40（追加のみ）: Google Playでの契約。`POST /billing/play/verify` を実装し（これまでは呼ぶと500）、サーバー間の `POST /v1/play/notifications`（Pub/Sub push、OIDCで確かめる）を足した（契約は[billing-play.md](billing-play.md)）。照合はGoogleのAPIから読み直し、`obfuscatedExternalAccountId` が自分の `user_id` でなければ409 `conflict`、知らない商品・Googleが知らない購入トークンは400 `validation_failed`、本物の購入で確認前は409 `setup_not_verified`（試験用購入 `testPurchase` は関門を通す）。承認（acknowledge）はサーバーが行う。`/me` の `store` に `google_play` が出る。Playの設定が無いサーバーは404 `not_found`（確認前の関門が先）。契約は1アカウントに1つで、App Store・Stripe・Google Playの記録から期末の遅い方が決める。既存の形・既存クライアントは変わらない。
+2026-11-19 v0.40（追加のみ）: Google Playでの契約。`POST /billing/play/verify` を実装し（これまでは呼ぶと500）、サーバー間の `POST /v1/play/notifications`（Pub/Sub push、OIDCで確かめる）を足した。照合はGoogleのAPIから読み直し、`obfuscatedExternalAccountId` が自分の `user_id` でなければ409 `conflict`、知らない商品・Googleが知らない購入トークンは400 `validation_failed`、本物の購入で確認前は409 `setup_not_verified`（試験用購入 `testPurchase` は関門を通す）。承認（acknowledge）はサーバーが行う。`/me` の `store` に `google_play` が出る。Playの設定が無いサーバーは404 `not_found`（確認前の関門が先）。契約は1アカウントに1つで、App Store・Stripe・Google Playの記録から期末の遅い方が決める。既存の形・既存クライアントは変わらない。
 
 2026-11-15 v0.39（追加のみ）: Stripeでの契約（Web・Windows・Linuxの利用者向け）。`POST /billing/stripe/checkout`・`/portal` と、サーバー間の `POST /v1/stripe/webhook` を実装した（契約は[billing.md](billing.md)）。`/me` の `store` は `web`（変更なし）。Stripeを売れるサーバーだけ `/me` に `web_billing: true` が付く（任意・追加）。契約は1アカウントに1つで、App StoreとStripeの記録から期末の遅い方が `plan`・`expires_at`・`store` を決める。解約しても期末までは `active`。購入の窓口が無い・登録クライアント（BellTeam）のsessionからは決済を始められない（403）。`DELETE /me` はStripeの契約を先に止め、止められなければ削除しない。既存の形・既存クライアントは変わらない。
 
@@ -88,29 +88,10 @@ v0.10: 製品名を Approval Box に決定（契約の中身は v0.9 と同じ�
 
 ## 認証
 
-- 全リクエストに `Authorization: Bearer <session>`。
-- session の取得:
-  - iOS・Web: `POST /auth/apple` `{ identity_token }`
-  - Android・Web: `POST /auth/google` `{ id_token }`（Sign in with Google）
-  - 応答 `{ session, expires_at, user: { id } }`。
-  - ログインは「Googleでログイン」と「Appleでログイン」だけ（クオの裁定）。Web版・iPhone・Androidのどれにも並べる。ログイン用のURL・コード・パスワードは無い。
-  - 同じIDなら、どの画面から入っても同じアカウント。違うIDなら別のアカウント（GoogleとAppleを別々に使えば別アカウント）。IDを結ぶ・外す・アカウントをまとめる操作は無い。Bearerを付けて呼んでも結ばない。
-  - `POST /auth/apple` `{ identity_token, nonce? }`: Appleの公開鍵で確かめる（aud はアプリの Bundle ID `dev.kitepon.approvalbox`、Web版は Services ID `dev.kitepon.approvalbox.web`）。
-  - `POST /auth/google` `{ id_token, nonce? }`: Googleの公開鍵で確かめる（aud は Web・iOS・Android の OAuthクライアントID）。
-  - nonce は送った時だけ照合する（生の値・SHA-256のどちらでもよい）。初めてのIDなら新しいアカウントを作る。
-  - `GET /auth/config`（Bearer不要）→ `{ google_client_id?, apple_services_id?, library_login }`。Web版のボタン用。無いものはボタンを出さない。`library_login`（v0.47）は、サーバーがライブラリを使う設定の時だけ `true`。`true` の時、Web版はApple・Googleのボタンを出さず、ライブラリのQRログイン（`/auth/v1`）だけを出す。項目が無い（古いサーバー）時は `false` と同じ。
-  - `/me` の `login` は `"apple" | "google" | null`（null は廃止した入口で作った古いアカウント）。
-  - サーバーが受け先を設定していなければ 400 `validation_failed`（自分で立てたサーバー）。
-  - **ブラウザで始めるAppleとGoogleのログイン（AndroidのCustom Tabs・Linuxデスクトップ版のシステムのブラウザ）**。BearerもsessionもURLに載せない。`<provider>` は `apple` か `google`。
-    1. アプリが `code_verifier`（43〜128文字のランダムなbase64url）を作り、`code_challenge = base64url(SHA-256(code_verifier))` を求める。
-    2. `POST /auth/<provider>/web/start` `{ code_challenge, code_challenge_method: "S256", redirect_uri? }` → `{ authorization_url, state, expires_at }`（10分）。Googleは `webLogin.google_client_id`、Appleは `apple_services_id` が設定されたサーバーだけで使える（無ければ400 `validation_failed`）。`redirect_uri` は後述。
-    3. アプリは `authorization_url` をCustom Tabs（デスクトップはシステムのブラウザ）で開き、`state` を覚えておく。
-    4. 提供元は結果を `https://<host>/auth/<provider>/callback` へform_postする。サーバーはid_token（aud はAppleならServices ID・Googleなら `google_client_id`、nonce はサーバーが入れた値）を確かめ、戻り先へ303で戻す。戻り先は、成功なら `?code=kll_…&state=…`、失敗なら `?error=<code>&state=…` を付けたもの。`<code>` は `cancelled`（利用者が取り消した）・`apple_error` または `google_error`（提供元の失敗）・`unauthorized`（期限切れ・照合失敗・開始した提供元と違うcallback）。
-    5. アプリは戻った `state` が覚えたものと同じか確かめる。そのうえで `POST /auth/link` `{ code, code_verifier }`（両方必須）で session に替える。この code は、始めたアプリの `code_verifier` と合う時だけ、一度だけ使える（15分）。利用者が手で入れるものではない。
-    - 戻り先は、開始時の `redirect_uri` で決まる。送らなければ `approvalbox://auth/<provider>`、つまり `approvalbox://auth/apple` か `approvalbox://auth/google`（Androidのintent filterで受ける。今までと同じ）。
-    - `redirect_uri`（任意）を送ると、戻り先はそのループバックのURLになる。条件は全部満たす必要がある。`http:` で、ホスト名がちょうど `127.0.0.1` か `[::1]`（`localhost`・他のホスト・`https:`・他のscheme（`javascript:` など）は不可）、1024〜65535のポートを明示、ユーザー名・パスワードなし、クエリなし、フラグメントなし、パスあり（省略した `/` は可）。満たさなければ、開始の時点で400 `validation_failed`。デスクトップ版はこの形で、使っていないポートを選んで待ち受けてから開始する。
-    - 戻り先は、サーバーが開始時に `state` へ結んで保存した値だけで決める。callbackのリクエスト（フォームやヘッダ）の値は使わない。`state` が未知・期限切れ・別の提供元のものなら、ループバックへは戻さず `approvalbox://auth/<provider>?error=unauthorized&state=…` になる。取り消し・提供元のエラーの戻りも、保存した戻り先へ行く（flowは消費しない）。
-    - 一つの `state` は、始めた提供元のcallbackでだけ使える。AppleのflowをGoogleのcallbackへ（またはその逆に）送っても、flowは消費されず、`unauthorized` で戻る。
+- 端末（iPhone・iPad・Mac・Android・Linux・Web版）は、login-billing の端末の鍵で署名した要求を送る（下の「端末の鍵（keys）」）。
+- AI（コネクタ・リモートMCP）は接続トークン、BellTeam は client session を `Authorization: Bearer` で送る。
+- `GET /auth/config`（認証不要）→ `{ google_client_id?, apple_services_id?, library_login }`。Web版のサインインボタン用。無いものはボタンを出さない。
+- 公開サーバーでは、旧い個人識別子の入口（`/auth/apple`・`/auth/google`・`/auth/link`・ブラウザで始めるログイン）は 410 `gone` を返す。
 - 運用確認用の `admin session <既存user_id>` は、通常の新規登録・ログインの代わりに使わない。`admin create-user` は廃止済み。
 - 401 `unauthorized` を受けたらsessionを捨ててログインへ戻す。
 - **端末の鍵（keys）**（login-billing の鍵穴。ライブラリの wire をそのまま置く。本文は16KBまで、接続元ごとに1分30回まで、超えたら413・429）。全て `POST`、署名つきの要求（`Login-Billing-Key: v1 k=… t=… n=… s=…`）:
@@ -285,8 +266,6 @@ Attachment {
 
 ## セットアップ確認
 
-確認が済むまで購入の画面を出さない（クオの裁定）。
-
 - `/me` の `setup`:
 ```
 setup: {
@@ -304,7 +283,7 @@ setup: {
 ```
 - 流れ: 利用者がAIに「Approval Boxのsetup_testを実行して」と言う → AIが `setup_test` を呼ぶ → 試しの申請が届く（`source.test: true`、check は `waiting_answer`） → 利用者が答える（`waiting_ai`） → AIが届いた確認コードを返す（`passed`）。
 - 試しの申請はふつうの申請と同じ画面で答える。カードに「テスト」の印を付ける。
-- check が変わるたびに `/events` に `setup.updated`、プッシュは音なしで `{ type: "setup.updated" }` を送る。
+- check が変わるたびに `/events` に `setup.updated` を送る。
 - 購入の関門（2026-12-09 オーナー裁定 K-D24ZBW で廃止）: `setup.verified=false` でも購入・利用開始を止めない。`login-billing` 契約 1.75 Pattern 1 に従い、初回画面から1タップで App Store / Google Play の契約確認・購入へ進み、未紐付け鍵で開始する（両ストアとも1か月の無料期間あり）。
 - 接続テストは開始後いつでも使える。「接続」画面にAIごとの状態（status・tested_at）と「テストする」を置く。押したら「AIに『Approval Boxのsetup_testを実行して』と言ってください」を出し、`setup.updated` で結果を待つ。アプリからAIを起こすAPIは無い（テストの始まりはAIの側）。
 - 契約後のテストで failed になっても、契約と `verified` は変わらない。直し方を出すだけ。
@@ -356,7 +335,7 @@ setup: {
 - 購入に使う `appAccountToken`（iOS）・`obfuscatedAccountId`（Android）には `/me` の `user_id` を入れる。
 - 決済の検証はサーバーが行う。App Storeは `/billing/appstore/verify` と通知V2で、Google Playは `/billing/play/verify` と通知（Pub/Sub push）で実装済み（v0.40）。設定が無いサーバーは404 `not_found`。Stripeは廃止した（v0.45）。読む側（BellTeamなど）は、`plan` が `active` の時だけ使えるものとして扱う。
 - 製品は無料期間の状態を持たない（クオの裁定 2026-11-20）。無料の1か月は各ストアの無料期間（Appleの導入オファー・Playの無料体験）で、その間ストアは払い済みの状態を返すので `plan=active` になる。どのストアの契約も無いアカウントは `plan=expired` で `store` が無い（契約したことが無い）。ログイン・設定・購入はできるが、AIの申請（`POST /decisions`・画像の送信）は402 `subscription_expired`。`trial` はもう返さない（知らない値は使えないものとして扱う）。
-- `/billing/appstore/verify`（v0.21 実装）: 署名をAppleのルート証明書まで確かめ、商品（`dev.kitepon.approvalbox.monthly`）・Bundle ID・本番はアプリのApple IDを照らす。期限内で返金されていなければ `plan=active`・`expires_at`・`store=app_store`。断る時: 署名・商品・環境が違う → 400 `validation_failed`、`appAccountToken` が自分の `user_id` でない・同じ購入が別のアカウントに結ばれている → 409 `conflict`、本番の購入で確認前 → 409 `setup_not_verified`。
+- `/billing/appstore/verify`（v0.21 実装）: 署名をAppleのルート証明書まで確かめ、商品（`dev.kitepon.approvalbox.monthly`）・Bundle ID・本番はアプリのApple IDを照らす。期限内で返金されていなければ `plan=active`・`expires_at`・`store=app_store`。断る時: 署名・商品・環境が違う → 400 `validation_failed`、`appAccountToken` が自分の `user_id` でない・同じ購入が別のアカウントに結ばれている → 409 `conflict`。
   - 受け付ける環境は `Sandbox`（審査・TestFlight）と `Production` だけ。Xcodeの StoreKit 設定ファイルでの購入（`Xcode`）はAppleの署名でないので、サーバーは 400 で断る。Xcodeでの試しは画面までにする。
   - 通知V2の受け口は `POST /v1/appstore/notifications`（ASCの本番・Sandboxの両方に登録）。更新・返金の知らせを受けたら、署名を確かめたうえで、Appleの App Store Server API（Get All Subscription Statuses）から契約の状態を読み直して反映する（通知の本文は合図で、状態には使わない。v0.44）。状態 1（有効）は取引の期限まで、4（課金の猶予期間）は猶予の期限まで払い済み。3（課金の再試行）・2（期限切れ）は未払い、5（返金・取り消し）は取り消し。Appleの鍵（`APPSTORE_ISSUER_ID`・`APPSTORE_KEY_ID`・`APPSTORE_PRIVATE_KEY`）が無いサーバーは、署名付きの取引の値だけで決める（従来どおり）。更新の知らせが届かず期限を過ぎた契約は、`/me` かAIの申請がそれを見た時にAppleから読み直す（10分に1回まで。読めなければ `expired` のまま）。
 
@@ -372,7 +351,6 @@ setup: {
 | 401 | `unauthorized` | ログインへ戻す |
 | 402 | `subscription_expired` | 契約画面へ |
 | 404 | `not_found` | 一覧から消す |
-| 409 | `setup_not_verified` | セットアップ確認の画面へ |
 | 403 | `forbidden` | 登録クライアントのsessionで許可表の外のAPIを呼んだ（v0.38）。再試行しない |
 | 403 | `parent_required` | 署名つきの要求（login-billing の鍵穴、local-form.md）で、子の鍵が `POST /pairing/{id}/claim` を呼んだ（switch t04）。再試行せず「スマホのアプリでQRを読み取ってください」と出す。通行証の道は変わらない |
 | 409 | `conflict` | 既に答え済み・取り下げ済み・version違い。`error.decision` で差し替える |

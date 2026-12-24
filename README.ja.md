@@ -16,7 +16,7 @@
 [使い方](#使い方) · [利用先と対応言語](#利用先と対応言語) · [仕組み](#仕組み) · [自分でサーバーを立てる](#自分でサーバーを立てる) · [パッケージとライセンス](#パッケージとライセンス) · [製品紹介ページ](https://kitepon.dev/products/approval-box/) · [BellTeam](https://bellteam.kitepon.dev/)
 
 > **AIからの確認や承認依頼を1つの受信箱へ集め、スマホ・PC・ブラウザから答えて元の会話へそのまま返します。**
-> **Claude Code・Codex・Cursor・Grok・Antigravity** の5種と `npx -y approval-box@latest setup` で単体接続でき、ゼロPII公開鍵設計（親端末はアカウント不要ですぐ開始）で動作します。[BellTeam](https://bellteam.kitepon.dev/) と組み合わせると並列AIの承認待ちを止めずに進められます。
+> **Claude Code・Codex・Cursor・Grok** の4種と `npx -y approval-box@latest setup` で単体接続でき（AntigravityはBellTeam経由）、ゼロPII公開鍵設計（親端末はアカウント不要ですぐ開始）で動作します。[BellTeam](https://bellteam.kitepon.dev/) と組み合わせると並列AIの承認待ちを止めずに進められます。
 
 制作・運営: [クオ](https://x.com/QLyun35332) / [kitepon.dev](https://kitepon.dev/)
 
@@ -24,14 +24,14 @@
 
 ## 使い方
 
-対応するAIコーディングCLI（`Claude Code`・`Codex`・`Cursor`・`Grok`・`Antigravity`、macOS・Windows・Linux・Node.js `20` 以上）を1コマンドで接続できます。
+対応するAIコーディングCLI（`Claude Code`・`Codex`・`Cursor`・`Grok`、AntigravityはBellTeam経由。macOS・Windows・Linux・Node.js `20` 以上）を1コマンドで接続できます。
 
 ```bash
 npx -y approval-box@latest setup
 ```
 
 1. **アプリまたはWeb版を開く**: iPhone・iPad・Mac・Androidアプリは**アカウント登録なしでそのまま開始**できます（契約 `1.76`）。Web版（43言語対応）は `https://approval-box.kitepon.dev/` から開けます。
-2. **PCとペアリングする**: PCのターミナルで `npx -y approval-box@latest setup` を実行し、アプリの「端末を追加」からQRコードを読み取ります（2台目やPC・Web連携時にAppleまたはGoogleサインインを使います）。
+2. **PCとペアリングする**: PCのターミナルで `npx -y approval-box@latest setup` を実行し、アプリの「接続」→「AIをつなぐ」からQRコードを読み取ります（2台目やPC・Web連携時にAppleまたはGoogleサインインを使います）。
 3. **疎通を確認する**: AIへ `setup_test` の実行を依頼し、手元の端末で回答します。作業中なら割り込み、待機中なら新しいターンとして回答が届きます（ポーリング不要）。
 
 ## 利用先と対応言語

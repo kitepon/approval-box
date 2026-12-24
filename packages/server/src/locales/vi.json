@@ -1,5 +1,8 @@
 {
  "messages": {
+  "利用者が秘密情報の入力をキャンセルしました。": "Người dùng đã hủy nhập thông tin bí mật.",
+  "BellTeamのチャットで送信されました。": "Đã gửi trong cuộc trò chuyện BellTeam.",
+  "BellTeamのチャットで取り消されました。": "Đã hủy trong cuộc trò chuyện BellTeam.",
   "ログインしてください。": "Vui lòng đăng nhập.",
   "ログインの期限が切れました。もう一度ログインしてください。": "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
   "ログインの手続きの期限が切れました。最初からやり直してください。": "Quá trình đăng nhập đã hết hạn. Vui lòng bắt đầu lại.",

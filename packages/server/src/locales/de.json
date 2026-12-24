@@ -1,5 +1,8 @@
 {
  "messages": {
+  "利用者が秘密情報の入力をキャンセルしました。": "Die Eingabe des Geheimnisses wurde abgebrochen.",
+  "BellTeamのチャットで送信されました。": "Im BellTeam-Chat gesendet.",
+  "BellTeamのチャットで取り消されました。": "Im BellTeam-Chat abgebrochen.",
   "ログインしてください。": "Bitte melden Sie sich an.",
   "ログインの期限が切れました。もう一度ログインしてください。": "Ihre Sitzung ist abgelaufen. Bitte melden Sie sich erneut an.",
   "ログインの手続きの期限が切れました。最初からやり直してください。": "Der Anmeldevorgang ist abgelaufen. Bitte beginnen Sie von vorn.",

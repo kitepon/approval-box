@@ -1,5 +1,8 @@
 {
  "messages": {
+  "利用者が秘密情報の入力をキャンセルしました。": "Zadávání tajného údaje bylo zrušeno.",
+  "BellTeamのチャットで送信されました。": "Odesláno v chatu BellTeam.",
+  "BellTeamのチャットで取り消されました。": "Zrušeno v chatu BellTeam.",
   "ログインしてください。": "Přihlaste se.",
   "ログインの期限が切れました。もう一度ログインしてください。": "Platnost relace vypršela. Přihlaste se znovu.",
   "ログインの手続きの期限が切れました。最初からやり直してください。": "Čas na přihlášení vypršel. Začněte znovu.",

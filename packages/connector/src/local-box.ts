@@ -437,9 +437,6 @@ export class LocalBox {
     this.store.decisions = this.store.decisions.filter((d) => OPEN.includes(d.status) || Date.parse(d.updated_at) >= before);
   }
 
-  /** 開いている申請があるか（デーモンの休止の判断）。 */
-  hasOpen() { return this.store.decisions.some((d) => OPEN.includes(d.status)); }
-
   /** /connector/v1 の申請の経路（MCPとデーモンが Api.call で使う形）を手元で答える。 */
   route(method: string, path: string, body?: unknown): unknown {
     const url = new URL(path, "http://local");

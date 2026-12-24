@@ -1,5 +1,8 @@
 {
  "messages": {
+  "利用者が秘密情報の入力をキャンセルしました。": "L’inserimento del segreto è stato annullato.",
+  "BellTeamのチャットで送信されました。": "Inviato nella chat di BellTeam.",
+  "BellTeamのチャットで取り消されました。": "Annullato nella chat di BellTeam.",
   "ログインしてください。": "Accedi.",
   "ログインの期限が切れました。もう一度ログインしてください。": "La sessione è scaduta. Accedi di nuovo.",
   "ログインの手続きの期限が切れました。最初からやり直してください。": "La procedura di accesso è scaduta. Ricomincia da capo.",

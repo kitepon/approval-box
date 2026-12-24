@@ -2,7 +2,7 @@ import * as steer from "aiterm-steer-delivery";
 import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { delimiter, dirname, join } from "node:path";
+import { delimiter, join } from "node:path";
 import { writeJsonFile } from "./config.ts";
 import { hasInstructions, hasInstructionsInDir, managedElsewhere, removeInstructions, writeInstructions } from "./instructions.ts";
 import { HOOK_FILES, MCP_SERVER, PROFILE } from "./profile.ts";
@@ -263,4 +263,3 @@ function registeredTools(target: Target): { mcp: boolean; hooks: boolean | null;
   return { mcp: toml.includes(MCP_SERVER), hooks: null };
 }
 
-export const configDirOf = (target: Target) => dirname(filesOf(target)[0]!);

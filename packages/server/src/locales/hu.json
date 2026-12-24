@@ -1,5 +1,8 @@
 {
  "messages": {
+  "利用者が秘密情報の入力をキャンセルしました。": "A titkos adat megadása megszakítva.",
+  "BellTeamのチャットで送信されました。": "Elküldve a BellTeam csevegésben.",
+  "BellTeamのチャットで取り消されました。": "Visszavonva a BellTeam csevegésben.",
   "ログインしてください。": "Jelentkezzen be.",
   "ログインの期限が切れました。もう一度ログインしてください。": "A munkamenet lejárt. Jelentkezzen be újra.",
   "ログインの手続きの期限が切れました。最初からやり直してください。": "A bejelentkezési folyamat lejárt. Kezdje elölről.",

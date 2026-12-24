@@ -57,5 +57,8 @@ export const errorMessagesEn: Record<string, string> = {
   "このサーバーではGoogleのログインを使えません。": "Sign in with Google is not configured on this server.",
   "redirect_uri は http://127.0.0.1:ポート番号/ か http://[::1]:ポート番号/ の形にしてください。ポートは1024から65535で、ユーザー名・クエリ・フラグメントは付けられません。": "redirect_uri must be http://127.0.0.1:PORT/ or http://[::1]:PORT/. The port must be 1024 to 65535, and credentials, a query, or a fragment are not allowed.",
   "消せるのは履歴（回答済み・取り下げ）だけです（status=answered,cancelled）。": "Only completed requests can be deleted (status=answered,cancelled).", "Idempotency-Key が要ります。": "Idempotency-Key is required.",
+  "利用者が秘密情報の入力をキャンセルしました。": "You cancelled entering the secret.",
+  "BellTeamのチャットで送信されました。": "Sent in the BellTeam chat.",
+  "BellTeamのチャットで取り消されました。": "Cancelled in the BellTeam chat.",
   "課金の受付はまだ準備中です。": "Billing is not available yet.", "そのAPIはありません。": "API endpoint not found.", "画像のbase64が正しくありません。": "The image base64 data is invalid.",
 };

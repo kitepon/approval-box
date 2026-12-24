@@ -1,5 +1,8 @@
 {
  "messages": {
+  "利用者が秘密情報の入力をキャンセルしました。": "Gizli bilgi girişi iptal edildi.",
+  "BellTeamのチャットで送信されました。": "BellTeam sohbetinde gönderildi.",
+  "BellTeamのチャットで取り消されました。": "BellTeam sohbetinde iptal edildi.",
   "ログインしてください。": "Lütfen oturum açın.",
   "ログインの期限が切れました。もう一度ログインしてください。": "Oturumunuzun süresi doldu. Lütfen yeniden oturum açın.",
   "ログインの手続きの期限が切れました。最初からやり直してください。": "Oturum açma işleminin süresi doldu. Lütfen baştan başlayın.",

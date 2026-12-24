@@ -1,5 +1,8 @@
 {
  "messages": {
+  "利用者が秘密情報の入力をキャンセルしました。": "Salaisen tiedon syöttäminen peruutettiin.",
+  "BellTeamのチャットで送信されました。": "Lähetetty BellTeam-keskustelussa.",
+  "BellTeamのチャットで取り消されました。": "Peruutettu BellTeam-keskustelussa.",
   "ログインしてください。": "Kirjaudu sisään.",
   "ログインの期限が切れました。もう一度ログインしてください。": "Istuntosi on vanhentunut. Kirjaudu uudelleen.",
   "ログインの手続きの期限が切れました。最初からやり直してください。": "Kirjautuminen on vanhentunut. Aloita alusta.",

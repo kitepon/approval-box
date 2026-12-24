@@ -1,5 +1,8 @@
 {
  "messages": {
+  "利用者が秘密情報の入力をキャンセルしました。": "S’ha cancel·lat la introducció del secret.",
+  "BellTeamのチャットで送信されました。": "Enviat al xat de BellTeam.",
+  "BellTeamのチャットで取り消されました。": "Cancel·lat al xat de BellTeam.",
   "ログインしてください。": "Inicia la sessió.",
   "ログインの期限が切れました。もう一度ログインしてください。": "La sessió ha caducat. Torna a iniciar-la.",
   "ログインの手続きの期限が切れました。最初からやり直してください。": "El procés d'inici de sessió ha caducat. Torna a començar.",

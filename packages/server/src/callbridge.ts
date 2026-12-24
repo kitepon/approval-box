@@ -166,8 +166,9 @@ export class CallBridgeDeliverer {
       if (!this.decisions.deferServerDelivery(id, outcome.retry_after_seconds)) await this.decisions.reportDelivery(conn, id, "failed", "directory_link_down: 回答後10分の再試行期限を超えました。get_decisionで取得してください");
       return;
     }
-    run(this.db, "update bridge_deliveries set state = ?, detail = ? where decision_id = ?", outcome.state, outcome.detail ?? null, id);
-    await this.decisions.reportDelivery(conn, id, outcome.state, outcome.detail);
+    // The bridge record and the decision's delivery state commit together (grok-delivery/README.md).
+    await this.decisions.reportDelivery(conn, id, outcome.state, outcome.detail,
+      () => run(this.db, "update bridge_deliveries set state = ?, detail = ? where decision_id = ?", outcome.state, outcome.detail ?? null, id));
     console.log(`callbridge ${id} ${outcome.state}`);
   }
 }

@@ -1,5 +1,8 @@
 {
  "messages": {
+  "利用者が秘密情報の入力をキャンセルしました。": "Indtastningen af hemmeligheden blev annulleret.",
+  "BellTeamのチャットで送信されました。": "Sendt i BellTeam-chatten.",
+  "BellTeamのチャットで取り消されました。": "Annulleret i BellTeam-chatten.",
   "ログインしてください。": "Log ind.",
   "ログインの期限が切れました。もう一度ログインしてください。": "Din session er udløbet. Log ind igen.",
   "ログインの手続きの期限が切れました。最初からやり直してください。": "Loginforløbet er udløbet. Start forfra.",
