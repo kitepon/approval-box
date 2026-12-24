@@ -154,8 +154,12 @@ test("decided content goes once the AI fetched it and every device stored it; th
 
   assert.equal(await x.decisions.sweepContent(Date.now() + 29 * DAY), 0);
   assert.ok(get(x.db, "select 1 from decisions where id = ?", id));
+  seen.length = 0;
   await x.decisions.sweepContent(Date.now() + 31 * DAY);
   assert.equal((await x.call("GET", `/v1/decisions/${id}`, { device })).status, 404);
+  // The tombstone goes without telling anyone: devices keep their own history until retention_days.
+  assert.deepEqual(seen, []);
+  assert.equal(get<{ n: number }>(x.db, "select count(*) n from events where type = 'decision.deleted'")!.n, 0);
 
   assert.ok(get(x.db, "select 1 from data_sets where key = ?", `dset:${user}`));
   x.accounts.deleteUser(user);
@@ -295,4 +299,24 @@ test("f32-ab-seal-metadata: metadata and connections/sessions are sealed at rest
   x.events.prune(1);
   assert.equal(get(x.db, "select 1 from diagnostic_receipts where event_id = 'ev-old'"), undefined);
   assert.equal(get(x.db, "select 1 from events where at = ?", old2), undefined);
+});
+
+test("deleting history and retention expiry still send decision.deleted, for a tombstone too", async () => {
+  const x = setup();
+  const { device, entry: user } = await entry(x);
+  const seen: { type: string; data: Record<string, unknown> }[] = [];
+  x.events.subscribe(user, (event) => { seen.push(event as never); });
+  const deleted = () => seen.filter((e) => e.type === "decision.deleted").map((e) => e.data.decision_id);
+  const { id: cleared } = await ask(x, user, "消す件");
+  await answer(x, device, cleared);
+  assert.equal(await x.decisions.sweepContent(Date.now() + 7 * DAY + 60_000), 1);
+  x.decisions.deleteClosed(user);
+  const { id: expired } = await ask(x, user, "期限が切れる件");
+  await answer(x, device, expired);
+  assert.equal(await x.decisions.sweepContent(Date.now() + 7 * DAY + 60_000), 1);
+  run(x.db, "update decisions set updated_at = '2000-01-01T00:00:00.000Z' where id = ?", expired);
+  x.decisions.purgeExpired();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(deleted(), [cleared, expired]);
+  x.db.close();
 });
