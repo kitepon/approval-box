@@ -578,12 +578,8 @@ export class Decisions {
         purged++;
       });
     }
-    for (const { id, user_id } of all<{ id: string; user_id: string }>(this.db, "select id, user_id from decisions where content_state = 'purged' and purged_at < ?", iso(at - TOMBSTONE_MS))) {
-      tx(this.db, () => {
-        run(this.db, "delete from decisions where id = ?", id);
-        this.events.publish(user_id, "decision.deleted", { decision_id: id });
-      });
-    }
+    // Silent: devices delete their saved history on decision.deleted, and theirs lives until retention_days.
+    run(this.db, "delete from decisions where content_state = 'purged' and purged_at < ?", iso(at - TOMBSTONE_MS));
     run(this.db, "delete from idempotency where created_at < ?", iso(at - DAY_MS));
     pruneRevokedConnections(this.db);
     return purged;
