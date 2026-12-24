@@ -85,6 +85,8 @@ export function Login({ reason, onLogin }: { reason: string | null; onLogin: (wh
   );
 
   const google = !!config?.google_client_id, apple = !!config?.apple_services_id;
+  // No client id at all is a server misconfiguration: the screen must not be silently without a way in.
+  const shown = error ?? (config && !google && !apple ? t("ログインできませんでした。") : null);
   return (
     <section class="login">
       <img class="app-icon" src="/icon.svg" alt="" width="72" height="72" />
@@ -96,7 +98,7 @@ export function Login({ reason, onLogin }: { reason: string | null; onLogin: (wh
         {google && <button class="primary wide" disabled={busy} onClick={() => start("google")}>{t("Googleでログイン")}</button>}
         {apple && <button class="apple-button" disabled={busy} onClick={() => start("apple")}>{t("Appleでサインイン")}</button>}
       </div>
-      {error && <p class="error" role="alert">{error}</p>}
+      {shown && <p class="error" role="alert">{shown}</p>}
       <details class="first-time">
         <summary>{t("はじめての方へ")}</summary>
         <ol>
