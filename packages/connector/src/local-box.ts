@@ -4,7 +4,7 @@
 // shortcut: 検証と文はサーバーの decisions.ts から写した。サーバーの申請の経路を閉じる時（adoption 4）に、こちらを唯一の正にする。
 import { EventEmitter } from "node:events";
 import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import { checkDecisionQuality, formatQualityRejection, titleClarityWarning } from "./decision-quality.ts";
@@ -21,6 +21,7 @@ const CREATE_LIMIT_PER_HOUR = 60;
 const AMEND_LIMIT = 20;
 const CHECK_TTL_MS = 30 * 60_000;
 const KEEP_CLOSED_MS = 30 * 86400_000; // サーバーの既定の保存期間（30日）と同じ
+const UPLOAD_TTL_MS = 24 * 3600_000;
 const SPEAK_BY_TITLE = "利用者へこの申請の話をする時は、件名で伝えてください。アプリには件名・申請者・作業名が出て、申請のIDは出ません。IDは道具を呼ぶ時に使います。";
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -434,6 +435,13 @@ export class LocalBox {
     const before = Date.now() - KEEP_CLOSED_MS;
     for (const d of this.store.decisions) if (!OPEN.includes(d.status) && Date.parse(d.updated_at) < before) rmSync(join(this.root, "files", d.id), { recursive: true, force: true });
     this.store.decisions = this.store.decisions.filter((d) => OPEN.includes(d.status) || Date.parse(d.updated_at) >= before);
+    // 申請に使われなかった画像（断られた申請の分）は24時間で消す。
+    const uploads = join(this.root, "uploads");
+    if (!existsSync(uploads)) return;
+    for (const name of readdirSync(uploads)) {
+      const path = join(uploads, name);
+      if (statSync(path).mtimeMs < Date.now() - UPLOAD_TTL_MS) rmSync(path, { force: true });
+    }
   }
 
   /** /connector/v1 の申請の経路（MCPとデーモンが Api.call で使う形）を手元で答える。 */

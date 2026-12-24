@@ -7,7 +7,7 @@ import { setSignOutHandler } from "./account";
 import { browserDevice, setAccount } from "./device.ts";
 import { AlertHost } from "./dialog";
 import { linkProps, navigate, useLocation, withPrefix } from "./router";
-import { bump, loadOpen, localHistory, useResource } from "./store";
+import { bump, localHistory, useOpen } from "./store";
 import { Connections, Pair } from "./pages/Connections";
 import { DecisionView } from "./pages/DecisionView";
 import { History } from "./pages/History";
@@ -29,7 +29,7 @@ function pageTitle(path: string, auth: "boot" | "in" | "out"): string {
 
 /** S2 メニュー: 受信・履歴・接続・設定。強調は今いる所で決め、履歴から開いた相談は「履歴」を強調する。 */
 function Nav({ path, from }: { path: string; from?: "history" }) {
-  const open = useResource(loadOpen);
+  const open = useOpen();
   const count = open.data?.filter((d) => d.status === "pending").length ?? 0;
   const currentTitle = pageTitle(path, "in");
   useEffect(() => {
@@ -95,10 +95,14 @@ function App() {
   }, []);
   useEffect(() => {
     if (auth !== "in" || streamStopped) return;
-    return subscribeEvents((type, data) => { void localHistory.onEvent(type, data).finally(bump); }, () => setStreamStopped(true));
+    return subscribeEvents(
+      (type, data) => { void localHistory.onEvent(type, data).then((changed) => { if (changed !== "none") bump(changed === "local" ? "local" : "all"); }, () => bump()); },
+      () => setStreamStopped(true),
+      () => { localHistory.invalidate(); bump(); },
+    );
   }, [auth, streamStopped]);
   useEffect(() => {
-    const onVisible = () => { if (document.visibilityState === "visible") { setStreamStopped(false); bump(); } };
+    const onVisible = () => { if (document.visibilityState === "visible") { setStreamStopped(false); localHistory.invalidate(); bump(); } };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, []);
