@@ -11,16 +11,17 @@ Scope: the Web app and the server's fixed text that the Web shows. The iPhone, M
 | Server fixed text | server (ja, en, ko, zh-Hans, zh-Hant in TS; 38 locales in server/src/locales/<id>.json) | error messages, `GET /v1/onboarding` |
 | Server catalog registration | server/src/catalogs.ts (server only; static JSON imports, so `tsc` copies them to dist). server/src/errors.ts stays free of node APIs because Web imports it |
 | Screen text | web (5 in TS; 38 in web/src/locales/<id>.json, keys are the Japanese source) | loaded on demand |
-| Web pages | server/src/web-static.ts | SPA delivery per locale path, sitemap.xml |
+| Web pages | server/src/web-static.ts | SPA delivery per locale path, sitemap.xml, description and Open Graph tags |
+| Page description (43) | server/src/descriptions.json | the web catalogs' sentence `AIの相談に、スマホやPCから答えます。`; `npm run test:web` checks they match |
 | Legal bodies | Poli (public/terms, privacy, support .html are not touched) | ja links to the page, others to `#en`; the commerce notice link goes to `/en/` |
 
 ## Data flow
 
 ```
 /<locale>/ prefix -> stored choice (localStorage) -> browser languages -> ja
-  -> target L -> load web + server catalogs of L (only the newest request wins) -> render, <html lang dir>, canonical, og:locale
+  -> target L -> load web + server catalogs of L (only the newest request wins) -> render, <html lang dir>, canonical, og:locale, description, og:description
                -> API Accept-Language: L -> server requestLocale (43) -> error text, /onboarding (Cache-Control: private, no-store)
-GET /<locale>/... -> web-static stamps lang, dir, canonical, og:locale, hreflang (43 + x-default) into index.html
+GET /<locale>/... -> web-static stamps lang, dir, canonical, og:locale, hreflang (43 + x-default), description, og:title, og:description (and og:image when the web root has og.png) into index.html
 POST /v1/devices: accepts any of 43; a locale outside DEVICE_LOCALES is not stored (previous value, else ja)
 ```
 

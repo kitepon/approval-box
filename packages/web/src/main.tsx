@@ -66,6 +66,7 @@ function App() {
   useEffect(() => {
     document.documentElement.lang = lang;
     document.querySelector('meta[property="og:locale"]')?.setAttribute("content", LOCALE_INFO[lang].ogLocale);
+    for (const meta of ['meta[name="description"]', 'meta[property="og:description"]']) document.querySelector(meta)?.setAttribute("content", t("AIの相談に、スマホやPCから答えます。"));
     const { locale: prefix } = splitLocalePath(window.location.pathname);
     document.querySelector('link[rel="canonical"]')?.setAttribute("href", location.origin + localePath(prefix ?? "ja", path));
   }, [lang, path]);

@@ -207,7 +207,7 @@ button.link { background: none; border: none; color: inherit; text-decoration: u
 .first-time ol { padding-left: 1.3rem; }
 .first-time li { margin-bottom: 10px; }
 .links { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 12px 0; }
-.links a { display: inline-flex; align-items: center; min-height: 44px; }
+.links a { display: inline-flex; align-items: center; min-height: 44px; max-width: 100%; overflow-wrap: anywhere; }
 .app-icon { display: block; border-radius: 16px; }
 .filters { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 12px; }
 .chips { display: flex; gap: 8px; flex-wrap: wrap; }

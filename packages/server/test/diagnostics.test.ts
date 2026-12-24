@@ -15,8 +15,8 @@ async function setup(file = ":memory:") {
  const user=accounts.createUser(), token=(await accounts.issueSession(user,"test")).session;
  const app=createApp({db,events,accounts,decisions:new Decisions(db,events),publicUrl:"https://example.test",diagnosticsAdminToken:"test-secret"});
  const event=()=>({event_id:randomUUID(),occurred_at:new Date().toISOString(),code:"cancelled",module:"processing",app_version:"0.1.0(14)",device_type:"iPhone",os_version:"27.0.0",diagnostic_log:{operation:"app.operation",user_visible:false,cancellation:"system"}});
- const send=(body:unknown,authorization=token)=>app.request("http://192.168.1.2:18871/v1/diagnostics",{method:"POST",headers:{"content-type":"application/json",authorization:`Bearer ${authorization}`},body:JSON.stringify(body)});
- const admin=(path:string,body?:unknown,options:{host?:string,remote?:string,token?:string,headers?:Record<string,string>,method?:string}={})=>app.request(`http://${options.host ?? "192.168.1.2:18871"}/api/admin${path}`,{method:options.method ?? (body ? "POST":"GET"),headers:{authorization:`Bearer ${options.token ?? "test-secret"}`,"content-type":"application/json",...options.headers},...(body ? {body:JSON.stringify(body)} : {})},{incoming:{socket:{remoteAddress:options.remote ?? "192.168.1.9"}}});
+ const send=(body:unknown,authorization=token)=>app.request("http://127.0.0.1:18871/v1/diagnostics",{method:"POST",headers:{"content-type":"application/json",authorization:`Bearer ${authorization}`},body:JSON.stringify(body)});
+ const admin=(path:string,body?:unknown,options:{host?:string,remote?:string,token?:string,headers?:Record<string,string>,method?:string}={})=>app.request(`http://${options.host ?? "127.0.0.1:18871"}/api/admin${path}`,{method:options.method ?? (body ? "POST":"GET"),headers:{authorization:`Bearer ${options.token ?? "test-secret"}`,"content-type":"application/json",...options.headers},...(body ? {body:JSON.stringify(body)} : {})},{incoming:{socket:{remoteAddress:options.remote ?? "192.168.1.9"}}});
  return {db,user,app,event,send,admin,accounts};
 }
 test("answer timeout request hash is optional, preserves receipts/grouping and can correlate same-user saved keys", async (t) => {
@@ -249,7 +249,7 @@ test("UserNotifications domain stays distinct from legacy other without inferrin
 test("LAN socket and host required: reject proxy paths, spoofing, wrong/missing bearer",async()=>{
  const x=await setup();assert.equal((await x.admin("/logs")).status,200);
  for(const options of [{host:"approval-box.kitepon.dev"},{remote:"203.0.113.1"},{headers:{"x-forwarded-for":"192.168.1.1"}},{headers:{"cf-ray":"a"}},{token:"wrong"}])assert.notEqual((await x.admin("/logs",undefined,options)).status,200);
- assert.equal((await x.app.request("http://192.168.1.2/api/admin/logs",{headers:{authorization:"Bearer test-secret"}})).status,403);
+ assert.equal((await x.app.request("http://127.0.0.1/api/admin/logs",{headers:{authorization:"Bearer test-secret"}})).status,403);
 });
 test("BugHub aggregation, resolve idempotency, duplicate stays resolved, new occurrence reopens",async()=>{
  const x=await setup(), event=x.event();await x.send(event);

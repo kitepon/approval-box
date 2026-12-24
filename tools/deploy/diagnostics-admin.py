@@ -5,7 +5,7 @@ Two ways to authenticate, never printing the key:
       python3 diagnostics-admin.py <event UUID> inspect|resolve|reopen
     The module adds the admin key itself (item "http bughub-approvalbox-admin", Sakura 2026-11-28); this script never sees it.
   - Without the module (self-hosters): put APPROVALBOX_ADMIN_KEY in the environment.
-The target is the official operator's LAN endpoint; see docs/diagnostics.md.
+The auth module item holds the target; with a key in the environment set APPROVALBOX_ADMIN_URL (default http://127.0.0.1:18871). See docs/diagnostics.md.
 """
 import json
 import os
@@ -23,7 +23,7 @@ if action not in ('inspect', 'resolve', 'reopen'):
 key = os.environ.get('APPROVALBOX_ADMIN_KEY', '').strip()
 auth = os.environ.get('AUTH_BIN') or shutil.which('auth') or os.path.expanduser('~/.local/bin/auth')
 item = os.environ.get('APPROVALBOX_ADMIN_ITEM', 'bughub-approvalbox-admin')
-base_url = 'http://192.168.1.2:18871'
+base_url = os.environ.get('APPROVALBOX_ADMIN_URL', 'http://127.0.0.1:18871')
 path = '/api/admin/logs'
 
 

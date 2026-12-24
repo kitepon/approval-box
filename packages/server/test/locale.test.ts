@@ -167,6 +167,12 @@ test("Web delivery stamps the language of the address", () => {
     assert.match(de,/<html lang="de" dir="ltr">/);
     assert.match(de,/<link rel="canonical" href="https:\/\/example.test\/de\/history">/);
     assert.match(de,/og:locale" content="de_DE"/);
+    assert.match(de,/<meta name="description" content="[^"]+">/);
+    assert.match(de,/<meta property="og:title" content="Approval Box">/);
+    assert.match(de,/<meta property="og:description" content="[^"]+">/);
+    assert.doesNotMatch(de,/og:image/,"no image file in the web root");
+    writeFileSync(join(root,"og.png"),"png");
+    assert.match(String(get("/de/").body),/<meta property="og:image" content="https:\/\/example.test\/og.png">/);
     assert.equal(de.match(/hreflang=/g)!.length,44);
     assert.match(de,/hreflang="x-default" href="https:\/\/example.test\/history"/);
     assert.match(String(get("/").body),/<html lang="ja" dir="ltr">/);
