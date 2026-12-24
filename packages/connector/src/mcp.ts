@@ -68,7 +68,7 @@ const TOOLS = [
         request_attachment_ids: { type: "array", items: { type: "string" }, maxItems: 10 },
         check_token: { type: "string", description: "1回目の request_decision、または list_my_decisions で返った確認の札（1回だけ使える）。一覧を確かめ、直す・取り下げる申請が無いと判断した時に付ける" },
       },
-      required: ["title", "options", "requester_name", "session_label"],
+      required: ["title", "context", "options", "requester_name", "session_label"],
       additionalProperties: false,
     },
   },

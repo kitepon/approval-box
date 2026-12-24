@@ -235,9 +235,9 @@ export function DecisionView({ id }: { id: string }) {
           {!d.answer.secret_submitted && <div><strong>{t("あなたの回答")}</strong> {d.answer.option_id ? d.options.find((o) => o.id === d.answer!.option_id)?.label : d.answer.text ? t("（文で回答）") : t("（添付で回答）")}</div>}
           {d.answer.text && <div class="answer-text">{d.answer.text}</div>}
           {d.answer.attachments?.length ? <AttachmentList decisionId={d.id} items={d.answer.attachments} /> : null}
-          {d.input_mode !== "secret" && <div class={`delivery delivery-${d.delivery}`}>{DELIVERY_LABEL[d.delivery ?? ""] ?? d.delivery}</div>}
-          {d.delivery === "unknown" && <p class="muted">{t("AIへ届いたか確かめられませんでした。元の会話に下の一言を送ると、AIが答えを取りに来ます。")}</p>}
-          {d.delivery === "waiting" && d.source.via === "remote" && <p class="muted">{t("チャットへ戻った時に、AIが答えを受け取ります。")}</p>}
+          <div class={`delivery delivery-${d.delivery}`}>{DELIVERY_LABEL[d.delivery ?? ""] ?? d.delivery}</div>
+          {d.input_mode !== "secret" && d.delivery === "unknown" && <p class="muted">{t("AIへ届いたか確かめられませんでした。元の会話に下の一言を送ると、AIが答えを取りに来ます。")}</p>}
+          {d.input_mode !== "secret" && d.delivery === "waiting" && d.source.via === "remote" && <p class="muted">{t("チャットへ戻った時に、AIが答えを受け取ります。")}</p>}
           {d.input_mode !== "secret" && <button class="ghost copy" onClick={copyResume}>{copied ? t("コピーしました") : t("再開の一言をコピー")}</button>}
         </div>
       )}

@@ -19,7 +19,7 @@ import { AppStore, appleRootCertificates } from "./appstore.ts";
 import { Play } from "./play.ts";
 import { createApp } from "./http.ts";
 import { CallBridgeDeliverer, callBridgeSender, readHeaderFile } from "./callbridge.ts";
-import { type PeerChannel, cloudflareTurn, createPeerChannel } from "./pc.ts";
+import { type PeerChannel, cloudflareTurn, createPeerChannel, peerChannelOffered } from "./pc.ts";
 import { parseAppLinks } from "./applinks.ts";
 import { keySigner, moduleFetch, moduleSigner, type Signer } from "./auth-module.ts";
 import { type AppKeyholes, createAppKeyholes, createEntries } from "./keyholes.ts";
@@ -170,8 +170,8 @@ try {
 } catch (error) {
   console.error(`approval-box-server: keyholes are off (${error instanceof Error ? error.message : "unknown"})`); // the library's message names the setting only (origin, appId)
 }
-// peer-channel の server part（/pc/v1）。PC_OFFER=off は /pc/v1 を置かず peer_channel を名乗らない。
-if (keyholes && env.PC_OFFER?.trim() !== "off") {
+// peer-channel の server part（/pc/v1）。PC_OFFER=on の時だけ置く（既定は置かず peer_channel を名乗らない）。
+if (keyholes && peerChannelOffered(env.PC_OFFER)) {
   const turnSecret = secretValue("PC_TURN_SECRET");
   const turnUrls = (env.PC_TURN_URLS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   const cfKeyId = env.PC_TURN_CF_KEY_ID?.trim();

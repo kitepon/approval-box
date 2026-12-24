@@ -68,6 +68,7 @@ test('申請画像: remote MCP schemaとbase64 uploadから正規request/get',as
  const c=await setup();const client=new Client({name:'image-test',version:'1'});try{
  const transport=new StreamableHTTPClientTransport(new URL('https://example.test/mcp'),{requestInit:{headers:{authorization:`Bearer ${c.token}`}},fetch:async(input,init)=>c.app.request(new Request(input as string,init))});await client.connect(transport);
  const listed=await client.listTools();assert.ok(listed.tools.some(t=>t.name==='upload_request_image'));assert.ok(listed.tools.find(t=>t.name==='request_decision')?.inputSchema.properties?.request_attachment_ids);
+ assert.ok(listed.tools.find(t=>t.name==='request_decision')?.inputSchema.required?.includes('context'),'createSchema requires context');
  const tool=async(name:string,args:any)=>(await client.callTool({name,arguments:args})) as any;
  assert.equal((await tool('upload_request_image',{name:'a.png',content_type:'image/png',data_base64:'!!!='})).isError,true);
  const maxImage=Buffer.alloc(MAX_FILE_BYTES);PNG.copy(maxImage);const maxUpload=await tool('upload_request_image',{name:'max.png',content_type:'image/png',data_base64:maxImage.toString('base64')});assert.equal(maxUpload.isError,undefined);assert.equal(maxUpload.structuredContent.attachment.size,MAX_FILE_BYTES);

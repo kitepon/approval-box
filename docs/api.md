@@ -170,7 +170,7 @@ Decision {
 | POST | `/decisions/{id}/answer` | 通常: `{ option_id?, text?, attachment_ids?: string[], version }`（どれか1つ必須）。`input_mode="secret"` の時（v0.56）: `{ secret: string, version }`（送信：平文は `decisions`・履歴・SSE・ログ・冪等キャッシュに一切残さず、封緘して5分TTLの `secret_handoffs` に1回限り保管し、`answer: { secret_submitted: true, answered_at }` を返す）または `{ secret_cancelled: true, version }`（キャンセル：`status: "cancelled"` に遷移し SSE `decision.updated` を送る）。versionは必須。pending・heldの時だけ。親・子どの署名済み端末（Web含む）からも送信可 |
 | POST | `/decisions` | 登録クライアント（`bellteam`）の `input_mode: "secret"` 作成専用（v0.56、他は 403 `forbidden`）。`{ input_mode: "secret", title, context?, source: { requester, requester_bot_id?, session_label? } }`（選択肢リントは適用しない・秘密値は載せない）→ `{ id, status: "pending", version, created_at }` |
 | POST | `/decisions/{id}/cancel` | 登録クライアント（`bellteam`）が作成した `input_mode: "secret"` 申請の取消（v0.56）。任意 `{ reason?: "submitted_externally" \| "cancelled_externally" }`。`status: "cancelled"` へ遷移し、SSE で全端末のカードを閉じる |
-| POST | `/decisions/{id}/secret/take` | 作成元（`bellteam` セッションまたはコネクタ `/connector/v1/decisions/{id}/secret/take`）が、一時保管された封緘秘密値を1トランザクションで読出・即時削除（`SELECT`＋`DELETE`、`secure_delete = on`）する（v0.56）。成功時は1回だけ `200 { secret }`、2回目以降または5分期限切れは `410 gone` |
+| POST | `/decisions/{id}/secret/take` | 作成元（`bellteam` セッションまたはコネクタ `/connector/v1/decisions/{id}/secret/take`）が、一時保管された封緘秘密値を1トランザクションで読出・即時削除（`SELECT`＋`DELETE`、`secure_delete = on`）する（v0.56）。成功時は1回だけ `200 { secret }`、2回目以降または5分期限切れは `410 gone`。受け取れた時、配送状態は `waiting` から `fetched` になる |
 | POST | `/decisions/{id}/hold` | 保留にする。応答はDecision |
 | POST | `/decisions/{id}/unhold` | 保留を戻す。応答はDecision |
 | POST | `/decisions/{id}/stored` | 決まった申請（answered・cancelled）を端末の履歴に保存したと知らせる（v0.51）。本文なし。署名つきの要求（鍵穴）だけ（通行証・BellTeamのsessionは403 `forbidden`。ログインへは戻さない）。何度送ってもよい。応答 `{ decision_id, stored: true, content_removed?: true }`。未決・保留は409 `conflict` |
@@ -311,7 +311,7 @@ setup: {
 
 | メソッド | パス | 内容 |
 |---|---|---|
-| POST | `/devices` | `{ platform: "ios" \| "android" \| "web", apns_token?, apns_env?: "sandbox" \| "production", locale?: 43言語のいずれか（通知の言語は ja/en/ko/zh-Hans/zh-Hant）, fcm_token?, web_push_subscription? }` → `{ id }` |
+| POST | `/devices` | `{ platform: "ios" \| "android", apns_token?, apns_env?: "sandbox" \| "production", locale?: 43言語のいずれか（通知の言語は ja/en/ko/zh-Hans/zh-Hant）, fcm_token?, web_push_subscription? }` → `{ id }` |
 | DELETE | `/devices/{id}` | 解除（ログアウト時に呼ぶ） |
 
 ## アカウントと課金

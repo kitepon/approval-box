@@ -65,7 +65,7 @@ function tools(callBridge: boolean) {
           request_attachment_ids: { type: "array", items: { type: "string" }, maxItems: 10, description: "upload_request_imageの返却ID。全画像が揃ってから申請する" },
           check_token: { type: "string", description: "1回目の request_decision、または list_my_decisions で返った確認の札（1回だけ使える）" },
         },
-        required: ["title", "options", "requester_name", "session_label", ...(callBridge ? ["requester_id"] : [])],
+        required: ["title", "context", "options", "requester_name", "session_label", ...(callBridge ? ["requester_id"] : [])],
         additionalProperties: false,
       },
     },

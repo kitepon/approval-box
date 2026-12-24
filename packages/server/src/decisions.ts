@@ -491,6 +491,8 @@ export class Decisions {
     if (!cipher) throw gone();
     const plain = await this.vault.open(row.sealed_set ?? row.user_id, `secret|${id}`, cipher);
     if (plain === null) throw gone();
+    const taken = this.row(id);
+    if (taken) this.markFetched(taken);
     return plain;
   }
 
@@ -793,18 +795,15 @@ export class Decisions {
 
   async resume(conn: Connection, id: string, route: Route) {
     const resumed = await this.change(() => this.forConnection(conn, id), async (row) => {
-      if (row.status === "answered") return null;
-      this.assertOpen(row, "ai");
-      return this.sealNote(row.sealed_set ?? row.user_id, row.id, "答えの配送先を再開した会話へ変更");
-    }, (row, note) => {
+      if (row.status !== "answered") this.assertOpen(row, "ai");
+    }, (row) => {
       if (row.status === "answered") {
         this.markFetched(row);
         this.seenByAi(row.id);
         return;
       }
-      run(this.db, "update decisions set route = ?, updated_at = ?, version = version + 1 where id = ?", JSON.stringify(route), now(), row.id);
-      this.history(row.id, "amended", "ai", note, ["route"]);
-      this.changed(this.row(row.id)!, "amended");
+      // Only the internal route moves: the user sees no change, so no version, history or event.
+      run(this.db, "update decisions set route = ? where id = ?", JSON.stringify(route), row.id);
     });
     return this.toAi(resumed, route.channel_id);
   }

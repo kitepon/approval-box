@@ -48,7 +48,7 @@ await runMcp();`;
   // 誰から・何の仕事かは、道具の一覧で必須にして求める（クオの指摘 2026-10-14）。
   const listed = (await client.listTools()).tools.find(tool => tool.name === "request_decision")!;
   assert.match(listed.description!, /unai.*承認の対象・範囲・費用・危険・期限・未確認事項を保つ/);
-  assert.deepEqual(listed.inputSchema.required, ["title", "options", "requester_name", "session_label"]);
+  assert.deepEqual(listed.inputSchema.required, ["title", "context", "options", "requester_name", "session_label"]);
   const args = { title: "受付確認を進めてよいですか？", context: "Codexからの受付確認テストです。", options: [{ id: "ok", label: "受付確認を完了する" }], requester_name: " ナユタ ", session_label: "Approval Box / 受付の試験" };
   const first = await client.callTool({ name: "request_decision", arguments: args, _meta: { threadId } });
   assert.equal((first.structuredContent as any)?.check_token, "test-confirm", JSON.stringify(first));

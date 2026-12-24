@@ -332,20 +332,19 @@ export class Accounts {
     return { id, token };
   }
 
-  // ---- 通知を受ける端末（アプリ・Web Push）。同じ宛先（tokenやsubscription）は同じidに上書きする ----
+  // ---- 通知を受ける端末（アプリ）。同じ宛先（token）は同じidに上書きする ----
 
   /** keyhole: the library key of a signed request; the row goes when that keyhole is removed (keyholes.ts). */
-  registerDevice(userId: string, input: { platform: "ios" | "android" | "web"; locale?: Locale; apns_token?: string; apns_env?: "sandbox" | "production"; fcm_token?: string; web_push_subscription?: unknown }, keyhole?: string) {
-    const subscription = input.web_push_subscription === undefined ? null : JSON.stringify(input.web_push_subscription);
-    const key = input.platform === "ios" ? input.apns_token : input.platform === "android" ? input.fcm_token : subscription;
-    if (!key) throw new ApiError("validation_failed", input.platform === "ios" ? "apns_token が要ります。" : input.platform === "android" ? "fcm_token が要ります。" : "web_push_subscription が要ります。");
+  registerDevice(userId: string, input: { platform: "ios" | "android"; locale?: Locale; apns_token?: string; apns_env?: "sandbox" | "production"; fcm_token?: string }, keyhole?: string) {
+    const key = input.platform === "ios" ? input.apns_token : input.fcm_token;
+    if (!key) throw new ApiError("validation_failed", input.platform === "ios" ? "apns_token が要ります。" : "fcm_token が要ります。");
     const pushKey = `${input.platform}:${hash(key)}`;
     const existing = get<{ id: string; locale: Locale }>(this.db, "select id, locale from devices where user_id = ? and push_key = ?", userId, pushKey);
     const id = existing?.id ?? uuid();
-    run(this.db, `insert into devices (id, user_id, platform, push_key, apns_token, apns_env, fcm_token, web_push_subscription, created_at, updated_at, locale, keyhole)
-      values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    run(this.db, `insert into devices (id, user_id, platform, push_key, apns_token, apns_env, fcm_token, created_at, updated_at, locale, keyhole)
+      values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       on conflict(user_id, push_key) do update set apns_env = excluded.apns_env, updated_at = excluded.updated_at, locale = excluded.locale, keyhole = excluded.keyhole`,
-      id, userId, input.platform, pushKey, input.apns_token ?? null, input.apns_env ?? null, input.fcm_token ?? null, subscription, now(), now(), (input.locale && isDeviceLocale(input.locale) ? input.locale : existing?.locale) ?? "ja", keyhole ?? null);
+      id, userId, input.platform, pushKey, input.apns_token ?? null, input.apns_env ?? null, input.fcm_token ?? null, now(), now(), (input.locale && isDeviceLocale(input.locale) ? input.locale : existing?.locale) ?? "ja", keyhole ?? null);
     return { id };
   }
 

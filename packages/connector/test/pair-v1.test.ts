@@ -14,7 +14,7 @@ import { pcPrepared, readMode } from "../src/pc-mode.ts";
 const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
 
 /** A server that never offers peer_channel; the pairing is claimed on the first poll. */
-async function fakeServer(claim: "claimed" | "rejected" = "claimed") {
+async function fakeServer(claim: "claimed" | "rejected" = "claimed", valid?: string) {
   const hits: string[] = [];
   const server: Server = createServer((req, res) => {
     hits.push(`${req.method} ${req.url}`);
@@ -22,6 +22,10 @@ async function fakeServer(claim: "claimed" | "rejected" = "claimed") {
     if (req.url === "/v1/auth/config") return json({ peer_channel: false });
     if (req.method === "POST" && req.url === "/connector/v1/pairing") return json({ pairing_id: "p1", code: "ABCD2345", qr_url: "https://ab.example/pair?c=ABCD2345", poll_secret: "s", expires_at: "2030-01-01T00:00:00.000Z" });
     if (req.url === "/connector/v1/pairing/p1") return json(claim === "claimed" ? { status: "claimed", token: "tok-1", connection_id: "conn-1" } : { status: "rejected" });
+    if (valid && req.url?.startsWith("/connector/v1/connection")) {
+      if (req.headers.authorization !== `Bearer ${valid}`) { res.statusCode = 401; return json({ error: { code: "unauthorized", message: "revoked" } }); }
+      return json({ connection_id: "conn-1", ok: true });
+    }
     res.statusCode = 404; json({ error: "not_found" });
   });
   await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
@@ -59,6 +63,24 @@ test("pair --json --v1: waiting carries the server's qr_url, no binding call, cl
       assert.deepEqual(st.lines, [{ schema: "approval-box.pair-status.v1", paired: true, connection_id: "conn-1", server: s.url, path: "v1" }]);
       const rb = await run(home, "pair", "--json", "--rebind"); // no keys to bind on a /v1 connection
       assert.deepEqual([rb.code, rb.lines[0]?.code], [1, "v1_connection"]);
+    });
+  } finally { await s.close(); }
+});
+
+test("setup: a rejected saved token pairs again and replaces the old connection's records", { timeout: 60_000 }, async () => {
+  const s = await fakeServer("claimed", "tok-1");
+  try {
+    await withHome(async (home) => {
+      putKeys(home);
+      writeFileSync(join(home, "config.json"), JSON.stringify({ server: s.url, token: "revoked" }));
+      const code = await new Promise<number | null>((done) => {
+        // setup installs the built bundle as its runtime (npm run build first, as in CI).
+        spawn(process.execPath, [fileURLToPath(new URL("../dist/cli.mjs", import.meta.url)), "setup", "--yes", "--no-register", "--no-test", "--server", s.url], { env: { ...process.env, HOME: home, APPROVAL_BOX_HOME: home }, stdio: "inherit" }).once("exit", done);
+      });
+      try { process.kill(JSON.parse(readFileSync(join(home, "state", "daemon.json"), "utf8")).pid); } catch { /* no daemon */ }
+      assert.equal(code, 0);
+      assert.equal(JSON.parse(readFileSync(join(home, "config.json"), "utf8")).token, "tok-1");
+      assert.equal(existsSync(join(home, "state", "pc", "admission.json")), false);
     });
   } finally { await s.close(); }
 });

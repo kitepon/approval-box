@@ -481,12 +481,11 @@ export function createApp(services: Services, options: { staticHandler?: (c: Con
   v1.delete("/tokens/:id", (c) => idempotent(c, services, c.get("userId"), () => { accounts.revokeToken(c.get("userId"), c.req.param("id")); services.peerChannel?.connectionRemoved(c.get("userId"), c.req.param("id")); return { ok: true }; }));
   v1.post("/devices", async (c) => {
     const input = await body(c, z.object({
-      platform: z.enum(["ios", "android", "web"]),
+      platform: z.enum(["ios", "android"]),
       locale: z.enum(LOCALES).optional(),
       apns_token: z.string().min(1).max(400).optional(),
       apns_env: z.enum(["sandbox", "production"]).optional(),
       fcm_token: z.string().min(1).max(4096).optional(),
-      web_push_subscription: z.object({ endpoint: z.url(), keys: z.object({ p256dh: z.string(), auth: z.string() }) }).optional(),
     }));
     return c.json(accounts.registerDevice(c.get("userId"), input, c.get("keyhole")));
   });

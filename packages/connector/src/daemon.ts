@@ -86,9 +86,9 @@ export function receiverOf(channelId: string, profile = PROFILE, running: (pid: 
     if (steer.channelClosed(profile, channelId)) return "closed";
     channel = steer.readChannel(profile, channelId);
   } catch { return "present"; } // 読めない時は諦めない。記録が無い配送は safeState が先に failed にする
-  // 背景channel（Grok等）は、AIが背景で起こした受信processだけが本文を出せる。受信は一通出すと終わり、起こし直すのはAI。
+  // 背景channel（Grok等）とCursorは、AIが背景で起こした受信processだけが本文を出せる。受信は一通出すと終わり、起こし直すのはAI。
   // 受信が居ない間に届いた本文は受信箱に残り、サーバーは配送待ちのまま止まっていた（2026-11-07 K-7T8TZ2/K-YF7BB8、2026-10-29 K-7USNQ6）。
-  if (channel.kind === "background") return backgroundReceiverRunning(channelId, profile, running) ? "present" : "gone";
+  if (channel.kind === "background" || channel.kind === "cursor") return backgroundReceiverRunning(channelId, profile, running) ? "present" : "gone";
   const claude = channel.claude;
   if (!claude || running(claude.parent_pid, claude.parent_started_identity)) return "present";
   // shortcut: 待機の記録（claude-sessions/<会話>/waiter.json）は aiterm-steer-delivery の内部配置を読む。公開の口ができたら置き換える。

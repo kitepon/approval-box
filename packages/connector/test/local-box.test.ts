@@ -33,7 +33,7 @@ test("amend sends the new content, a route-only change does not; version checks;
     assert.deepEqual([a.version, a.title], [2, "新しい件名"]);
     assert.equal((x.sent[1]![2] as { title: string }).title, "新しい件名");
     const r = x.b.route("POST", `/decisions/${d.decision_id}/resume`, { channel_id: "c2", harness: "codex" }) as { this_session: boolean; version: number };
-    assert.deepEqual([r.this_session, r.version, x.sent.length], [true, 3, 2]); // route only: nothing sent to the device
+    assert.deepEqual([r.this_session, r.version, x.sent.length], [true, 2, 2]); // route only: nothing sent to the device
     x.b.route("POST", `/decisions/${d.decision_id}/cancel`, { reason: "要らない" });
     assert.deepEqual(x.sent[2], ["cancel", "rid1", "要らない"]);
     fails(() => x.b.route("POST", `/decisions/${d.decision_id}/cancel`, { reason: "again" }), "conflict");

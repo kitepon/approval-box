@@ -8,7 +8,7 @@ import QRCode from "qrcode";
 import { Api, ServerError } from "./api.ts";
 import { OFFICIAL_SERVER, hostedFile, readConfig, renameWithRetry, requireConfig, writeConfig, writeJsonFile } from "./config.ts";
 import { renameSync } from "node:fs";
-import { admissionFile, pcPrepared, serverOffersPeerChannel, v1Connection } from "./pc-mode.ts";
+import { admissionFile, modeFile, pcPrepared, serverOffersPeerChannel, v1Connection } from "./pc-mode.ts";
 import { daemonStatus, ensureDaemon, runDaemon } from "./daemon.ts";
 import { exportConnection } from "./connection-export.ts";
 import { CLIENT, HARNESSES, LABEL, type Target, detect, filesOf, harnessEntries, instructionsFileOf, register, registered, unregister } from "./harness.ts";
@@ -223,9 +223,7 @@ async function rebind() {
       },
       restart: async () => {
         // 新しい鍵で動かすため、配送デーモンを起こし直す。
-        const status = daemonStatus();
-        if (status.running && status.pid) { try { process.kill(status.pid); } catch { /* 既に終わっている */ } }
-        for (let i = 0; i < 50 && daemonStatus().running; i++) await new Promise((r) => setTimeout(r, 200));
+        await stopDaemon();
         ensureDaemon();
       },
     });
@@ -270,20 +268,42 @@ async function setup() {
   const instructions = !noRegister && !flag("no-instructions") && (flag("yes") || !/^n(o)?$/i.test(await ask(tr("足しますか？ [Y/n] ", "Add it? [Y/n] "))));
 
   const cli = installRuntime();
-  const token = option("token") ?? (config?.server === server ? config?.token : undefined);
-  let connection: { token: string; connection_id?: string };
-  if (token) connection = { token };
-  else connection = await pair(server, targets);
-  writeConfig({ server, token: connection.token, ...(connection.connection_id ? { connection_id: connection.connection_id } : {}), device_name: option("name") ?? hostname() });
-  const api = new Api({ server, token: connection.token });
-  try {
-    await api.call("GET", "/connection");
-  } catch (error) {
-    if (error instanceof ServerError && error.code === "network" && !option("server") && server !== OFFICIAL_SERVER) {
-      throw new Error(tr(`${error.message}\n前に保存した接続先（${server}）を使いました。公式サーバーを使うなら: npx approval-box setup --server ${OFFICIAL_SERVER}`, `${error.message}\nThe previously saved server (${server}) was used. To use the official server: npx approval-box setup --server ${OFFICIAL_SERVER}`));
+  const given = option("token");
+  const saved = config?.server === server ? config : null;
+  const check = async (token: string) => {
+    try {
+      await new Api({ server, token }).call("GET", "/connection");
+    } catch (error) {
+      if (error instanceof ServerError && error.code === "network" && !option("server") && server !== OFFICIAL_SERVER) {
+        throw new Error(tr(`${error.message}\n前に保存した接続先（${server}）を使いました。公式サーバーを使うなら: npx approval-box setup --server ${OFFICIAL_SERVER}`, `${error.message}\nThe previously saved server (${server}) was used. To use the official server: npx approval-box setup --server ${OFFICIAL_SERVER}`));
+      }
+      throw error;
     }
-    throw error;
+  };
+  // Check before overwriting config.json. Only a rejected saved token (never --token) falls back to a fresh pairing.
+  let connection: { token: string; connection_id?: string; path?: "v1" } | undefined;
+  const existing = given ?? saved?.token;
+  if (existing) {
+    try {
+      await check(existing);
+      connection = existing === saved?.token ? { token: existing, ...(saved.connection_id ? { connection_id: saved.connection_id } : {}), ...(saved.path ? { path: saved.path } : {}) } : { token: existing };
+    } catch (error) {
+      if (given || !(error instanceof ServerError && error.status === 401)) throw error;
+      out(tr("保存した接続は使えなくなっています。もう一度つなぎます。", "The saved connection is no longer valid. Connecting again."));
+      // The revoked connection's daemon and peer-channel records must not carry into the new one.
+      await stopDaemon();
+      rmSync(admissionFile(), { force: true });
+      rmSync(modeFile(), { force: true });
+    }
   }
+  if (!connection) {
+    connection = await pair(server, targets);
+    await check(connection.token);
+  }
+  writeConfig({ server, ...connection, device_name: option("name") ?? hostname() });
+  // A running daemon reads config.json once, at its start.
+  if (config?.token !== connection.token || config?.server !== server) await stopDaemon();
+  const api = new Api({ server, token: connection.token });
 
   // ここからは複製した置き場のコードで登録する（hookに書かれるpathを固定するため）。
   const { spawnSync } = await import("node:child_process");
@@ -292,6 +312,12 @@ async function setup() {
   await api.call("PUT", "/connection/clients", { clients: targets.map((t) => CLIENT[t]), os: osName() });
   if (flag("no-test")) return;
   await waitForChecks(api, targets.map((t) => CLIENT[t]));
+}
+
+async function stopDaemon() {
+  const status = daemonStatus();
+  if (status.running && status.pid) { try { process.kill(status.pid); } catch { /* 既に終わっている */ } }
+  for (let i = 0; i < 50 && daemonStatus().running; i++) await new Promise((r) => setTimeout(r, 200));
 }
 
 async function registerTargets() {

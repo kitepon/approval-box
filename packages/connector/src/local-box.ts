@@ -264,7 +264,6 @@ export class LocalBox {
     else {
       this.assertOpen(rec);
       rec.route = route;
-      this.bump(rec);
     }
     this.save();
     return this.toAi(rec, route.channel_id);

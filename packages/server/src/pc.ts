@@ -99,6 +99,9 @@ async function readSigned(req: IncomingMessage): Promise<IncomingMessage | null>
 }
 
 /** server part と、それを /pc/v1 に置く HTTP サーバーの作り方（@hono/node-server の serve の createServer に渡す）。 */
+/** /pc/v1 is opt-in: only PC_OFFER=on mounts it. */
+export const peerChannelOffered = (value: string | undefined) => value?.trim() === "on";
+
 export function createPeerChannel(input: PeerChannelInput) {
   const part: ServerPart = createServerPart({
     authenticate: authenticate(input.accounts, input.keyholes),
