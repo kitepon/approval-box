@@ -47,7 +47,7 @@ npx -y approval-box@latest setup
 ```mermaid
 flowchart LR
   AI["AIエージェントCLI (Claude / Codex / Cursor / Grok / Antigravity)"] -->|"MCP request_decision"| CONN["approval-box PCコネクタ (MIT)"]
-  CONN -->|"HTTPS + Ed25519鍵"| SRV["Approval Box サーバー (ゼロPII, AGPL-3.0)"]
+  CONN -->|"HTTPS + 接続トークン"| SRV["Approval Box サーバー (ゼロPII, AGPL-3.0)"]
   SRV -->|"プッシュ通知 / 同期"| APP["iPhone · iPad · Mac · Android · Linux · 43言語Web"]
   APP -->|"回答・添付ファイル"| SRV
   SRV -->|"リアクティブ配送 (ポーリング不要)"| CONN
@@ -59,14 +59,19 @@ flowchart LR
 
 ## 自分でサーバーを立てる
 
-このリポジトリに含まれる Docker Compose（`compose.yaml`）を使い、Approval Box サーバーを無料でセルフホストできます。
+このリポジトリに含まれる Docker Compose（`compose.yaml`）を使い、Approval Box サーバー（Web版を含む）を無料でセルフホストできます。
 
-1. リポジトリを取得し、環境設定テンプレートをコピーして公開URLと保存先ボリュームを設定します。
-2. サーバーとWeb画面を起動します。
+1. リポジトリを取得し、`compose.yaml` の隣に `.env` ファイルを作ります。
+   - `PUBLIC_URL`: 公開する HTTPS のURL。コンテナは `127.0.0.1:8787` で待つので、前にリバースプロキシを置きます。
+   - `ABX_DATA_KEY`: base64 の32バイトの鍵（`openssl rand -base64 32`）。無いと新しい申請を受け付けません。失うと保存済みの中身が読めなくなります。
+   - `GOOGLE_WEB_CLIENT_ID` か `APPLE_WEB_SERVICES_ID`（両方も可）: Web版のログインに使う、ご自身のクライアントID。
+2. サーバーを起動します。
    ```bash
-   docker compose up -d
+   docker compose up -d --build
    ```
-3. PCコネクタ（`npx -y approval-box@latest setup`）と各端末のクライアントから、ご自身のサーバーURLへ接続します。セルフホスト運用に月額課金はかかりません。
+3. PCコネクタの接続先に自分のURLを指定します: `npx -y approval-box@latest setup --server https://your-origin`。セルフホストのサーバーに月額課金はかかりません。
+
+ストアで配っているアプリは公式サーバーにだけつながります。Web版のログインとPCのペアリングは同じサーバーの親端末アプリが承認するため、配布中のアプリではセルフホストのサーバーでこの2つを完了できません。
 
 ## パッケージとライセンス
 

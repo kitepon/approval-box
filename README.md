@@ -47,7 +47,7 @@ npx -y approval-box@latest setup
 ```mermaid
 flowchart LR
   AI["AI Agent CLI (Claude / Codex / Cursor / Grok / Antigravity)"] -->|"MCP request_decision"| CONN["approval-box PC Connector (MIT)"]
-  CONN -->|"HTTPS + Ed25519 key"| SRV["Approval Box Server (Zero-PII, AGPL-3.0)"]
+  CONN -->|"HTTPS + connection token"| SRV["Approval Box Server (Zero-PII, AGPL-3.0)"]
   SRV -->|"Push / Sync"| APP["iPhone · iPad · Mac · Android · Linux · 43-Locale Web"]
   APP -->|"Decision + Attachments"| SRV
   SRV -->|"Reactive delivery (no polling)"| CONN
@@ -59,14 +59,19 @@ flowchart LR
 
 ## Self-Hosting
 
-You can run your own Approval Box server for free using Docker Compose (`compose.yaml` in this repository).
+You can run your own Approval Box server (with the Web client) for free using Docker Compose (`compose.yaml` in this repository).
 
-1. Clone this repository and copy the environment template to configure your server URL and storage volume.
-2. Start the server and web stack:
+1. Clone this repository and create a `.env` file next to `compose.yaml`:
+   - `PUBLIC_URL`: your public HTTPS origin. The container listens on `127.0.0.1:8787`, so put a reverse proxy in front of it.
+   - `ABX_DATA_KEY`: a base64 32-byte key (`openssl rand -base64 32`). Without it the server refuses new requests. Keep it safe: stored content cannot be read without it.
+   - `GOOGLE_WEB_CLIENT_ID` and/or `APPLE_WEB_SERVICES_ID`: your own sign-in client IDs for the Web client.
+2. Start the server:
    ```bash
-   docker compose up -d
+   docker compose up -d --build
    ```
-3. Point the PC connector (`npx -y approval-box@latest setup`) and your Approval Box clients at your self-hosted origin. No paid subscription is required for self-hosted servers.
+3. Point the PC connector at your origin: `npx -y approval-box@latest setup --server https://your-origin`. No paid subscription is required on a self-hosted server.
+
+The store apps connect to the official server only. The Web client and PC pairing are approved by a parent app on the same server, so the released apps cannot complete these steps against a self-hosted server.
 
 ## Packages and Licenses
 
