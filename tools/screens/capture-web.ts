@@ -60,7 +60,11 @@ async function install(context: BrowserContext, o: Opts): Promise<Stub> {
     const token = [b64u('{"alg":"none"}'), b64u(JSON.stringify({ sub: "capture-sub", nonce: q.get("nonce") })), "sig"].join(".");
     return route.fulfill({ status: 302, headers: { location: q.get("redirect_uri") + "#state=" + q.get("state") + "&id_token=" + token } });
   });
-  await context.route("https://appleid.cdn-apple.com/**", (route) => route.fulfill({ contentType: "text/javascript", body: "window.AppleID={auth:{init(){},signIn(){return Promise.reject({error:\"capture_stub_failure\"})}}}" }));
+  // Apple's page sends the tab straight back with an error, so the capture shows the failed sign-in.
+  await context.route("https://appleid.apple.com/**", (route) => {
+    const q = new URL(route.request().url()).searchParams;
+    return route.fulfill({ status: 302, headers: { location: q.get("redirect_uri") + "#error=capture_stub_failure&state=" + q.get("state") } });
+  });
   await context.route("**/v1/**", async (route) => {
     const req = route.request(), url = new URL(req.url()), p = url.pathname, m = req.method();
     if (p === "/v1/auth/config") { if (o.stallConfig) return; return json(route, 200, o.config ?? {}); }
@@ -116,7 +120,7 @@ const text = (page: Page, value: string) => page.getByText(value, { exact: false
 const heading = (page: Page, name: string) => page.getByRole("heading", { name, exact: true }).first().waitFor({ timeout: 10_000 });
 const signedIn: Opts = { signedIn: true, config: both };
 const NOT_HERE = "この端末では契約できません。";
-const PARENT_ONLY = "同じアカウントの iPhone の決裁箱で承認してください";
+const PARENT_ONLY = "同じアカウントの iPhone・iPad・Mac・Android の決裁箱アプリで承認してください";
 const pc = { pairing_id: "p1", device_name: "開発PC", os: "linux", clients: ["claude-code", "codex"] };
 const conns = { ...signedIn, connections: [device, clientConn], me: me({ setup: { verified: true, checks } }) };
 // A signed request's /me carries no plan, store or expiry (api.md v0.50): the browser cannot buy and knows no contract.
@@ -128,9 +132,9 @@ const scenarios: Scenario[] = [
   { id: "login", opts: { config: both }, ready: (p) => text(p, "Google か Apple でログインすると QR が出ます") },
   { id: "login-first-time", opts: { config: both }, act: async (p) => { await p.getByText("はじめての方へ").click(); }, ready: (p) => text(p, "コマンドをコピー") },
   { id: "login-apple-error", opts: { config: both }, act: async (p) => { await p.getByRole("button", { name: "Appleでサインイン" }).click(); }, ready: (p) => text(p, "ログインできませんでした。") },
-  { id: "login-none", opts: { config: {} }, ready: (p) => text(p, "このサーバーにはログインの設定がありません") },
+  { id: "login-none", opts: { config: {} }, ready: (p) => text(p, "ログインできませんでした。") },
   { id: "login-banner", opts: { ...signedIn, open: [] }, act: async (p, s) => { await text(p, "いま決めることはありません"); s.signedIn = false; await p.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); }, ready: (p) => text(p, "ログインが切れました。もう一度") },
-  { id: "login-qr", opts: { config: both }, act: async (p) => { await p.getByRole("button", { name: "Googleでログイン" }).click(); }, ready: (p) => text(p, "同じアカウントの iPhone の決裁箱でこの QR を読んでください") },
+  { id: "login-qr", opts: { config: both }, act: async (p) => { await p.getByRole("button", { name: "Googleでログイン" }).click(); }, ready: (p) => text(p, "同じアカウントの iPhone・iPad・Mac・Android の Approval Box アプリでこの QR を読んでください") },
   // signed in: S3 inbox
   { id: "inbox", opts: { ...signedIn, open: [testReq, pending, second, held, amended] }, ready: (p) => text(p, "古いログを消してよいですか？") },
   { id: "inbox-held", opts: { ...signedIn, open: [testReq, pending, second, held, amended] }, act: async (p) => { await text(p, "古いログを消してよいですか？"); await p.getByRole("button", { name: "保留", exact: true }).click(); }, ready: (p) => text(p, "請求書の送り先を変えてよいですか？") },
@@ -153,7 +157,7 @@ const scenarios: Scenario[] = [
   { id: "connections-empty", path: "/connections", opts: { ...signedIn, connections: [] }, ready: async (p) => { await text(p, "まだつないだAIはありません。"); await text(p, "Claude Codeを登録する"); } },
   { id: "connections", path: "/connections", opts: conns, ready: async (p) => { await text(p, "開発PC"); await text(p, "Claude Codeを登録する"); } },
   { id: "connections-test-hint", path: "/connections", opts: conns, act: async (p) => { await p.getByRole("button", { name: "テストする" }).first().click(); }, ready: (p) => text(p, "Approval Boxのsetup_testを実行して") },
-  { id: "connections-token", path: "/connections", opts: signedIn, act: async (p) => { await p.getByText("画面のない端末を登録").click(); await p.getByPlaceholder("端末名").fill("自宅サーバー"); await p.getByRole("button", { name: "トークンを作る" }).click(); }, ready: (p) => text(p, "この1回しか表示されません") },
+  { id: "connections-token", path: "/connections", opts: signedIn, act: async (p) => { await p.getByText("画面のない端末を登録").click(); }, ready: (p) => text(p, PARENT_ONLY) },
   { id: "pair-device", path: "/pair?c=ABCD-EFGH", opts: { ...signedIn, pairing: pc }, ready: (p) => text(p, PARENT_ONLY) },
   { id: "pair-client", path: "/pair?c=ABCD-EFGH", opts: { ...signedIn, pairing: { pairing_id: "p2", device_name: "BellTeam サーバー", clients: [], client: "bellteam", client_name: "BellTeam" } }, ready: (p) => text(p, PARENT_ONLY) },
   { id: "pair-rejected", path: "/pair?c=ABCD-EFGH", opts: { ...signedIn, pairing: pc }, act: async (p) => { await p.getByRole("button", { name: "心当たりがない" }).click(); }, ready: (p) => text(p, "断りました。この端末は追加されません。") },
@@ -173,9 +177,9 @@ const SIGN_IN = "Googleでログイン";
 const EMPTY = "いま決めることはありません";
 const SIGNED = /^v1 k=[A-Za-z0-9_-]{87} t=\d+ n=[A-Za-z0-9_-]{22} s=[A-Za-z0-9_-]{86}$/;
 const checkList: Check[] = [
-  { name: "S1 -> Google -> S2 (QR, 700 px or more) -> the phone admits -> inbox; every /v1 call is signed (Login-Billing-Key), never Authorization", opts: { config: both, open: [] }, run: async (p, s) => {
-    await p.getByRole("button", { name: SIGN_IN }).click(); await text(p, "同じアカウントの iPhone の決裁箱でこの QR を読んでください");
-    const box = await p.getByRole("img", { name: "QRコード" }).locator("svg").boundingBox(); if (!box || box.width < 700) throw new Error("QR " + (box?.width ?? 0) + "px");
+  { name: "S1 -> Google -> S2 (QR that fits the screen) -> the phone admits -> inbox; every /v1 call is signed (Login-Billing-Key), never Authorization", opts: { config: both, open: [] }, run: async (p, s) => {
+    await p.getByRole("button", { name: SIGN_IN }).click(); await text(p, "同じアカウントの iPhone・iPad・Mac・Android の Approval Box アプリでこの QR を読んでください");
+    const box = await p.getByRole("img", { name: "QRコード" }).locator("svg").boundingBox(); if (!box || box.width < 300) throw new Error("QR " + (box?.width ?? 0) + "px");
     s.signedIn = true; await p.getByRole("link", { name: "受信" }).waitFor({ timeout: 10_000 }); await text(p, EMPTY);
     if (s.authorization.some((h) => h)) throw new Error("Authorization header seen");
     if (!s.keys.length || s.keys.some((k) => !k || !SIGNED.test(k))) throw new Error("unsigned call"); } },
@@ -203,20 +207,19 @@ const checkList: Check[] = [
     await p.getByRole("link", { name: "接続" }).click(); await urlIs(p, "/connections");
     await p.getByRole("link", { name: "設定" }).click(); await urlIs(p, "/settings"); if ((await p.locator(".language-picker").count()) !== 1) throw new Error("no language picker in 設定");
     await p.getByRole("link", { name: "受信" }).click(); await urlIs(p, "/"); } },
-  { name: "接続: コード + コードを確認 -> /pair?c=: says to approve on the iPhone, no つなぐ; 心当たりがない rejects", opts: { ...signedIn, connections: [], pairing: pc }, path: "/connections", run: async (p, s) => {
-    await p.getByPlaceholder("ABCD-EFGH").fill("abcd-efgh"); await p.getByRole("button", { name: "コードを確認" }).click(); await urlIs(p, "/pair?c=abcd-efgh");
-    await text(p, PARENT_ONLY); if (await p.getByRole("button", { name: "つなぐ" }).count()) throw new Error("つなぐ shown to a child");
+  { name: "/pair?c=: says to approve in the app, no 許可; 心当たりがない rejects", opts: { ...signedIn, connections: [], pairing: pc }, path: "/pair?c=abcd-efgh", run: async (p, s) => {
+    await text(p, PARENT_ONLY); if (await p.getByRole("button", { name: "許可する" }).count()) throw new Error("許可する shown to a child");
     await p.getByRole("button", { name: "心当たりがない" }).click(); await text(p, "断りました。"); if (s.claims.join() !== "reject") throw new Error("no reject"); } },
-  { name: "接続: 画面のない端末を登録 creates a token and shows the command once", opts: { ...signedIn, connections: [] }, path: "/connections", run: async (p, s) => {
-    await p.getByText("画面のない端末を登録").click(); await p.getByPlaceholder("端末名").fill("自宅サーバー"); await p.getByRole("button", { name: "トークンを作る" }).click(); await text(p, "--token abx_capture_only"); if (s.tokens !== 1) throw new Error("no token"); } },
+  { name: "接続: 画面のない端末を登録 tells a child to approve in the app and makes no token", opts: { ...signedIn, connections: [] }, path: "/connections", run: async (p, s) => {
+    await p.getByText("画面のない端末を登録").click(); await text(p, PARENT_ONLY); if (await p.getByRole("button", { name: "トークンを作る" }).count() || s.tokens !== 0) throw new Error("token form shown to a child"); } },
   { name: "接続: AIごとの登録手順 lists the server's guides with 登録手順をコピー; AIをつなぐ has the spec text", opts: { ...signedIn, connections: [] }, path: "/connections", run: async (p) => {
     await heading(p, "AIごとの登録手順"); await text(p, "Codexを登録する"); await p.getByRole("button", { name: "登録手順をコピー" }).first().waitFor();
-    await text(p, "PCでコマンドを実行すると、8文字のコードとQRが出ます。そのコードを下の欄に入れるか、QRを読みます。"); } },
+    await text(p, "PCでコマンドを実行すると、8文字のコードとQRが出ます。同じアカウントの iPhone・iPad・Mac・Android の決裁箱アプリで「接続」>「AIをつなぐ」を開いて承認してください。"); } },
   { name: "設定: 通知 says the browser has none; no アカウントと全データを削除 (a child leaves with ログアウト)", opts: { ...signedIn, me: childMe() }, path: "/settings", run: async (p) => {
     await heading(p, "通知"); await text(p, "ブラウザ版には通知がありません。通知はスマホとPCのアプリで受け取れます。");
     if (await p.getByRole("button", { name: "アカウントと全データを削除" }).count()) throw new Error("delete account shown"); } },
   { name: "ログアウト calls keys/leave and shows S1 at /; a reload stays signed out (the key is gone)", opts: { ...signedIn, open: [] }, path: "/settings", run: async (p, s) => {
-    await p.getByRole("button", { name: "ログアウト" }).click(); await p.getByRole("button", { name: SIGN_IN }).waitFor(); await urlIs(p, "/"); if (s.leaves !== 1) throw new Error("no keys/leave");
+    await p.getByRole("button", { name: "ログアウト" }).click(); await p.getByRole("alertdialog").getByRole("button", { name: "ログアウト" }).click(); await p.getByRole("button", { name: SIGN_IN }).waitFor(); await urlIs(p, "/"); if (s.leaves !== 1) throw new Error("no keys/leave");
     s.signedIn = true; await p.reload(); await p.getByRole("button", { name: SIGN_IN }).waitFor(); } },
   { name: "設定 履歴を削除 (confirm) -> DELETE, count shown on the page", opts: { ...signedIn, me: childMe(), open: [], closed: [answered] }, path: "/settings", run: async (p, s) => {
     p.on("dialog", (d) => void d.accept()); await p.getByRole("button", { name: "履歴を削除" }).click(); await text(p, "1件消しました。"); if (!s.deletes.includes("closed")) throw new Error("no delete"); } },
