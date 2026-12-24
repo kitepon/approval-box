@@ -13,7 +13,7 @@
 
 [English](README.md) · **日本語**
 
-[使い方](#使い方) · [利用先と対応言語](#利用先と対応言語) · [仕組み](#仕組み) · [自分でサーバーを立てる](#自分でサーバーを立てる) · [パッケージとライセンス](#パッケージとライセンス) · [製品紹介ページ](https://kitepon.dev/products/approval-box/) · [BellTeam](https://bellteam.kitepon.dev/)
+[使い方](#使い方) · [利用先と対応言語](#利用先と対応言語) · [仕組み](#仕組み) · [公式サーバー](#公式サーバー) · [パッケージとライセンス](#パッケージとライセンス) · [製品紹介ページ](https://kitepon.dev/products/approval-box/) · [BellTeam](https://bellteam.kitepon.dev/)
 
 > **AIからの確認や承認依頼を1つの受信箱へ集め、スマホ・PC・ブラウザから答えて元の会話へそのまま返します。**
 > **Claude Code・Codex・Cursor・Grok** の4種と `npx -y approval-box@latest setup` で単体接続でき（AntigravityはBellTeam経由）、ゼロPII公開鍵設計（親端末はアカウント不要ですぐ開始）で動作します。[BellTeam](https://bellteam.kitepon.dev/) と組み合わせると並列AIの承認待ちを止めずに進められます。
@@ -40,7 +40,7 @@ npx -y approval-box@latest setup
 - **iPhone・iPad・Mac（App Store・5言語UI）**: [App Store](https://apps.apple.com/jp/app/approval-box/id6818175213)（`iOS/iPadOS 0.2.12`・`macOS 0.2.11`、UIは日本語・英語・韓国語・簡体字・繁体字対応、EU-27圏は対象外）。
 - **Android（Google Play・5言語UI）**: [Google Play](https://play.google.com/store/apps/details?id=dev.kitepon.approvalbox)（`0.2.11`）。
 - **Linux（`.deb`・amd64）**: [GitHub Releases](https://github.com/kitepon/approval-box/releases/latest)（`linux-v0.2.15`、Ubuntu 24.04以降・Debian 13以降、`sudo apt install ./approval-box_<版>_amd64.deb` で導入）。
-- **料金とセルフホスト**: ホスト型サーバーは**初回1か月無料お試し**付き・月額自動更新（日本：`月額300円`、米国：App Store `$1.99` / Google Play `$1.89`）。セルフホスト運用は無料です。
+- **料金**: **初回1か月無料お試し**付き・月額自動更新（日本：`月額300円`、米国：App Store `$1.99` / Google Play `$1.89`）。
 
 ## 仕組み
 
@@ -57,21 +57,9 @@ flowchart LR
 - **ゼロPII設計**: サーバーに顧客の個人情報は保存せず、端末の公開鍵（鍵穴）と申請データのみを扱います。
 - **読みやすい申請文（`unai` 準拠）**: MCPの指示により、判断してほしい内容・理由・影響・費用・期限を簡潔にまとめるようAIへ促します。
 
-## 自分でサーバーを立てる
+## 公式サーバー
 
-このリポジトリに含まれる Docker Compose（`compose.yaml`）を使い、Approval Box サーバー（Web版を含む）を無料でセルフホストできます。
-
-1. リポジトリを取得し、`compose.yaml` の隣に `.env` ファイルを作ります。
-   - `PUBLIC_URL`: 公開する HTTPS のURL。コンテナは `127.0.0.1:8787` で待つので、前にリバースプロキシを置きます。
-   - `ABX_DATA_KEY`: base64 の32バイトの鍵（`openssl rand -base64 32`）。無いと新しい申請を受け付けません。失うと保存済みの中身が読めなくなります。
-   - `GOOGLE_WEB_CLIENT_ID` か `APPLE_WEB_SERVICES_ID`（両方も可）: Web版のログインに使う、ご自身のクライアントID。
-2. サーバーを起動します。
-   ```bash
-   docker compose up -d --build
-   ```
-3. PCコネクタの接続先に自分のURLを指定します: `npx -y approval-box@latest setup --server https://your-origin`。セルフホストのサーバーに月額課金はかかりません。
-
-ストアで配っているアプリは公式サーバーにだけつながります。Web版のログインとPCのペアリングは同じサーバーの親端末アプリが承認するため、配布中のアプリではセルフホストのサーバーでこの2つを完了できません。
+Approval Box は公式サーバー `https://approval-box.kitepon.dev` で動きます。このリポジトリのソースコードは、中身の確認と監査のために公開しています。自分でサーバーを立てる使い方は提供していません。
 
 ## パッケージとライセンス
 

@@ -37,7 +37,6 @@ WORKDIR /app
 COPY --from=build /src/node_modules ./node_modules
 COPY --from=build /src/packages/server/package.json ./server/package.json
 COPY --from=build /src/packages/server/dist ./server/dist
-COPY --from=build /src/packages/server/certs ./server/certs
 COPY --from=build /src/packages/web/dist ./web
 # 入口。SECRETS_DIR を指定した時だけ、環境変数で受け取った鍵を tmpfs のファイルへ移してから起こす。
 COPY --chmod=755 tools/deploy/start-with-secrets.sh /app/start-with-secrets.sh

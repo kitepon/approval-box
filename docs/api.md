@@ -1,5 +1,7 @@
 # Approval Box API（アプリ・Web版向け） v0.57
 
+2026-12-24（オーナー裁定）: 提供は公式サーバーだけ。旧いログインと購入照合のコードを消した（入口は 410 `gone` のまま）。`setup_not_verified` と Web Push の端末登録は無くなった。
+
 v0.57（開発候補）: Web版をBellTeamの43言語へ広げる。`Accept-Language` は43言語（対応表は[architecture/web-locales.md](architecture/web-locales.md)）のエラー文と `GET /onboarding` を返し、対応が無ければ従来どおりja。`POST /devices` の `locale` は43言語を受け付け、通知の言語（ja/en/ko/zh-Hans/zh-Hant）でない値は保存しない（前の値、無ければja）。`GET /onboarding` は子の端末には親端末のアプリで承認する手順を返し、`Cache-Control: private, no-store`。DBと通知の言語は変えない。
 
 2026-12-16 v0.56（オーナー要望・追加のみ）: ① **全画面テキスト選択・コピー対応**: Web・Apple（iPhone/iPad/Mac）・Android・Linux の全クライアントで、申請カード（一覧・詳細・履歴の件名・背景・選択肢・回答）のテキストを選択・コピー可能にする（SwiftUI `.textSelection(.enabled)`、Compose `SelectionContainer`、Web は選択を阻害しない CSS）。② **秘密入力モード（`input_mode: "secret"`）**: 選択肢の代わりに伏せ字の秘密入力欄（表示切替つき）＋送信・キャンセルを出す独立機能を追加。コネクタ（`POST /connector/v1/decisions`）および登録クライアント `bellteam`（`POST /v1/decisions` の `input_mode: "secret"` 限定、`POST /v1/decisions/{id}/cancel`、`POST /v1/decisions/{id}/secret/take`）から利用できる。利用者が `POST /v1/decisions/{id}/answer` で `{ version, secret }` を送ると、サーバーは既存の暗号封緘で一時表 `secret_handoffs`（TTL 5分、SQLite `secure_delete = on`）にのみ保管し、申請履歴・SSE・プッシュ通知・ログ・`/me/export`・冪等キャッシュには**一切平文を残さない**。履歴には伏せ状態 `{ secret_submitted: true }` のみ記録し、作成元が `POST /v1/decisions/{id}/secret/take` を呼ぶと1回だけ取り出すと同時に消去する（2回目以降・期限切れは `410 gone`）。契約は [bellteam-client.md](bellteam-client.md) と [storage-lifecycle.md](architecture/storage-lifecycle.md) を正本とする。
@@ -91,7 +93,7 @@ v0.10: 製品名を Approval Box に決定（契約の中身は v0.9 と同じ�
 - 端末（iPhone・iPad・Mac・Android・Linux・Web版）は、login-billing の端末の鍵で署名した要求を送る（下の「端末の鍵（keys）」）。
 - AI（コネクタ・リモートMCP）は接続トークン、BellTeam は client session を `Authorization: Bearer` で送る。
 - `GET /auth/config`（認証不要）→ `{ google_client_id?, apple_services_id?, library_login }`。Web版のサインインボタン用。無いものはボタンを出さない。
-- 公開サーバーでは、旧い個人識別子の入口（`/auth/apple`・`/auth/google`・`/auth/link`・ブラウザで始めるログイン）は 410 `gone` を返す。
+- 旧い個人識別子の入口（`/auth/apple`・`/auth/google`・`/auth/link`・ブラウザで始めるログイン）は 410 `gone` を返す。
 - 運用確認用の `admin session <既存user_id>` は、通常の新規登録・ログインの代わりに使わない。`admin create-user` は廃止済み。
 - 401 `unauthorized` を受けたらsessionを捨ててログインへ戻す。
 - **端末の鍵（keys）**（login-billing の鍵穴。ライブラリの wire をそのまま置く。本文は16KBまで、接続元ごとに1分30回まで、超えたら413・429）。全て `POST`、署名つきの要求（`Login-Billing-Key: v1 k=… t=… n=… s=…`）:
@@ -327,17 +329,8 @@ setup: {
 
 `DELETE /me` は200 `{ ok: true }`。成功後の既存session・接続tokenは401となる。ライブラリの通行証で入った時は、消す前にそのアカウントの全端末のログインを止める（ライブラリのサーバー部の `endAllLogins`、契約 1.32。止められなければ何も消さず、その誤りを返す）。消した後、どの端末の通行証も401で、空のアカウントを作り直さない（端末側のサインアウトの失敗に左右されない）。他の端末を締め出すため、サーバーはアカウントの番号（K）と止めた時刻だけを、通行証の寿命（最長14日）の間ライブラリの記録に残し、その後は自動で消える。同じApple/Google IDで再度ログインすると、新しいUUIDのアカウントを作る。対象利用者の本文・tokenを含む補助記録と添付実ファイル（対象IDの残った.partも含む）を削除する。ファイルの削除に失敗した場合は5xxで、DBの削除を取り消して既存sessionでの再試行を可能にする。途中まで消えたファイルは戻らないため、削除の再試行では見つからないファイルを成功扱いする。他利用者のファイルは消さない。未所属・未使用の認証flowやglobalの送信制限総数は共有の運用情報として残す。外部のApple/Googleアカウントやストア契約をこのAPIで削除・解約するものではない。
 
-| POST | `/billing/appstore/verify` | iOS: 購入直後に `{ jws }` を送る。jws は StoreKit 2 の `jwsRepresentation`（署名付きtransaction）そのまま → 更新後の `/me` |
-| POST | `/billing/play/verify` | Android: 購入直後に `{ product_id, purchase_token }` を送る → 更新後の `/me`。承認（acknowledge）はサーバーが行う |
-| POST | `/appstore/notifications`・`/play/notifications` | サーバー間。アプリは呼ばない |
-
-- 契約はアカウントに1つ。`/me` の `store` が契約した窓口を表す。`plan=active` で別の窓口の購入画面は出さない（「App Storeで契約中」のように出す）。
-- 購入に使う `appAccountToken`（iOS）・`obfuscatedAccountId`（Android）には `/me` の `user_id` を入れる。
-- 決済の検証はサーバーが行う。App Storeは `/billing/appstore/verify` と通知V2で、Google Playは `/billing/play/verify` と通知（Pub/Sub push）で実装済み（v0.40）。設定が無いサーバーは404 `not_found`。Stripeは廃止した（v0.45）。読む側（BellTeamなど）は、`plan` が `active` の時だけ使えるものとして扱う。
-- 製品は無料期間の状態を持たない（クオの裁定 2026-11-20）。無料の1か月は各ストアの無料期間（Appleの導入オファー・Playの無料体験）で、その間ストアは払い済みの状態を返すので `plan=active` になる。どのストアの契約も無いアカウントは `plan=expired` で `store` が無い（契約したことが無い）。ログイン・設定・購入はできるが、AIの申請（`POST /decisions`・画像の送信）は402 `subscription_expired`。`trial` はもう返さない（知らない値は使えないものとして扱う）。
-- `/billing/appstore/verify`（v0.21 実装）: 署名をAppleのルート証明書まで確かめ、商品（`dev.kitepon.approvalbox.monthly`）・Bundle ID・本番はアプリのApple IDを照らす。期限内で返金されていなければ `plan=active`・`expires_at`・`store=app_store`。断る時: 署名・商品・環境が違う → 400 `validation_failed`、`appAccountToken` が自分の `user_id` でない・同じ購入が別のアカウントに結ばれている → 409 `conflict`。
-  - 受け付ける環境は `Sandbox`（審査・TestFlight）と `Production` だけ。Xcodeの StoreKit 設定ファイルでの購入（`Xcode`）はAppleの署名でないので、サーバーは 400 で断る。Xcodeでの試しは画面までにする。
-  - 通知V2の受け口は `POST /v1/appstore/notifications`（ASCの本番・Sandboxの両方に登録）。更新・返金の知らせを受けたら、署名を確かめたうえで、Appleの App Store Server API（Get All Subscription Statuses）から契約の状態を読み直して反映する（通知の本文は合図で、状態には使わない。v0.44）。状態 1（有効）は取引の期限まで、4（課金の猶予期間）は猶予の期限まで払い済み。3（課金の再試行）・2（期限切れ）は未払い、5（返金・取り消し）は取り消し。Appleの鍵（`APPSTORE_ISSUER_ID`・`APPSTORE_KEY_ID`・`APPSTORE_PRIVATE_KEY`）が無いサーバーは、署名付きの取引の値だけで決める（従来どおり）。更新の知らせが届かず期限を過ぎた契約は、`/me` かAIの申請がそれを見た時にAppleから読み直す（10分に1回まで。読めなければ `expired` のまま）。
+- 課金の確認は各端末（login-billing）が行う。サーバーに購入照合の入口は無い。旧い `/billing/appstore/verify`・`/billing/play/verify`・`/appstore/notifications`・`/play/notifications` は 410 `gone`。
+- 端末の鍵の無い古い記録で契約の無いアカウントは `plan=expired` で、接続トークンや BellTeam からの申請は 402 `subscription_expired`。
 
 ## エラー
 
@@ -357,7 +350,7 @@ setup: {
 | 413 | `too_large` | 添付が大きすぎる・多すぎる（v0.23） |
 | 415 | `unsupported_type` | 添付できない形式（v0.23） |
 | 429 | `rate_limited` | `Retry-After` 秒待つ |
-| 410 | `gone` | ライブラリだけで動くサーバーで、旧いログイン・購入の照合・ストアの通知の入口を呼んだ（v0.48）。再試行しない。ライブラリのログイン・購入へ進む |
+| 410 | `gone` | 廃止したログイン・購入の照合・ストアの通知の入口を呼んだ。再試行しない。ライブラリのログイン・購入へ進む |
 | 5xx | `internal` | 時間を置いて送り直す（Idempotency-Key は同じものを使う） |
 | 503 | `store_unavailable` | 中身を封にする鍵（認証モジュール）が使えない（v0.51）。時間を置いて送り直す |
 

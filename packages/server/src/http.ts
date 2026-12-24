@@ -2,14 +2,11 @@ import { LOCALES } from "./locales.ts";
 import { requestLocale } from "./locale.ts";
 import "./catalogs.ts";
 import { Diagnostics, diagnosticsAdmin, readDiagnostic } from "./diagnostics.ts";
-import { type KeySource, type Provider, verifyIdToken } from "./oidc.ts";
 import { onboarding } from "./onboarding.ts";
 import { Hono, type Context } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z, ZodError } from "zod";
 import type { Accounts } from "./accounts.ts";
-import type { AppStore } from "./appstore.ts";
-import type { Play } from "./play.ts";
 import { type Attachment, type Attachments, MAX_FILE_BYTES, contentDisposition, mediaType, readLimited } from "./attachments.ts";
 import { type Db, get, run, tx } from "./db.ts";
 import { ApiError } from "./errors.ts";
@@ -24,7 +21,7 @@ import { type AppKeyholes, KeyholeError, SIGNED_HEADER } from "./keyholes.ts";
 import { exportAccount } from "./export.ts";
 import { type AppLinks, appleAppSiteAssociation, assetLinks } from "./applinks.ts";
 
-export type Services = { db: Db; accounts: Accounts; decisions: Decisions; events: EventHub; publicUrl: string; diagnosticsAdminToken?: string; diagnosticsAdminTokenSha256?: string; attachments?: Attachments; appStore?: AppStore; play?: Play; appleAudiences?: string[]; googleAudiences?: string[]; idKeys?: KeySource; webLogin?: { google_client_id?: string; apple_services_id?: string }; remoteMcp?: RemoteMcpOptions; shutdown?: AbortSignal; peerChannel?: { forgetAccount(k: string): void; connectionRemoved(k: string, connectionId: string): void }; appLinks?: AppLinks; keyholes?: AppKeyholes };
+export type Services = { db: Db; accounts: Accounts; decisions: Decisions; events: EventHub; publicUrl: string; diagnosticsAdminToken?: string; diagnosticsAdminTokenSha256?: string; attachments?: Attachments; appleAudiences?: string[]; googleAudiences?: string[]; webLogin?: { google_client_id?: string; apple_services_id?: string }; remoteMcp?: RemoteMcpOptions; shutdown?: AbortSignal; peerChannel?: { forgetAccount(k: string): void; connectionRemoved(k: string, connectionId: string): void }; appLinks?: AppLinks; keyholes?: AppKeyholes };
 
 const PARENT_REQUIRED = "AIとの接続は、親端末（iPhone・iPad・Mac・Android）のアプリでQRコードを読み取って承認してください。";
 
@@ -44,7 +41,7 @@ const CLIENT_ROUTES: [string, RegExp][] = [
 /** /events を Last-Event-ID なしで張った時に流す直近の幅。知らせは一覧を取り直す合図なので、古い履歴は要らない。 */
 const FRESH_CONNECT_WINDOW_MS = 60_000;
 
-/** 鍵穴モードで動く時に 410 を返す、個人の識別子を作る・使う旧い入口。 */
+/** 410 を返す廃止した入口。 */
 const LEGACY_ROUTES = [
   "/v1/auth/apple", "/v1/auth/google", "/v1/auth/link", "/v1/auth/apple/web/start", "/v1/auth/google/web/start", "/auth/apple/callback", "/auth/google/callback",
   "/v1/billing/appstore/verify", "/v1/billing/play/verify", "/v1/appstore/notifications", "/v1/play/notifications",
@@ -85,23 +82,7 @@ async function takeBody(c: Context, limit: number, message: string): Promise<Uin
 }
 
 const STATUSES = ["pending", "held", "answered", "cancelled"] as const;
-/** アプリへ戻すURLのscheme（AndroidのCustom Tabsから戻る先）。 */
-const APP_SCHEME = "approvalbox";
-/**
- * デスクトップ版の戻り先（RFC 8252 §7.3 のループバック）。http の 127.0.0.1 か [::1]、1024〜65535のポート、パスあり、
- * ユーザー情報・クエリ・フラグメントなし。満たさなければ400。返すのは正規化したURL（これをflowに保存して戻り先にする）。
- */
-function loopbackRedirect(raw: string): string {
-  const invalid = new ApiError("validation_failed", "redirect_uri は http://127.0.0.1:ポート番号/ か http://[::1]:ポート番号/ の形にしてください。ポートは1024から65535で、ユーザー名・クエリ・フラグメントは付けられません。");
-  let url: URL;
-  try { url = new URL(raw); } catch { throw invalid; }
-  const port = Number(url.port);
-  // 空のクエリ（"?"）と空のフラグメント（"#"）はURLの上では空になるので、元の文字列でも断る。
-  if (url.protocol !== "http:" || (url.hostname !== "127.0.0.1" && url.hostname !== "[::1]") || !url.port || !(port >= 1024 && port <= 65535)
-    || url.username || url.password || url.search || url.hash || /[?#]/.test(raw)) throw invalid;
-  return url.href;
-}
-const HEARTBEAT_MS = 25_000;
+/** アプリへ戻すURLのscheme（AndroidのCustom Tabsから戻る先）。 */const HEARTBEAT_MS = 25_000;
 /** 次の知らせ・切断・停止の合図か、ping の時刻まで待つ。起こされたら時計を片付ける。 */
 function untilWake(shutdown: AbortSignal | undefined, arm: (resume: () => void) => void) {
   return new Promise<void>((resolve) => {
@@ -217,9 +198,9 @@ export function createApp(services: Services, options: { staticHandler?: (c: Con
   const keyholes = services.keyholes;
   // Signed /v1 requests per source (a device's normal traffic; the cheaper checks before the signature).
   const allowSigned = rateLimiter(240, 60_000);
+  // 廃止した入口（旧いログイン・ストアの購入照合と通知）。古いアプリには 410 を返す。
+  for (const path of LEGACY_ROUTES) app.post(path, () => { throw new ApiError("gone", "この入口はもう使えません。アプリを新しい版にしてください。"); });
   if (keyholes) {
-    // 旧い個人識別子の入口は、下の今までの処理より先に登録して閉じる（セルフホストで鍵穴を使わない時は今まで通り）。
-    for (const path of LEGACY_ROUTES) app.post(path, () => { throw new ApiError("gone", "この入口はもう使えません。アプリを新しい版にしてください。"); });
     const allow = rateLimiter(30, 60_000);
     app.all("/v1/keys/:route{start|accept|admit|others|leave|me|recovery|recover}", async (c) => {
       if (!allow(clientKey(c))) throw new ApiError("rate_limited", "回数が多すぎます。少し待ってから試してください。", {}, 60);
@@ -241,15 +222,6 @@ export function createApp(services: Services, options: { staticHandler?: (c: Con
   app.get("/.well-known/apple-app-site-association", wellKnown(services.appLinks && appleAppSiteAssociation(services.appLinks)));
 
   // ================= アプリ・Web版 =================
-  // GoogleとAppleのログイン。同じIDなら同じアカウント、違うIDなら別のアカウント。
-  const signIn = (provider: Provider, audiences: string[]) => async (c: Context) => {
-    if (!audiences.length) throw new ApiError("validation_failed", `このサーバーでは${provider === "apple" ? "Apple" : "Google"}のログインを使えません。`);
-    const input = await body(c, z.object({ identity_token: z.string().min(10).max(10000).optional(), id_token: z.string().min(10).max(10000).optional(), nonce: z.string().min(1).max(500).optional() }));
-    const token = input.identity_token ?? input.id_token;
-    if (!token) throw new ApiError("validation_failed", provider === "apple" ? "identity_token が要ります。" : "id_token が要ります。");
-    const id = await verifyIdToken(provider, token, { audiences, ...(input.nonce ? { nonce: input.nonce } : {}), ...(services.idKeys ? { keys: services.idKeys } : {}) });
-    return c.json(await accounts.signInWithIdentity(provider, id.sub));
-  };
   // Web版のログインボタンに要る公開の値（秘密ではない）。設定が無ければボタンは出ない。library_login はライブラリのQRログインを使うサーバーだけ true。
   // peer_channel: /pc/v1 が置かれている（コネクタは、これと鍵の登録がそろった時だけ peer-channel の道を使う。c8c）。
   app.get("/v1/auth/config", (c) => c.json({
@@ -258,70 +230,6 @@ export function createApp(services: Services, options: { staticHandler?: (c: Con
     peer_channel: !!services.peerChannel,
     ...(keyholes && { recovery_audiences: { apple: services.appleAudiences ?? [], google: services.googleAudiences ?? [] } }),
   }));
-  app.post("/v1/auth/apple", signIn("apple", services.appleAudiences ?? []));
-
-  // ブラウザで始めるAppleとGoogleのログイン（AndroidのCustom Tabs・Linuxデスクトップ版のシステムのブラウザ）。
-  // 提供元は結果を /auth/<provider>/callback へ form_post する。サーバーは確かめてから、一度きりのコードを付けてアプリへ戻す。
-  // アプリは /v1/auth/link に code と code_verifier を送って session に替える。BearerやsessionはURLに載せない。
-  // 戻り先は、開始時に state へ結んで保存した値だけで決める（無ければ approvalbox://auth/<provider>）。callbackのリクエストからは決めない。
-  const webLogin = {
-    apple: { label: "Apple", clientId: () => services.webLogin?.apple_services_id, authorize: "https://appleid.apple.com/auth/authorize", cancelled: "user_cancelled_authorize",
-      params: { response_type: "code id_token", response_mode: "form_post" } },
-    google: { label: "Google", clientId: () => services.webLogin?.google_client_id, authorize: "https://accounts.google.com/o/oauth2/v2/auth", cancelled: "access_denied",
-      params: { response_type: "id_token", response_mode: "form_post", scope: "openid email", prompt: "select_account" } },
-  } as const;
-  for (const provider of ["apple", "google"] as const) {
-    const login = webLogin[provider];
-    app.post(`/v1/auth/${provider}/web/start`, async (c) => {
-      const clientId = login.clientId();
-      if (!clientId) throw new ApiError("validation_failed", `このサーバーでは${login.label}のログインを使えません。`);
-      const input = await body(c, z.object({ code_challenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/), code_challenge_method: z.literal("S256"), redirect_uri: z.string().max(300).optional() }));
-      const flow = accounts.startAuthFlow(provider, input.code_challenge, input.redirect_uri === undefined ? undefined : loopbackRedirect(input.redirect_uri));
-      const params = new URLSearchParams({ client_id: clientId, redirect_uri: `${services.publicUrl}/auth/${provider}/callback`, ...login.params, state: flow.state, nonce: flow.nonce });
-      return c.json({ authorization_url: `${login.authorize}?${params}`, state: flow.state, expires_at: flow.expires_at });
-    });
-    app.post(`/auth/${provider}/callback`, async (c) => {
-      const form = await c.req.parseBody();
-      const state = typeof form.state === "string" ? form.state : "";
-      const target = accounts.authFlowRedirect(state, provider) ?? `${APP_SCHEME}://auth/${provider}`;
-      const back = (query: Record<string, string>) => c.redirect(`${target}?${new URLSearchParams({ ...query, state })}`, 303);
-      try {
-        if (typeof form.error === "string") return back({ error: form.error === login.cancelled ? "cancelled" : `${provider}_error` });
-        const audience = login.clientId();
-        if (!audience) return back({ error: `${provider}_error` });
-        const flow = accounts.takeAuthFlow(state, provider);
-        if (typeof form.id_token !== "string") return back({ error: `${provider}_error` });
-        const id = await verifyIdToken(provider, form.id_token, { audiences: [audience], nonce: flow.nonce, ...(services.idKeys ? { keys: services.idKeys } : {}) });
-        const signed = await accounts.signInWithIdentity(provider, id.sub);
-        accounts.bindAuthFlow(state, signed.user.id);
-        accounts.revokeSession(signed.session); // ここで作ったsessionは使わない。アプリには一度きりのコードを渡す
-        return back({ code: accounts.createAppCode(signed.user.id, flow.code_challenge) });
-      } catch (error) {
-        return back({ error: error instanceof ApiError ? error.code : `${provider}_error` });
-      }
-    });
-  }
-  app.post("/v1/auth/google", signIn("google", services.googleAudiences ?? []));
-
-  // App Store Server Notifications V2（Appleのサーバーから。ログインは無く、署名で確かめる）。
-  app.post("/v1/appstore/notifications", async (c) => {
-    if (!services.appStore) throw new ApiError("not_found", "App Storeの照合は設定されていません。");
-    const input = await body(c, z.object({ signedPayload: z.string().min(1).max(100_000) }));
-    return c.json(await services.appStore.notification(input.signedPayload));
-  });
-
-  // Google PlayのPub/Sub push（Googleのサーバーから。ログインは無く、OIDCの署名で確かめる）。
-  app.post("/v1/play/notifications", async (c) => {
-    if (!services.play) throw new ApiError("not_found", "Google Playの照合は設定されていません。");
-    return c.json(await services.play.notification(await c.req.text(), c.req.header("authorization")));
-  });
-
-  // ブラウザで始めたAppleのログインから戻ったアプリが、一度きりのコードを session に替える（code_verifier 必須）。
-  app.post("/v1/auth/link", async (c) => {
-    const input = await body(c, z.object({ code: z.string().min(10).max(200), code_verifier: z.string().min(43).max(128) }));
-    return c.json(await accounts.redeemAppCode(input.code, input.code_verifier));
-  });
-
   const v1 = new Hono<{ Variables: { userId: string; clientName: string | undefined; clientSessionId: string | undefined; keyhole: string | undefined; role: "parent" | "child" | undefined } }>();
   v1.use("*", async (c, next) => {
     const path = c.req.path.slice("/v1".length);
@@ -532,19 +440,6 @@ export function createApp(services: Services, options: { staticHandler?: (c: Con
     return c.json(accounts.updateSettings(c.get("userId"), input.retention_days));
   });
   v1.post("/auth/logout", (c) => { accounts.revokeSession(bearer(c)!); return c.json({ ok: true }); });
-
-  v1.post("/billing/appstore/verify", async (c) => {
-    if (!services.appStore) throw new ApiError("internal", "App Storeの照合は設定されていません。");
-    const input = await body(c, z.object({ jws: z.string().min(1).max(100_000) }));
-    return c.json(await services.appStore.verifyPurchase(c.get("userId"), input.jws));
-  });
-
-  v1.post("/billing/play/verify", async (c) => {
-    if (!services.play) accounts.assertSetupVerified(c.get("userId")); // Playが無くても、確認前の関門は同じ順で効かせる
-    if (!services.play) throw new ApiError("not_found", "このサーバーではGoogle Playで契約できません。");
-    const input = await body(c, z.object({ product_id: z.string().min(1).max(200), purchase_token: z.string().min(1).max(4096) }));
-    return c.json(await services.play.verifyPurchase(c.get("userId"), input.product_id, input.purchase_token));
-  });
 
   // 知らないAPIのpathにWeb版のHTMLを返さない（アプリが形式不正として扱えるよう、JSONの404にする）。
   v1.all("*", () => { throw new ApiError("not_found", "そのAPIはありません。"); });

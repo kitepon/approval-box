@@ -39,13 +39,10 @@ test("an entry read through a session (BellTeam) is active with no store or expi
   const x = setup();
   const { device, entry } = await startParent(x.app, ORIGIN);
   await x.app.request("/v1/me", { headers: await signed(device, "GET", "/v1/me") }); // makes the users row and entries_seen
-  let expired = 0;
-  x.accounts.onExpired = () => { expired++; };
   const me = await x.accounts.me(entry) as { plan?: string; expires_at?: string; store?: string };
   assert.equal(me.plan, "active");
   assert.equal(me.expires_at, undefined);
   assert.equal(me.store, undefined);
-  assert.equal(expired, 0);
   // An account that is not an entry and has no contract still reads expired.
   run(x.db, "insert into users (id, created_at, plan) values ('old', '2026-11-01T00:00:00.000Z', 'expired')");
   assert.equal((await x.accounts.me("old") as { plan?: string }).plan, "expired");
@@ -293,13 +290,10 @@ test("retention: an entry unused for 90 days is erased with its keyholes in the 
 
 test("review fixes: a signed /me has no payment fields; a signed DELETE /me is 409 and erases nothing; k_moved is gone", async () => {
   const x = setup();
-  let expired = 0;
-  x.accounts.onExpired = () => { expired++; };
   const { device, entry } = await startParent(x.app, ORIGIN);
   const me = (await (await x.app.request("/v1/me", { headers: await signed(device, "GET", "/v1/me") })).json()) as Record<string, unknown>;
   assert.equal(me.user_id, entry);
   for (const field of ["plan", "store", "expires_at"]) assert.equal(field in me, false, field);
-  assert.equal(expired, 0);
   insertDecision(x.db, entry, "K-1");
   const del = await x.app.request("/v1/me", { method: "DELETE", headers: await signed(device, "DELETE", "/v1/me") });
   assert.equal(del.status, 409);
@@ -395,7 +389,7 @@ test("s01b: lb_kv is dropped by schema 21, /auth/v1/* is 404, LEGACY_ROUTES are 
   }
   const cfg = await (await x.app.request("/v1/auth/config")).json() as { library_login: boolean };
   assert.equal(cfg.library_login, false);
-  const plainSession = (await x.accounts.signInWithIdentity("apple", "old-sub")).session;
+  const plainSession = (await x.accounts.issueSession(x.accounts.createUser(), "old-sub")).session;
   const refused = await x.app.request("/v1/me", { headers: { authorization: `Bearer ${plainSession}` } });
   assert.equal(refused.status, 401);
 });

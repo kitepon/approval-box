@@ -11,10 +11,10 @@
 <main>
 <p class="annex">運営：kitepon.dev（屋号。運営：クオ）。このページは kitepon.dev の<a href="https://kitepon.dev/terms/">利用規約</a>・<a href="https://kitepon.dev/privacy/">プライバシーポリシー</a>の付属規約（付属ポリシー）です。共通の内容（販売者の表示、支払い、解約、返金、免責、準拠法）は共通のページに従います。</p>
 <h1>プライバシーポリシー</h1>
-<p class="muted">Approval Box（iPhone・iPad・Mac・Androidアプリ、Web版、Linux版、公式サーバー）／制定 2026年10月2日・改定 2026年12月9日（サインイン不要での利用開始と端末鍵の仕組みに合わせました）</p>
+<p class="muted">Approval Box（iPhone・iPad・Mac・Androidアプリ、Web版、Linux版、公式サーバー）／制定 2026年10月2日・改定 2026年12月24日（通知の記載からWeb版を除きました）</p>
 <nav class="lang"><a href="#en">English</a> · <a href="/support">サポート</a> · <a href="/terms">付属規約</a></nav>
 
-<p>Approval Box は、AI（Claude Code・Codex・Cursor・Grok など）が利用者の判断・承認・操作を求める時に、その申請を集めて利用者が答えるためのサービスです。このポリシーは、公式サーバー（approval-box.kitepon.dev）を使う場合の情報の扱いを定めます。利用者が自分で立てたサーバーの情報は、運営者は扱いません。</p>
+<p>Approval Box は、AI（Claude Code・Codex・Cursor・Grok など）が利用者の判断・承認・操作を求める時に、その申請を集めて利用者が答えるためのサービスです。このポリシーは、公式サーバー（approval-box.kitepon.dev）を使う場合の情報の扱いを定めます。</p>
 <p>ログインと購入の確認は、kitepon.dev のプライバシーポリシー第3条の2（ログインと課金の共通の仕組み）のとおりです。このページには、Approval Box だけに関わることを書きます。</p>
 
 <h2>集める情報</h2>
@@ -23,7 +23,7 @@
 <li><strong>申請と答え</strong>: AIが送る件名・背景・選択肢・AIの推奨・急ぎ度・期限・作業名・AIの種類、利用者の答え（選んだ選択肢と書いた文）、修正・取り下げなどの履歴。背景には、AIが扱っているコードや業務の内容が含まれることがあります。AIが申請に添える画像も保存し、申請を読む利用者に表示します。画像はファイルの中身・名前・形式・大きさ・SHA-256を保存し、サーバーの申請内容と一緒に削除します。未確定の画像は24時間で削除します。</li>
 <li><strong>答えへの添付</strong>: 利用者が答えに付けた画像と書類（写真・スクリーンショット・PDF・文書など）のファイルの中身、ファイル名、形式、大きさ、改ざんを確かめるための値（SHA-256）。ファイルの内容は加工せず、暗号化して保存します。写真に撮影場所などの情報（Exif）が含まれる場合、それも消さずに残るので、気になる時は付ける前に取り除いてください。</li>
 <li><strong>接続した端末</strong>: 端末名、OS、使うAIの種類、接続テストの結果。端末の接続トークンは、元に戻せない形（ハッシュ）でだけ保存します。</li>
-<li><strong>通知</strong>: 通知を送るための端末の識別子（iPhone・iPad・Mac は Apple Push Notification service、Android は Firebase Cloud Messaging、Web版は Web Push のトークン）、端末の種類、言語。端末の鍵に結びつけて保存し、鍵やアカウントを削除した時または無効なトークン応答を受けた時に削除します。</li>
+<li><strong>通知</strong>: 通知を送るための端末の識別子（iPhone・iPad・Mac は Apple Push Notification service、Android は Firebase Cloud Messaging のトークン）、端末の種類、言語。端末の鍵に結びつけて保存し、鍵やアカウントを削除した時または無効なトークン応答を受けた時に削除します。</li>
 <li><strong>アプリの障害診断</strong>: 発生時刻、端末の種類（iPhone・iPad・Mac）、OSとアプリの版、固定の処理名、エラーの数値・種類、応答の形式、デコードで問題が起きた既知の項目名、クラッシュやハングの数値情報とバイナリの識別子・位置。ログイン後に送信し、同じイベントの再送を数えないための識別子を保存します。診断はアカウントの識別子と結び付けずに保存します。認証トークン、申請や応答の本文、生のURL、添付の中身は診断として送信しません。</li>
 </ul>
 <p>広告、トラッキング、行動の解析のための情報は集めません。そのための外部のSDKも使っていません。</p>
@@ -83,8 +83,8 @@
 <section lang="en" id="en">
 <p class="annex">Operated by kitepon.dev (trade name; operated by Quo). This page is an annex (supplementary policy) to the kitepon.dev <a href="https://kitepon.dev/terms/">Terms of Service</a> and <a href="https://kitepon.dev/privacy/">Privacy Policy</a>. Common matters (seller information, payment, cancellation, refunds, disclaimers and governing law) follow the common pages.</p>
 <h1>Privacy Policy</h1>
-<p class="muted">Approval Box (iPhone, iPad, Mac, Android, web, and Linux apps, and official server) — Effective October 2, 2026; updated December 9, 2026 (aligned with sign-in-free start and device-key entries)</p>
-<p>Approval Box collects requests from AI agents (such as Claude Code, Codex, Cursor and Grok) that need your decision, approval or action, and lets you answer them. This policy covers the official server (approval-box.kitepon.dev). The operator does not handle data on servers you host yourself.</p>
+<p class="muted">Approval Box (iPhone, iPad, Mac, Android, web, and Linux apps, and official server) — Effective October 2, 2026; updated December 24, 2026 (removed Web Push from notification registrations)</p>
+<p>Approval Box collects requests from AI agents (such as Claude Code, Codex, Cursor and Grok) that need your decision, approval or action, and lets you answer them. This policy covers the official server (approval-box.kitepon.dev).</p>
 <p>Sign-in and purchase checks follow Article 3-2 (the shared sign-in and billing mechanism) of the kitepon.dev Privacy Policy. This page covers only what is specific to Approval Box.</p>
 <p>Diagnostics are used to investigate and fix application failures and are sent to the operator’s BugHub without account identifiers. Raw events are retained for 30 days or the latest 10,000 events. Aggregates are retained for 120 days after the latest receipt. Diagnostic receipt records (an identifier and checksum used to avoid counting a resent diagnostic twice) are deleted after 120 days. The reconnection event buffer (numbers and state only, no content) is deleted after 24 hours. Neither contains an account identifier, and the server does not record which account sent a diagnostic, so account deletion does not change diagnostics.</p>
 <h2>Information we collect</h2>
@@ -93,7 +93,7 @@
 <li><strong>Requests and answers</strong>: the title, context, options, recommendation, urgency, deadline, session label and AI type sent by your AI, your answers (the option you chose and any text), and the history of changes and cancellations. The context may include code or work content your AI is handling. Images attached by the AI are stored and shown to you, including their contents, name, type, size and SHA-256 checksum. They are deleted with the request. Unsubmitted images are deleted after 24 hours.</li>
 <li><strong>Answer attachments</strong>: images and documents you attach to an answer (such as photos, screenshots, PDFs and text files), including the file contents, file name, type, size and a SHA-256 checksum. File contents are preserved and stored encrypted. If a photo contains metadata such as its location (Exif), it is kept, so remove it before attaching if you prefer.</li>
 <li><strong>Connected computers</strong>: device name, OS, the AI tools in use, and connection test results. Connection tokens are stored only as one-way hashes.</li>
-<li><strong>Notifications</strong>: your device's push token (Apple Push Notification service on iPhone, iPad, and Mac; Firebase Cloud Messaging on Android; Web Push on the web app), platform, and locale. Registrations are bound to a device key and removed when that key or entry is deleted or when the push service reports an invalid token.</li>
+<li><strong>Notifications</strong>: your device's push token (Apple Push Notification service on iPhone, iPad, and Mac; Firebase Cloud Messaging on Android), platform, and locale. Registrations are bound to a device key and removed when that key or entry is deleted or when the push service reports an invalid token.</li>
 <li><strong>Application diagnostics</strong>: occurrence time, device type, OS/app versions, allowlisted operation names, numeric errors and crash/hang information, response format, known decoding keys, and binary UUID/offsets. Diagnostics are uploaded after login. Authentication tokens, raw URLs, request/response bodies and attachment contents are excluded.</li>
 </ul>
 <p>We do not collect information for advertising, tracking or analytics, and we do not include third-party SDKs for those purposes.</p>
