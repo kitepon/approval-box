@@ -86,9 +86,9 @@ export function receiverOf(channelId: string, profile = PROFILE, running: (pid: 
     if (steer.channelClosed(profile, channelId)) return "closed";
     channel = steer.readChannel(profile, channelId);
   } catch { return "present"; } // 読めない時は諦めない。記録が無い配送は safeState が先に failed にする
-  // 背景channel（Grok等）は、AIが背景で起こした受信processだけが本文を出せる。受信は一通出すと終わり、起こし直すのはAI。
+  // 背景channel（Grok等）とCursorは、AIが背景で起こした受信processだけが本文を出せる。受信は一通出すと終わり、起こし直すのはAI。
   // 受信が居ない間に届いた本文は受信箱に残り、サーバーは配送待ちのまま止まっていた（2026-11-07 K-7T8TZ2/K-YF7BB8、2026-10-29 K-7USNQ6）。
-  if (channel.kind === "background") return backgroundReceiverRunning(channelId, profile, running) ? "present" : "gone";
+  if (channel.kind === "background" || channel.kind === "cursor") return backgroundReceiverRunning(channelId, profile, running) ? "present" : "gone";
   const claude = channel.claude;
   if (!claude || running(claude.parent_pid, claude.parent_started_identity)) return "present";
   // shortcut: 待機の記録（claude-sessions/<会話>/waiter.json）は aiterm-steer-delivery の内部配置を読む。公開の口ができたら置き換える。
@@ -160,8 +160,8 @@ export async function startDaemonPeerChannel(config: { server: string; token: st
 }
 
 /**
- * 引き継ぎ（peer-channel 契約 5.4 carry-over, 0.7.0、旦那 2026-11-28「既にQRで繋がってるのだから。再度やるのはあり得ない。」）:
- * 製品のペアリングで既につないだ接続が、鍵をまだ持たない時、読み取りなしで新しい道の鍵を結ぶ。旦那の端末（親）が自分で認めるまで待つ。
+ * 引き継ぎ（peer-channel 契約 5.4 carry-over, 0.7.0、Owner 2026-11-28「既にQRで繋がってるのだから。再度やるのはあり得ない。」）:
+ * 製品のペアリングで既につないだ接続が、鍵をまだ持たない時、読み取りなしで新しい道の鍵を結ぶ。親端末が自分で認めるまで待つ。
  * サーバーが peer_channel を出していない時、/v1 の接続、サーバーが引き継ぎを出していない（carry_off）時は偽（今の道のまま）。
  */
 async function carryIfOffered(config: { server: string; token: string }, log: (message: string) => void): Promise<boolean> {
@@ -171,7 +171,7 @@ async function carryIfOffered(config: { server: string; token: string }, log: (m
   const { carryConnection } = await import("@kitepon/peer-channel/pairing");
   const { newKeys, saveKeys } = await import("./pc-keys.ts");
   const fresh = await newKeys();
-  log("前につないだ接続を、新しい道へ引き継ぎます（旦那の端末が認めるまで待ちます）");
+  log("前につないだ接続を、新しい道へ引き継ぎます（親端末が認めるまで待ちます）");
   try {
     const admission = await carryConnection(fresh.keys, { server: { url: config.server, headers: { authorization: `Bearer ${config.token}` } }, connectionId: info.connection_id, label: readConfig()?.device_name ?? hostname() });
     saveKeys(fresh.saved); // 認められてから置く（結び直しと同じ）

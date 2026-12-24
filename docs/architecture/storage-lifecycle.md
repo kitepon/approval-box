@@ -14,7 +14,7 @@ fileのopen/read/write/truncate失敗は元stderrへの短いbest effort通知�
 
 ## Sealed content and decided requests (e02, 2026-11-28)
 
-Design: `/srv/bellteam/bots/bot-4366a50b/docs/approval-box/encrypted-store-20261128.md` (Owner ruling 2026-11-28). Library: login-billing contract 1.64 section 12.10 "Data sets without teams", provided by the `login-billing-029` development pin.
+Design: `encrypted-store-20261128.md (private record, outside this repository)` (Owner ruling 2026-11-28). Library: login-billing contract 1.64 section 12.10 "Data sets without teams", provided by the `login-billing-029` development pin.
 
 ### Function diagram
 | Function | Part | Input -> output | Failure / exit |
@@ -67,4 +67,4 @@ foxの標準setupで、通常fileの.claude.jsonへのrenameがEPERMとなり、
 | up.sh backup | 更新中だけ手元の `backup-staging/data-<stamp>` に一時控えを取り、新版の応答確認（`GET /v1/auth/config`）後に即時削除（オーナー決裁 privacy/d12-ab-nas-copy、2026-12-06、案A） | 新版の応答確認後に一時控えを削除し、NASにも手元にも常設の控えは残さない | 応答確認に失敗した時だけ復旧用に手元の一時控えを残し、自動復元はしない |
 | 専有検証scratch | 署名archive/source/lock→展開tree・依存/cache→結果原本 | worker終端・未参照・必要証拠確定後、生成物だけ回収 | active/未完/ignored固有物/refを守る。旧実験は再開せず次入口で同じ終了条件を適用 |
 
-当席専用の配備・保持helperの正本は `/srv/bellteam/bots/bot-4366a50b/docs/approval-box/storage-lifecycle-20261106.md` とそこから辿る既配備手順。製品repoへ別コピーを作らない。
+当席専用の配備・保持helperの正本は `storage-lifecycle-20261106.md (private record, outside this repository)` とそこから辿る既配備手順。製品repoへ別コピーを作らない。

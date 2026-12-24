@@ -65,7 +65,7 @@ function tools(callBridge: boolean) {
           request_attachment_ids: { type: "array", items: { type: "string" }, maxItems: 10, description: "upload_request_imageの返却ID。全画像が揃ってから申請する" },
           check_token: { type: "string", description: "1回目の request_decision、または list_my_decisions で返った確認の札（1回だけ使える）" },
         },
-        required: ["title", "options", "requester_name", "session_label", ...(callBridge ? ["requester_id"] : [])],
+        required: ["title", "context", "options", "requester_name", "session_label", ...(callBridge ? ["requester_id"] : [])],
         additionalProperties: false,
       },
     },
@@ -193,7 +193,7 @@ function buildServer(conn: Connection, accounts: Accounts, decisions: Decisions,
         // 答えを取ったら、自動の配送はもう要らない（二重に届けない）。
         if (row.status === "answered" && row.delivery === "waiting") decisions.markFetched(row);
         const decision = await decisions.aiRead(conn, row.id);
-        const head = decision.answer_text ? String(decision.answer_text) : `${decision.decision_id}「${decision.title}」 status=${decision.status}（まだ答えはありません）`;
+        const head = "message" in decision ? String(decision.message) : decision.answer_text ? String(decision.answer_text) : `${decision.decision_id}「${decision.title}」 status=${decision.status}（まだ答えはありません）`;
         return result(`${head}\n\n${JSON.stringify(decision)}`, decision);
       }
       if (name === "upload_request_image") {

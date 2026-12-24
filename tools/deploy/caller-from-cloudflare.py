@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""Approval Box's Caddy block: a request from the tunnel (cloudflared, 172.18.0.0/16) goes to the server with
+"""Approval Box's Caddy block: a request from the tunnel (cloudflared, TUNNEL_CIDR) goes to the server with
 X-Forwarded-For = Cloudflare's CF-Connecting-IP, so the library's per-caller limits count the real client
 (login-billing audit, contract 1.34, 2026-11-23). Other virtual hosts are unchanged. Validates and reloads
-Caddy; restores the previous file on failure. Run on main-server with APPROVALBOX_UPSTREAM=<server host:port>."""
+Caddy; restores the previous file on failure. Run on main-server with APPROVALBOX_UPSTREAM=<server host:port>
+and TUNNEL_CIDR=<the tunnel network>."""
 from pathlib import Path
 import os, shutil, subprocess
 from datetime import datetime, timezone
 path = Path.home() / 'license-server/Caddyfile'
 old = path.read_text()
 upstream = os.environ['APPROVALBOX_UPSTREAM']
+tunnel_cidr = os.environ['TUNNEL_CIDR']
 proxy = (f'\treverse_proxy {upstream} {{\n\t\tflush_interval -1\n'
          '\t\t# サーバーの入れ替え中（数秒）は 502 を返さず、つながるまで待って渡す（2026-10-10 ナユタ）。\n'
          '\t\t# 接続できない間だけ待つ。上流へ届いた後に失敗した要求は、GETだけ送り直す（Caddyの既定）。\n'
@@ -21,7 +23,7 @@ if '@approvalbox_tunnel' in old:
     raise SystemExit('Already applied.')
 tunnel = ('\t# 呼び手の数え方（2026-11-23 ナユタ、ログイン部品の監査 1.34）: トンネル（cloudflared）から来た要求は、\n'
           '\t# Cloudflare の CF-Connecting-IP を X-Forwarded-For にして渡す。サーバーはその最後の値で接続元ごとの回数を数える。\n'
-          '\t@approvalbox_tunnel remote_ip 172.18.0.0/16\n'
+          f'\t@approvalbox_tunnel remote_ip {tunnel_cidr}\n'
           + proxy.replace(f'reverse_proxy {upstream} {{', f'reverse_proxy @approvalbox_tunnel {upstream} {{', 1)
                  .replace('\t\tlb_try_interval 250ms\n\t}\n', '\t\tlb_try_interval 250ms\n\t\theader_up X-Forwarded-For {http.request.header.Cf-Connecting-Ip}\n\t}\n', 1))
 i = old.find(proxy, start)

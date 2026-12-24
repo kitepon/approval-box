@@ -34,7 +34,7 @@ export function Login({ reason, onLogin }: { reason: string | null; onLogin: (wh
   const [qr, setQr] = useState<{ svg: string; text: string; until: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => { loginConfig().then(setConfig); }, []);
+  useEffect(() => { loginConfig().then(setConfig, () => setError(t("サーバーにつながりません。通信を確かめてください。"))); }, []);
   // Back from the provider (login-billing 1.67): the QR of the request this tab started, or nothing to finish.
   useEffect(() => {
     browserDevice().finishRequest().then((request) => {

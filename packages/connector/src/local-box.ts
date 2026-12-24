@@ -264,7 +264,6 @@ export class LocalBox {
     else {
       this.assertOpen(rec);
       rec.route = route;
-      this.bump(rec);
     }
     this.save();
     return this.toAi(rec, route.channel_id);
@@ -436,9 +435,6 @@ export class LocalBox {
     for (const d of this.store.decisions) if (!OPEN.includes(d.status) && Date.parse(d.updated_at) < before) rmSync(join(this.root, "files", d.id), { recursive: true, force: true });
     this.store.decisions = this.store.decisions.filter((d) => OPEN.includes(d.status) || Date.parse(d.updated_at) >= before);
   }
-
-  /** 開いている申請があるか（デーモンの休止の判断）。 */
-  hasOpen() { return this.store.decisions.some((d) => OPEN.includes(d.status)); }
 
   /** /connector/v1 の申請の経路（MCPとデーモンが Api.call で使う形）を手元で答える。 */
   route(method: string, path: string, body?: unknown): unknown {

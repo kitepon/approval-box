@@ -22,6 +22,8 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm run typecheck
+      - run: npm test
+      - run: npm run test:web
 
   prune-absorbed-branches:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'

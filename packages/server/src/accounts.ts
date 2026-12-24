@@ -1,5 +1,4 @@
 import { isDeviceLocale, type Locale } from "./locales.ts";
-import { createHash } from "node:crypto";
 import { type Db, afterCommit, all, get, run, tx } from "./db.ts";
 import { SEALED_COLUMNS, vaultOf } from "./seal.ts";
 import { ApiError } from "./errors.ts";
@@ -17,7 +16,6 @@ export const MAX_WAITING_PAIRINGS = 1000;
 const CLIENT_PAIRING_MINUTES = 15;
 /** 登録クライアント。範囲付きsessionを受け取る。使えるAPIは http.ts の CLIENT_ROUTES。 */
 export const CLIENTS: Record<string, string> = { bellteam: "BellTeam" };
-const LOGIN_LINK_MINUTES = 15;
 
 /** 期限を過ぎた契約は、更新の知らせが来るまで切れたものとして扱う。 */
 function effectivePlan(user: { plan: string; plan_expires_at: string | null }): string {
@@ -43,9 +41,6 @@ export function pruneRevokedConnections(db: Db) {
 
 export type BillingMode = "off" | "store";
 
-/** Google Playで払い済みとして扱う契約の状態（保留・一時停止・失効は含めない）。docs/billing-play.md */
-export const PLAY_PAID_STATES: ReadonlySet<string> = new Set(["ACTIVE", "IN_GRACE_PERIOD", "CANCELED"]);
-
 export class Accounts {
   private readonly db: Db;
   private readonly events: EventHub;
@@ -53,9 +48,6 @@ export class Accounts {
 
   /** 契約なしで使える、課金の対象外のアカウント（運営者のもの）。環境変数 FREE_ACCOUNT_IDS で渡す。 */
   private readonly freeAccountIds: ReadonlySet<string>;
-
-  /** 期限切れのアカウントを me / assertCanUse が見た時の合図（App Storeが、更新の取りこぼしをAppleから読み直す）。待たない。 */
-  onExpired?: (userId: string) => void;
 
   /** 共有ライブラリが覚えている、そのアカウントの契約（device の確認で更新される）。ライブラリを使わない時は無い。 */
   contract?: (userId: string) => "active" | "none" | "unknown";
@@ -109,79 +101,6 @@ export class Accounts {
     return !!get(this.db, "select 1 from sessions where id = ? and expires_at >= ?", id, now());
   }
 
-  // ---- ログインはAppleかGoogleだけ（クオの裁定）。ログイン用のURL・コードは無い ----
-  // 例外は、ブラウザで始めるAppleのログイン（AndroidのCustom Tabs）からアプリへ戻す一度きりのコード。
-  // 始めたアプリの code_verifier（PKCE S256）と合う時だけ使える。利用者が手で入れる場所は無い。
-
-  createAppCode(userId: string, codeChallenge: string): string {
-    const code = secret("kll");
-    const expires = new Date(Date.now() + LOGIN_LINK_MINUTES * 60_000).toISOString();
-    run(this.db, "insert into login_links (code_hash, user_id, label, created_at, expires_at, code_challenge) values (?, ?, 'apple-web', ?, ?, ?)", hash(code), userId, now(), expires, codeChallenge);
-    return code;
-  }
-
-  async redeemAppCode(code: string, codeVerifier: string): Promise<{ session: string; expires_at: string }> {
-    const userId = tx(this.db, () => {
-      const row = get<{ user_id: string; expires_at: string; used_at: string | null; code_challenge: string | null }>(this.db, "select user_id, expires_at, used_at, code_challenge from login_links where code_hash = ?", hash(code));
-      const invalid = new ApiError("unauthorized", "ログインの手続きの期限が切れました。最初からやり直してください。");
-      if (!row || row.used_at || row.expires_at < now() || !row.code_challenge) throw invalid;
-      if (createHash("sha256").update(codeVerifier).digest("base64url") !== row.code_challenge) throw invalid;
-      run(this.db, "update login_links set used_at = ? where code_hash = ?", now(), hash(code));
-      return row.user_id;
-    });
-    return this.issueSession(userId, "apple");
-  }
-
-  // ---- ブラウザで始めるAppleとGoogleのログイン（AndroidのCustom Tabs・デスクトップのシステムのブラウザ）。state と nonce と、アプリの code_challenge と戻り先を覚えておく ----
-
-  /** redirectUri は検証済みのループバックURL（無ければアプリのscheme）。戻り先はここに保存した値だけで決める。 */
-  startAuthFlow(provider: "apple" | "google", codeChallenge: string, redirectUri?: string) {
-    const state = secret("kst");
-    const nonce = secret("kno");
-    const expires = new Date(Date.now() + LOGIN_LINK_MINUTES * 60_000).toISOString();
-    run(this.db, "insert into auth_flows (state, provider, nonce, code_challenge, created_at, expires_at, redirect_uri) values (?, ?, ?, ?, ?, ?, ?)",
-      state, provider, nonce, codeChallenge, now(), expires, redirectUri ?? null);
-    run(this.db, "delete from auth_flows where expires_at < ?", new Date(Date.now() - 86400_000).toISOString());
-    return { state, nonce, expires_at: expires };
-  }
-
-  /** flowを使い切りにして返す。別の提供元のflowは、使い切りにせず断る（他の提供元のcallbackで消せない）。 */
-  takeAuthFlow(state: string, provider: "apple" | "google") {
-    return tx(this.db, () => {
-      const row = get<{ provider: string; nonce: string; code_challenge: string; expires_at: string; used_at: string | null }>(this.db, "select * from auth_flows where state = ?", state);
-      if (!row || row.used_at || row.expires_at < now() || row.provider !== provider) throw new ApiError("unauthorized", "ログインの手続きの期限が切れました。最初からやり直してください。");
-      run(this.db, "update auth_flows set used_at = ? where state = ?", now(), state);
-      return row;
-    });
-  }
-
-  /**
-   * 戻り先のループバックURLを、flowを消費せずに引く。期限内の、同じ提供元のflowだけ。
-   * 使い切り後も引ける（取り消しや失敗を、同じ戻り先へ返すため）。無ければ null（アプリのschemeへ戻す）。
-   */
-  authFlowRedirect(state: string, provider: "apple" | "google"): string | null {
-    const row = get<{ provider: string; expires_at: string; redirect_uri: string | null }>(this.db, "select provider, expires_at, redirect_uri from auth_flows where state = ?", state);
-    return row && row.provider === provider && row.expires_at >= now() ? row.redirect_uri : null;
-  }
-
-  bindAuthFlow(state: string, userId: string) {
-    run(this.db, "update auth_flows set link_user_id=? where state=?", userId, state);
-  }
-
-  /**
-   * AppleかGoogleで入る。そのIDのアカウントがあればそこへ、無ければ作る。
-   * 同じIDならどの画面から入っても同じアカウント。違うIDなら別のアカウント（結ぶ・まとめる操作は無い。クオの裁定）。
-   */
-  async signInWithIdentity(provider: "apple" | "google", subject: string) {
-    const userId = tx(this.db, () => {
-      const linked = get<{ user_id: string }>(this.db, "select user_id from identities where provider = ? and subject = ?", provider, subject);
-      const id = linked?.user_id ?? this.createUser();
-      if (!linked) run(this.db, "insert into identities (provider, subject, user_id, created_at) values (?, ?, ?, ?)", provider, subject, id, now());
-      return id;
-    });
-    return { ...(await this.issueSession(userId, provider)), user: { id: userId } };
-  }
-
   revokeSession(session: string) {
     run(this.db, "delete from sessions where token_hash = ?", hash(session));
   }
@@ -219,7 +138,6 @@ export class Accounts {
     const plan = entitlements ? (live ? "active" : "expired") : free ? "active" : effectivePlan(user);
     const store = entitlements ? ({ apple: "app_store", google: "google_play" } as Record<string, string>)[live?.store ?? ""] : user.store;
     const expiresAt = entitlements ? live?.expiresAt : user.plan_expires_at;
-    if (plan === "expired" && !entitlements && !local) this.onExpired?.(userId);
     const login = get<{ provider: string }>(this.db, "select provider from identities where user_id = ? order by created_at", userId);
     return {
       user_id: user.id,
@@ -255,41 +173,7 @@ export class Accounts {
     if (this.contract?.(userId) === "active") return;
     this.assertContract(userId);
     const user = get<UserRow>(this.db, "select * from users where id = ?", userId)!;
-    if (effectivePlan(user) !== "active") {
-      this.onExpired?.(userId);
-      throw new ApiError("subscription_expired", "Approval Boxの契約がありません。iPhone・Mac・Android のアプリで契約してください。");
-    }
-  }
-
-  /** ストアで照合した契約を反映する。 */
-  setPlan(userId: string, plan: "active" | "expired", expiresAt: string | null, store: "app_store" | "google_play") {
-    run(this.db, "update users set plan = ?, plan_expires_at = ?, store = ? where id = ?", plan, expiresAt, store, userId);
-  }
-
-  /**
-   * 契約は1アカウントに1つ。users.plan・plan_expires_at・store は、App Store・Google Playの記録から毎回導く（手で書かない）。
-   * 払い済みの期間が残るものがあれば、期限が最も遅いものが決める。無ければ、最後の期間のものを expired で残す。
-   * 記録がまだ無いアカウント（無料体験）は触らない。
-   */
-  syncPlan(userId: string) {
-    const nowIso = now();
-    type Candidate = { store: "app_store" | "google_play"; end: string | null; paid: boolean };
-    const candidates: Candidate[] = [
-      ...all<{ expires_at: string | null; revoked: number }>(this.db, "select expires_at, revoked from appstore_subscriptions where user_id = ?", userId)
-        .map((r): Candidate => ({ store: "app_store", end: r.expires_at, paid: !r.revoked && !!r.expires_at && r.expires_at > nowIso })),
-      ...all<{ state: string; expires_at: string | null }>(this.db, "select state, expires_at from play_subscriptions where user_id = ?", userId)
-        .map((r): Candidate => ({ store: "google_play", end: r.expires_at, paid: PLAY_PAID_STATES.has(r.state) && !!r.expires_at && r.expires_at > nowIso })),
-    ];
-    if (!candidates.length) return;
-    const latest = (list: Candidate[]) => list.reduce((a, b) => ((b.end ?? "") > (a.end ?? "") ? b : a));
-    const paid = candidates.filter((c) => c.paid);
-    const chosen = latest(paid.length ? paid : candidates);
-    this.setPlan(userId, paid.length ? "active" : "expired", chosen.end, chosen.store);
-  }
-
-  assertSetupVerified(userId: string) {
-    const user = get<UserRow>(this.db, "select * from users where id = ?", userId)!;
-    if (!user.setup_verified_at) throw new ApiError("setup_not_verified", "セットアップ確認がまだです。AIに「Approval Boxのsetup_testを実行して」と言って、答えがAIまで届くことを確かめてから契約してください。");
+    if (effectivePlan(user) !== "active") throw new ApiError("subscription_expired", "Approval Boxの契約がありません。iPhone・Mac・Android のアプリで契約してください。");
   }
 
   // ---- 接続（端末・リモート）----
@@ -332,20 +216,19 @@ export class Accounts {
     return { id, token };
   }
 
-  // ---- 通知を受ける端末（アプリ・Web Push）。同じ宛先（tokenやsubscription）は同じidに上書きする ----
+  // ---- 通知を受ける端末（アプリ）。同じ宛先（token）は同じidに上書きする ----
 
   /** keyhole: the library key of a signed request; the row goes when that keyhole is removed (keyholes.ts). */
-  registerDevice(userId: string, input: { platform: "ios" | "android" | "web"; locale?: Locale; apns_token?: string; apns_env?: "sandbox" | "production"; fcm_token?: string; web_push_subscription?: unknown }, keyhole?: string) {
-    const subscription = input.web_push_subscription === undefined ? null : JSON.stringify(input.web_push_subscription);
-    const key = input.platform === "ios" ? input.apns_token : input.platform === "android" ? input.fcm_token : subscription;
-    if (!key) throw new ApiError("validation_failed", input.platform === "ios" ? "apns_token が要ります。" : input.platform === "android" ? "fcm_token が要ります。" : "web_push_subscription が要ります。");
+  registerDevice(userId: string, input: { platform: "ios" | "android"; locale?: Locale; apns_token?: string; apns_env?: "sandbox" | "production"; fcm_token?: string }, keyhole?: string) {
+    const key = input.platform === "ios" ? input.apns_token : input.fcm_token;
+    if (!key) throw new ApiError("validation_failed", input.platform === "ios" ? "apns_token が要ります。" : "fcm_token が要ります。");
     const pushKey = `${input.platform}:${hash(key)}`;
     const existing = get<{ id: string; locale: Locale }>(this.db, "select id, locale from devices where user_id = ? and push_key = ?", userId, pushKey);
     const id = existing?.id ?? uuid();
-    run(this.db, `insert into devices (id, user_id, platform, push_key, apns_token, apns_env, fcm_token, web_push_subscription, created_at, updated_at, locale, keyhole)
-      values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    run(this.db, `insert into devices (id, user_id, platform, push_key, apns_token, apns_env, fcm_token, created_at, updated_at, locale, keyhole)
+      values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       on conflict(user_id, push_key) do update set apns_env = excluded.apns_env, updated_at = excluded.updated_at, locale = excluded.locale, keyhole = excluded.keyhole`,
-      id, userId, input.platform, pushKey, input.apns_token ?? null, input.apns_env ?? null, input.fcm_token ?? null, subscription, now(), now(), (input.locale && isDeviceLocale(input.locale) ? input.locale : existing?.locale) ?? "ja", keyhole ?? null);
+      id, userId, input.platform, pushKey, input.apns_token ?? null, input.apns_env ?? null, input.fcm_token ?? null, now(), now(), (input.locale && isDeviceLocale(input.locale) ? input.locale : existing?.locale) ?? "ja", keyhole ?? null);
     return { id };
   }
 

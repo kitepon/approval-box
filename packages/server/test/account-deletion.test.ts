@@ -13,15 +13,21 @@ import { EventHub } from "../src/events.ts";
 import { createApp } from "../src/http.ts";
 
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j6ioAAAAASUVORK5CYII=", "base64");
+/** A row left by the retired Apple/Google sign-in: deletion and migrations still have to handle it. */
+function legacyUser(db: ReturnType<typeof openDb>, accounts: Accounts, provider: "apple" | "google", subject: string) {
+  const id = accounts.createUser();
+  run(db, "insert into identities (provider, subject, user_id, created_at) values (?, ?, ?, ?)", provider, subject, id, new Date().toISOString());
+  return id;
+}
 async function fixture(t: { after: (fn: () => void) => void }) {
   const dir = mkdtempSync(join(tmpdir(), "ab-delete-")), db = openDb(":memory:");
   const events = new EventHub(db), accounts = new Accounts(db, events, "off"), decisions = new Decisions(db, events);
   const attachments = new Attachments(db, dir), diagnostics = new Diagnostics(db);
   const app = createApp({ db, events, accounts, decisions, attachments, publicUrl: "https://test.invalid" });
   const identity = async (name: string) => {
-    const signed = await accounts.signInWithIdentity("google", name);
-    const conn = await accounts.createConnection(signed.user.id, name, "linux", ["codex"]);
-    return { user: signed.user.id, session: signed.session, conn };
+    const user = legacyUser(db, accounts, "google", name);
+    const conn = await accounts.createConnection(user, name, "linux", ["codex"]);
+    return { user, session: (await accounts.issueSession(user, "google")).session, conn };
   };
   const a = await identity("delete"), b = await identity("keep");
   const call = (method: string, path: string, session = a.session) => app.request(path, { method, headers: { authorization: `Bearer ${session}` } });
@@ -139,7 +145,7 @@ test("schema13 migration erases stored emails and user IDs in diagnostics, keepi
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   let db = openDb(file);
   const accounts = new Accounts(db, new EventHub(db), "off");
-  const a = (await accounts.signInWithIdentity("apple", "sub-a")).user.id, b = accounts.createUser();
+  const a = legacyUser(db, accounts, "apple", "sub-a"), b = accounts.createUser();
   const d = new Diagnostics(db), shared = event(), other = event("decisions.list");
   d.accept(a, shared); d.accept(b, other);
   const groups = all(db, "select * from diagnostic_groups");
@@ -172,7 +178,7 @@ test("schema13 migration erases stored emails and user IDs in diagnostics, keepi
   assert.deepEqual(all<{ event_id: string; payload: string }>(db, "select event_id,payload from diagnostics order by event_id").map(r => [r.event_id, r.payload]), raw.map(r => [r.event_id, r.payload]).sort());
   assert.deepEqual(all<{ payload_hash: string }>(db, "select payload_hash from diagnostic_receipts where event_id=?", shared.event_id).map(r => r.payload_hash), [raw[0]!.payload_hash]);
   assert.deepEqual(all(db, "select * from diagnostic_groups"), groups);
-  assert.equal((await new Accounts(db, new EventHub(db), "off").signInWithIdentity("apple", "sub-a")).user.id, a);
+  assert.equal(get<{ user_id: string }>(db, "select user_id from identities where provider='apple' and subject='sub-a'")?.user_id, a);
   assert.equal(new Diagnostics(db).accept(a, shared).duplicate, true);
   assert.deepEqual(all(db, "pragma foreign_key_check"), []);
   db.close();

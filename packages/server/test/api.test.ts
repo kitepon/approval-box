@@ -232,12 +232,10 @@ test("他の接続の申請は見えない", async () => {
   assert.equal(other.status, 404);
 });
 
-test("セットアップ確認が済むまで課金させない（契約の無いアカウントでも確認できる）", async () => {
+test("契約の無いアカウントでもセットアップ確認を済ませられる", async () => {
   const ctx = await setup();
   ctx.entitled.delete(ctx.userId);
   const token = await paired(ctx);
-  const blocked = await ctx.call("POST", "/v1/billing/play/verify", { token: ctx.session });
-  assert.equal(blocked.json.error.code, "setup_not_verified");
   const me0 = await ctx.call("GET", "/v1/me", { token: ctx.session });
   assert.equal(me0.json.setup.verified, false);
   assert.equal(me0.json.setup.checks.length, 2);
@@ -254,10 +252,7 @@ test("セットアップ確認が済むまで課金させない（契約の無�
   assert.equal(ok.json.status, "passed");
   const me = await ctx.call("GET", "/v1/me", { token: ctx.session });
   assert.equal(me.json.setup.verified, true);
-  assert.equal(me.json.setup.checks.find((c: { client: string }) => c.client === "claude-code").status, "passed");
-  const nowAllowed = await ctx.call("POST", "/v1/billing/play/verify", { token: ctx.session });
-  assert.notEqual(nowAllowed.json.error.code, "setup_not_verified");
-});
+  assert.equal(me.json.setup.checks.find((c: { client: string }) => c.client === "claude-code").status, "passed");});
 
 test("既決の削除は未決を残す", async () => {
   const ctx = await setup();
@@ -304,109 +299,6 @@ test("通知の端末を登録でき、同じtokenは同じidになり、解除�
   assert.equal((await ctx.call("POST", "/v1/devices", { token: ctx.session, body: { platform: "android" } })).status, 400);
   assert.equal((await ctx.call("DELETE", `/v1/devices/${a.json.id}`, { token: ctx.session })).status, 200);
   assert.equal((await ctx.call("DELETE", `/v1/devices/${a.json.id}`, { token: ctx.session })).status, 404);
-});
-
-test("Sign in with Apple: 確かめたtokenで入り、同じApple IDは同じアカウント、ログイン済みなら結ぶ", async () => {
-  const { generateKeyPairSync, sign } = await import("node:crypto");
-  const { resetKeyCache } = await import("../src/oidc.ts");
-  resetKeyCache();
-  const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
-  const jwk = { ...publicKey.export({ format: "jwk" }), kid: "k1", alg: "RS256", use: "sig" };
-  const tokenFor = (claims: Record<string, unknown>) => {
-    const enc = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
-    const head = `${enc({ alg: "RS256", kid: "k1" })}.${enc({ iss: "https://appleid.apple.com", aud: "dev.kitepon.approvalbox", exp: Math.floor(Date.now() / 1000) + 600, ...claims })}`;
-    return `${head}.${sign("RSA-SHA256", Buffer.from(head), privateKey).toString("base64url")}`;
-  };
-  const db = (await import("../src/db.ts")).openDb(":memory:");
-  const { EventHub } = await import("../src/events.ts");
-  const events = new EventHub(db);
-  const accounts = new Accounts(db, events, "off");
-  const app = createApp({ db, accounts, decisions: new Decisions(db, events), events, publicUrl: "https://kb.test", appleAudiences: ["dev.kitepon.approvalbox"], googleAudiences: ["g-client"], idKeys: async () => [jwk as never] });
-  const post = async (identity_token: string, extra: Record<string, unknown> = {}, session?: string) => {
-    const res = await app.request("/v1/auth/apple", { method: "POST", headers: { "content-type": "application/json", ...(session ? { authorization: `Bearer ${session}` } : {}) }, body: JSON.stringify({ identity_token, ...extra }) });
-    return { status: res.status, json: await res.json() as Record<string, any> };
-  };
-  const first = await post(tokenFor({ sub: "apple-1" }));
-  assert.equal(first.status, 200);
-  const second = await post(tokenFor({ sub: "apple-1" }));
-  assert.equal(second.json.user.id, first.json.user.id);
-  assert.equal((await post(tokenFor({ sub: "apple-1", aud: "other.app" }))).status, 401);
-  assert.equal((await post(tokenFor({ sub: "apple-1", exp: 1 }))).status, 401);
-  assert.equal((await post(tokenFor({ sub: "apple-1", nonce: "n1" }), { nonce: "n2" })).status, 401);
-  assert.equal((await post(tokenFor({ sub: "apple-1", nonce: "n1" }), { nonce: "n1" })).status, 200);
-  const tampered = tokenFor({ sub: "apple-1" }).replace(/\.[^.]+\./, (m) => m.slice(0, -2) + "x.");
-  assert.equal((await post(tampered)).status, 401);
-  // Bearer付きで呼んでも結ばない（ログインはIDごと。クオの裁定）
-  const other = accounts.createUser();
-  const { session } = await accounts.issueSession(other, "admin");
-  const viaBearer = await post(tokenFor({ sub: "apple-2" }), {}, session);
-  assert.notEqual(viaBearer.json.user.id, other);
-  const me = await app.request("/v1/me", { headers: { authorization: `Bearer ${viaBearer.json.session}` } });
-  assert.equal(((await me.json()) as { login: string }).login, "apple");
-  // Google: 別のIDなので別のアカウントになる
-  const gToken = (claims: Record<string, unknown>) => {
-    const enc = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
-    const head = `${enc({ alg: "RS256", kid: "k1" })}.${enc({ iss: "https://accounts.google.com", aud: "g-client", exp: Math.floor(Date.now() / 1000) + 600, ...claims })}`;
-    return `${head}.${sign("RSA-SHA256", Buffer.from(head), privateKey).toString("base64url")}`;
-  };
-  const g = await app.request("/v1/auth/google", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id_token: gToken({ sub: "g-1" }) }) });
-  const gj = (await g.json()) as { user: { id: string } };
-  assert.equal(g.status, 200);
-  assert.notEqual(gj.user.id, first.json.user.id); // 別のIDなら別のアカウント
-  const gBad = await app.request("/v1/auth/google", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id_token: tokenFor({ sub: "g-1" }) }) });
-  assert.equal(gBad.status, 401); // Appleの発行者のtokenはGoogleでは通らない
-});
-
-test("ブラウザで始めるAppleのログイン: callbackで確かめ、code_verifierと合う時だけ一度きりのコードを使える", async () => {
-  const { generateKeyPairSync, sign, createHash, randomBytes } = await import("node:crypto");
-  const { resetKeyCache } = await import("../src/oidc.ts");
-  resetKeyCache();
-  const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
-  const jwk = { ...publicKey.export({ format: "jwk" }), kid: "w1", alg: "RS256" };
-  const db = (await import("../src/db.ts")).openDb(":memory:");
-  const { EventHub } = await import("../src/events.ts");
-  const events = new EventHub(db);
-  const accounts = new Accounts(db, events, "off");
-  const app = createApp({ db, accounts, decisions: new Decisions(db, events), events, publicUrl: "https://kb.test", appleAudiences: ["dev.kitepon.approvalbox"], webLogin: { apple_services_id: "dev.kitepon.approvalbox.web" }, idKeys: async () => [jwk as never] });
-  const verifier = randomBytes(32).toString("base64url");
-  const challenge = createHash("sha256").update(verifier).digest("base64url");
-  const startAs = async (session?: string) => {
-    const res = await app.request("/v1/auth/apple/web/start", { method: "POST", headers: { "content-type": "application/json", ...(session ? { authorization: `Bearer ${session}` } : {}) }, body: JSON.stringify({ code_challenge: challenge, code_challenge_method: "S256" }) });
-    return (await res.json()) as { authorization_url: string; state: string };
-  };
-  const idToken = (nonce: string, sub: string) => {
-    const enc = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
-    const head = `${enc({ alg: "RS256", kid: "w1" })}.${enc({ iss: "https://appleid.apple.com", aud: "dev.kitepon.approvalbox.web", exp: Math.floor(Date.now() / 1000) + 600, sub, nonce })}`;
-    return `${head}.${sign("RSA-SHA256", Buffer.from(head), privateKey).toString("base64url")}`;
-  };
-  const callback = async (fields: Record<string, string>) => {
-    const res = await app.request("/auth/apple/callback", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(fields).toString() });
-    assert.equal(res.status, 303);
-    return new URL(res.headers.get("location")!);
-  };
-  const started = await startAs();
-  const auth = new URL(started.authorization_url);
-  assert.equal(auth.searchParams.get("redirect_uri"), "https://kb.test/auth/apple/callback");
-  const back = await callback({ state: started.state, id_token: idToken(auth.searchParams.get("nonce")!, "apple-w1") });
-  assert.equal(back.protocol, "approvalbox:");
-  assert.equal(back.searchParams.get("state"), started.state);
-  const code = back.searchParams.get("code")!;
-  const link = (extra: Record<string, string>) => app.request("/v1/auth/link", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code, ...extra }) });
-  assert.equal((await link({})).status, 400); // verifier が無ければ使えない
-  assert.equal((await link({ code_verifier: randomBytes(32).toString("base64url") })).status, 401);
-  const linked = await link({ code_verifier: verifier });
-  assert.equal(linked.status, 200);
-  const signed = await linked.json() as { session: string };
-  const signedUser = accounts.userBySession(signed.session);
-  assert.equal(db.prepare("select link_user_id from auth_flows where state=?").get(started.state)?.link_user_id, signedUser);
-  assert.equal((await link({ code_verifier: verifier })).status, 401); // 一度きり
-  // 同じ state は二度使えない・nonce違いは通らない
-  assert.equal((await callback({ state: started.state, id_token: idToken(auth.searchParams.get("nonce")!, "apple-w1") })).searchParams.get("error"), "unauthorized");
-  const s2 = await startAs();
-  assert.equal((await callback({ state: s2.state, id_token: idToken("wrong", "apple-w2") })).searchParams.get("error"), "unauthorized");
-  // 取り消しは cancelled で戻る
-  const s3 = await startAs();
-  assert.equal((await callback({ state: s3.state, error: "user_cancelled_authorize" })).searchParams.get("error"), "cancelled");
 });
 
 test("確認を求める文に札と一覧が入る（0.1.6までのコネクタは文だけをAIに見せる）", async () => {

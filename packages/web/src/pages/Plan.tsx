@@ -1,4 +1,4 @@
-import { logout } from "../account";
+import { confirmLogout } from "../account";
 import { t, legalHref, locale } from "../i18n.ts";
 import { loadMe, useResource } from "../store";
 import { dateOnly, planStatus } from "../format";
@@ -30,7 +30,7 @@ export function Plan() {
         <a href={legalHref("/privacy.html")} target="_blank" rel="noopener">{t("プライバシーポリシー")}</a>
         <a href={commerceHref()} target="_blank" rel="noopener">{t("特定商取引法に基づく表記")}</a>
       </p>
-      {me && !active && <button class="ghost" onClick={logout}>{t("ログアウト")}</button>}
+      {me && !active && <button class="ghost" onClick={confirmLogout}>{t("ログアウト")}</button>}
     </section>
   );
 }

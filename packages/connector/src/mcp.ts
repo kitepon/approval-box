@@ -68,7 +68,7 @@ const TOOLS = [
         request_attachment_ids: { type: "array", items: { type: "string" }, maxItems: 10 },
         check_token: { type: "string", description: "1回目の request_decision、または list_my_decisions で返った確認の札（1回だけ使える）。一覧を確かめ、直す・取り下げる申請が無いと判断した時に付ける" },
       },
-      required: ["title", "options", "requester_name", "session_label"],
+      required: ["title", "context", "options", "requester_name", "session_label"],
       additionalProperties: false,
     },
   },
@@ -341,8 +341,9 @@ export async function runMcp() {
         const channelId = await channelFor(harness, clientName, request.params._meta);
         const decision = await api.call("POST", `/decisions/${encodeURIComponent(String(args.decision_id))}/resume`, { channel_id: channelId, harness });
         lastChannel = channelId;
-        const head = decision.answer_text ? String(decision.answer_text) : `再開しました: ${named(decision)}。${ARRIVAL}`;
-        return announced(`${head}${decision.answer_text ? "" : receiveGuide(harness, channelId)}`, decision, channelId);
+        const settled = decision.content_removed ? decision.message : decision.answer_text;
+        const head = settled ? String(settled) : `再開しました: ${named(decision)}。${ARRIVAL}`;
+        return announced(`${head}${settled ? "" : receiveGuide(harness, channelId)}`, decision, channelId);
       }
       if (name === "cancel_decision") {
         const decision = await api.call("POST", `/decisions/${encodeURIComponent(String(args.decision_id))}/cancel`, { reason: args.reason });
@@ -352,7 +353,7 @@ export async function runMcp() {
         const id = encodeURIComponent(String(args.decision_id));
         let decision = await api.call("GET", `/decisions/${id}${channelQuery}`);
         if (decision.status === "answered" && decision.delivery === "waiting") decision = await api.call("POST", `/decisions/${id}/fetched`);
-        const head = decision.answer_text ? String(decision.answer_text) : `${decision.decision_id}「${decision.title}」 status=${decision.status}（まだ答えはありません。届くまで待って呼び直さないでください）`;
+        const head = decision.content_removed ? String(decision.message) : decision.answer_text ? String(decision.answer_text) : `${decision.decision_id}「${decision.title}」 status=${decision.status}（まだ答えはありません。届くまで待って呼び直さないでください）`;
         return text(`${head}\n\n${JSON.stringify(decision)}`, decision);
       }
       if (name === "get_attachment") {

@@ -5,7 +5,7 @@ Connector 0.1.13 uses these additive `/connector/v1` changes. Existing clients m
 Connector 0.2.0-pc.17 bundles `aiterm-steer-delivery` 0.6.1. The CLI prints Japanese for a `ja` locale (`LC_ALL`, `LC_MESSAGES`, `LANG`, else the OS locale) and English otherwise; `--help` and `--version` exit 0, and unknown arguments exit 2 before anything is asked or written.
 
 - `POST /decisions/:id/amend`: optional `route: {channel_id, harness}`. Updates route atomically with a successful version-checked amendment; rejected amendments leave route unchanged.
-- `POST /decisions/:id/resume`: body `{channel_id, harness}`. Restricted to the original connection. Pending/held requests transfer their route and increment version, recording history. Answered requests return the answer and mark delivery fetched. Cancelled requests are rejected. Unrelated requests remain unchanged.
+- `POST /decisions/:id/resume`: body `{channel_id, harness}`. Restricted to the original connection. Pending/held requests only transfer their route: no version change, history entry, event or push (the route is internal and not part of the user's view). Answered requests return the answer and mark delivery fetched. Cancelled requests are rejected. Unrelated requests remain unchanged.
 - The local MCP exposes `resume_decision({decision_id})`, resolves the calling parent, and includes `steer_channel` plus receive instructions when necessary. `amend_decision` resolves the calling parent too. Both are dispatch tools in hook registration.
 - The daemon reconciles queued entries against server waiting deliveries. Removed requests have unclaimed messages withdrawn; changed routes only resend if withdrawing the old message succeeds. Emitted messages report delivered; claimed/ambiguous messages report unknown and are not resent.
 
@@ -84,7 +84,7 @@ What failed, for an MCP process that was started before the update:
 
 From 0.1.25:
 
-- The daemon is started with `liveNodeExecutable()` of the shared module: the Homebrew `opt` path when the running Node is a Homebrew versioned path, the running path when it still exists, otherwise `node` from `PATH`.
+- The daemon is started with `liveNodeExecutable()` of the shared module: the Homebrew `opt` path when the running Node is a Homebrew versioned path, the running path when it still exists, otherwise it fails with `node_runtime_unavailable` (no fall back to `PATH`; aiterm-steer-delivery 0.6.1).
 - A failed daemon start is written to `daemon.log` and to stderr with the name `DAEMON_LAUNCH_FAILED`, and the calling process keeps running.
 - The three places inside the shared module use the same lookup (0.4.6).
 
@@ -106,7 +106,7 @@ From 0.1.31 the daemon decides from the receiver, every 2 seconds, for each `que
 
 The server marks the delivery `unknown`, the app shows the answer as not received, and the AI gets the answer with `list_my_decisions` / `resume_decision` in its next conversation (the documented path for a conversation with a new `session_id`). Nothing is resent.
 
-Not covered in 0.1.31: Cursor and background channels (Grok) have no bound process; they kept waiting as before. Background channels are covered from 0.1.32 (next section). The waiter record is read from the shared module's state layout; it will move to an exported function when the module offers one.
+Cursor and background channels (Grok) have no bound process; they are covered by the receiver check in the next section. The waiter record is read from the shared module's state layout; it will move to an exported function when the module offers one.
 
 Scope: the daemon on macOS, Linux and Windows, Claude Code deliveries only. No server, app or Web API change.
 
@@ -117,8 +117,8 @@ Grok (and any client the MCP cannot bind to a conversation) gets its answers thr
 From 0.1.32:
 
 - The receive entry writes `state/background-receivers/<channel_id>.json` (pid plus process start identity) before it starts waiting. The latest receiver of a channel overwrites the record.
-- For a `queued` delivery on a channel of kind `background`, the daemon's receiver check is: the recorded receiver process is running → `present`; no record, unreadable record, or process gone → `gone`. The same 5-minute grace and the same withdraw-then-`failed` report as for Claude apply, with the detail "the background receive process is not running". `closed.json` still ends it at once.
-- Cursor channels are unchanged (their hooks claim pending answers when the conversation runs).
+- For a `queued` delivery on a channel of kind `background` or `cursor`, the daemon's receiver check is: the recorded receiver process is running → `present`; no record, unreadable record, or process gone → `gone`. The same 5-minute grace and the same withdraw-then-`failed` report as for Claude apply, with the detail "the background receive process is not running". `closed.json` still ends it at once.
+- Cursor channels use the same background receiver and the same check: the Cursor hooks only bind the conversation and never drain answers.
 
 The server marks the delivery `unknown`, the app shows the answer as not received, and the AI gets the answer with `list_my_decisions` / `resume_decision`. Nothing is resent. A receiver started within 5 minutes of the answer still claims it (the hard-link claim and the daemon's withdraw cannot both succeed).
 

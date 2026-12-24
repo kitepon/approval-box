@@ -60,7 +60,7 @@ test("リモートMCP: Bearer無しは401、札の往復で申請し、get_decis
   assert.equal("requester_id" in (request.inputSchema.properties ?? {}), false, "call-bridge で届けない接続には、通話の届け先（requester_id）を求めない");
   // 誰から・何の仕事かは、どの接続でも道具の一覧で必須にして求める（クオの指摘 2026-10-14）。
   assert.match(request.description!, /unai.*承認の対象・範囲・費用・危険・期限・未確認事項を保つ/);
-  assert.deepEqual(request.inputSchema.required, ["title", "options", "requester_name", "session_label"]);
+  assert.deepEqual(request.inputSchema.required, ["title", "context", "options", "requester_name", "session_label"]);
 
   const named = { ...ask, requester_name: "Claude" };
   const first = await tool(client, "request_decision", named);
@@ -125,7 +125,7 @@ test("call-bridge の接続: 申請者のIDで受け、答えを通話で届け�
 
   const client = await mcpClient(ctx, issued.json.token);
   const request = (await client.listTools()).tools.find((t) => t.name === "request_decision")!;
-  assert.deepEqual(request.inputSchema.required, ["title", "options", "requester_name", "session_label", "requester_id"]);
+  assert.deepEqual(request.inputSchema.required, ["title", "context", "options", "requester_name", "session_label", "requester_id"]);
 
   const missing = await tool(client, "request_decision", ask);
   assert.equal(missing.isError, true);

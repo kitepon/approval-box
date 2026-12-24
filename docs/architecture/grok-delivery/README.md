@@ -1,6 +1,6 @@
 # Bridge宛ての回答配送（GrokBot・BellTeam）
 
-2026-11-11、Owner指示「ApprovalBoxに取り込むのではなくて、grokbot-bridgeを使え」により、Approval Boxは宛先別の配達追跡を持たず、Bridgeの公開の口（`call_open` + `call_send`）へ一度渡すだけにする。本人を起こして届ける処理、GrokBot配達役の途絶検知と復旧はBridgeが持つ（リターの正本 `/srv/bellteam/bots/bot-df96182b/docs/approval-box-bridge-entry-20261111.md`）。
+2026-11-11、Owner指示「ApprovalBoxに取り込むのではなくて、grokbot-bridgeを使え」により、Approval Boxは宛先別の配達追跡を持たず、Bridgeの公開の口（`call_open` + `call_send`）へ一度渡すだけにする。本人を起こして届ける処理、GrokBot配達役の途絶検知と復旧はBridgeが持つ（リターの正本 `approval-box-bridge-entry-20261111.md (private record, outside this repository)`）。
 
 [全体図](overview.mmd) → [配送詳細](delivery.mmd)。
 

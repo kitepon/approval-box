@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Accounts } from "../src/accounts.ts";
 import { Attachments,MAX_FILE_BYTES } from "../src/attachments.ts";
-import { openDb,tx } from "../src/db.ts";
+import { all,openDb,tx } from "../src/db.ts";
 import { Decisions } from "../src/decisions.ts";
 import { EventHub } from "../src/events.ts";
 import { createApp } from "../src/http.ts";
@@ -25,9 +25,10 @@ async function setup(){
 test('申請画像: 原子的作成、他接続拒否、認証原本、回答添付分離',async()=>{
  const c=await setup();try{
  const a=await c.upload();assert.equal(a.status,200);assert.equal((await c.upload()).json.id,a.json.id);
- let notifications=0;c.events.subscribeAll((u,e)=>{if(e.type==='decision.created'){notifications++;const id=String(e.data.decision_id);assert.equal(all(c.db,"select 1 from attachments where decision_id=? and purpose='request'",id).length,1);assert.ok(existsSync(join(c.dir,a.json.id)));assert.doesNotThrow(()=>tx(c.db,()=>{}),'通知はcommit後');}});
+ // 通知の中の例外は飲まれるので、見えた状態を持ち出して外で確かめる。
+ let notifications=0;let seen:unknown;c.events.subscribeAll((u,e)=>{if(e.type==='decision.created'){notifications++;try{tx(c.db,()=>{});seen={rows:all(c.db,"select 1 from attachments where decision_id=? and purpose='request'",String(e.data.decision_id)).length,file:existsSync(join(c.dir,a.json.id))};}catch(error){seen=error;}}});
  const foreign=await c.upload('other.png',PNG,c.other);assert.equal((await c.create([foreign.json.id])).status,400);assert.equal((await c.create([a.json.id,'missing'])).status,400);assert.equal(notifications,0);
- const made=await c.create([a.json.id]);assert.equal(made.status,200);assert.equal(notifications,1);const id=made.json.decision_id;
+ const made=await c.create([a.json.id]);assert.equal(made.status,200);assert.equal(notifications,1);assert.deepEqual(seen,{rows:1,file:true},'通知はcommit後');const id=made.json.decision_id;
  const raw=await c.app.request(`/v1/decisions/${id}/attachments/${a.json.id}`,{headers:{authorization:`Bearer ${c.session}`}});assert.equal(raw.status,200);assert.deepEqual(Buffer.from(await raw.arrayBuffer()),PNG);
  const foreignSession=(await c.accounts.issueSession(c.accounts.createUser(),'other')).session;assert.equal((await c.call(`/v1/decisions/${id}/attachments/${a.json.id}`,undefined,foreignSession)).status,404);
  assert.equal((await c.call(`/v1/decisions/${id}/attachments`)).json.items.length,0);
@@ -67,6 +68,7 @@ test('申請画像: remote MCP schemaとbase64 uploadから正規request/get',as
  const c=await setup();const client=new Client({name:'image-test',version:'1'});try{
  const transport=new StreamableHTTPClientTransport(new URL('https://example.test/mcp'),{requestInit:{headers:{authorization:`Bearer ${c.token}`}},fetch:async(input,init)=>c.app.request(new Request(input as string,init))});await client.connect(transport);
  const listed=await client.listTools();assert.ok(listed.tools.some(t=>t.name==='upload_request_image'));assert.ok(listed.tools.find(t=>t.name==='request_decision')?.inputSchema.properties?.request_attachment_ids);
+ assert.ok(listed.tools.find(t=>t.name==='request_decision')?.inputSchema.required?.includes('context'),'createSchema requires context');
  const tool=async(name:string,args:any)=>(await client.callTool({name,arguments:args})) as any;
  assert.equal((await tool('upload_request_image',{name:'a.png',content_type:'image/png',data_base64:'!!!='})).isError,true);
  const maxImage=Buffer.alloc(MAX_FILE_BYTES);PNG.copy(maxImage);const maxUpload=await tool('upload_request_image',{name:'max.png',content_type:'image/png',data_base64:maxImage.toString('base64')});assert.equal(maxUpload.isError,undefined);assert.equal(maxUpload.structuredContent.attachment.size,MAX_FILE_BYTES);

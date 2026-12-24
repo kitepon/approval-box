@@ -15,11 +15,9 @@ import { ApiError } from "./errors.ts";
 import { sealExisting, vaultOf } from "./seal.ts";
 import { Decisions } from "./decisions.ts";
 import { EventHub } from "./events.ts";
-import { AppStore, appleRootCertificates } from "./appstore.ts";
-import { Play } from "./play.ts";
 import { createApp } from "./http.ts";
 import { CallBridgeDeliverer, callBridgeSender, readHeaderFile } from "./callbridge.ts";
-import { type PeerChannel, cloudflareTurn, createPeerChannel } from "./pc.ts";
+import { type PeerChannel, cloudflareTurn, createPeerChannel, peerChannelOffered } from "./pc.ts";
 import { parseAppLinks } from "./applinks.ts";
 import { keySigner, moduleFetch, moduleSigner, type Signer } from "./auth-module.ts";
 import { type AppKeyholes, createAppKeyholes, createEntries } from "./keyholes.ts";
@@ -88,7 +86,7 @@ const googleAudiences = (env.GOOGLE_CLIENT_IDS ?? "").split(",").map((s) => s.tr
 const webLogin = { ...(env.GOOGLE_WEB_CLIENT_ID ? { google_client_id: env.GOOGLE_WEB_CLIENT_ID } : {}), ...(env.APPLE_WEB_SERVICES_ID ? { apple_services_id: env.APPLE_WEB_SERVICES_ID } : {}) };
 if (webLogin.google_client_id && !googleAudiences.includes(webLogin.google_client_id)) googleAudiences.push(webLogin.google_client_id);
 if (webLogin.apple_services_id && !appleAudiences.includes(webLogin.apple_services_id)) appleAudiences.push(webLogin.apple_services_id);
-// iPhoneへの通知（APNs）。鍵が無ければ送らない（自分で立てたサーバーは Web Push を後で足す）。
+// iPhoneへの通知（APNs）。鍵が無ければ送らない。
 // 鍵は APNS_KEY_FILE（.p8 のファイル。読み取り専用で渡す）か APNS_KEY（PEMの中身。改行は \n）で渡す。
 const apnsKey = env.APNS_KEY_FILE ? (existsSync(env.APNS_KEY_FILE) ? readFileSync(env.APNS_KEY_FILE, "utf8") : "") : (env.APNS_KEY ?? "").replace(/\\n/g, "\n");
 if (env.APNS_KEY_FILE && !apnsKey) console.error(`approval-box-server: APNS_KEY_FILE（${env.APNS_KEY_FILE}）が読めません。iPhoneへの通知は送りません。`);
@@ -96,43 +94,22 @@ let apnsSend: Apns["send"] | undefined;
 const apnsItem = moduleItem("AUTH_ITEM_APNS", "approvalbox-apns");
 const apnsSigner: Signer | undefined = !(env.APNS_KEY_ID && env.APNS_TEAM_ID) ? undefined : apnsItem ? moduleSigner(authSocket, apnsItem) : apnsKey ? keySigner(createPrivateKey(apnsKey), "ES256") : undefined; // 環境の鍵が読めなければ、今まで通りここで止まる
 if (apnsSigner && env.APNS_KEY_ID && env.APNS_TEAM_ID) {
-  const apns = new Apns({ sign: apnsSigner, keyId: env.APNS_KEY_ID, teamId: env.APNS_TEAM_ID, topic: env.APNS_TOPIC ?? "dev.kitepon.approvalbox" });
+  const apns = new Apns({ sign: apnsSigner, keyId: env.APNS_KEY_ID, teamId: env.APNS_TEAM_ID, topic: env.APNS_TOPIC || "dev.kitepon.approvalbox" });
   console.log(`approval-box-server: iPhoneへの通知を送ります（key ${env.APNS_KEY_ID}${apnsItem ? "、署名は認証モジュール" : ""}）`);
   apnsSend = apns.send;
 }
-// App Storeの購入の照合。商品IDが無ければ受け付けない。本番の購入にはアプリのApple ID（数字）が要る。
-const appStoreProducts = (env.APPSTORE_PRODUCT_IDS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-// 契約の状態をAppleのサーバーから読む鍵（App Store Connectの In-App Purchase のキー）。3つ揃わなければ従来どおり、署名付きの取引の値で決める。
-const appStoreApi = { issuerId: (env.APPSTORE_ISSUER_ID ?? "").trim(), keyId: (env.APPSTORE_KEY_ID ?? "").trim(), privateKey: secretValue("APPSTORE_PRIVATE_KEY").replace(/\\n/g, "\n") };
-const appStoreItem = moduleItem("AUTH_ITEM_APPSTORE", "approvalbox-appstore");
-const appStoreSigner: Signer | undefined = appStoreItem ? moduleSigner(authSocket, appStoreItem) : appStoreApi.privateKey ? keySigner(appStoreApi.privateKey, "ES256") : undefined;
-const appStoreApiOn = !!appStoreApi.issuerId && !!appStoreApi.keyId && !!appStoreSigner;
-if (appStoreProducts.length) console.log(appStoreApiOn ? `approval-box-server: App Storeの契約の状態をAppleから読みます（key ${appStoreApi.keyId}）` : "approval-box-server: App Store Server APIの鍵（APPSTORE_ISSUER_ID・APPSTORE_KEY_ID・APPSTORE_PRIVATE_KEY）が揃っていません。App Storeの契約は署名付きの取引の値だけで決めます。");
-const appStore = appStoreProducts.length ? new AppStore(db, accounts, {
-  ...(appStoreApiOn ? { api: { issuerId: appStoreApi.issuerId, keyId: appStoreApi.keyId, sign: appStoreSigner! } } : {}),
-  bundleId: env.APPSTORE_BUNDLE_ID || "dev.kitepon.approvalbox", // compose は未設定を空文字で渡す
-  ...(env.APPSTORE_APP_APPLE_ID ? { appAppleId: Number(env.APPSTORE_APP_APPLE_ID) } : {}),
-  productIds: appStoreProducts,
-  rootCertificates: appleRootCertificates(env.APPLE_ROOT_CERTS ?? join(here, "..", "certs")),
-}) : undefined;
-// Google Playの購入の照合。商品・サービスアカウントの鍵・Pub/Subのpush設定が揃った時だけ使う。
-const playProducts = (env.PLAY_PRODUCT_IDS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+// Androidへの通知（FCM）に使うGoogleのサービスアカウントの鍵（名前の PLAY_ は据え置き）。
 // 鍵は保管庫の項目の2つの欄（client_email・private_key）から別々に受ける。PEMの改行が \n の文字で届いても読めるようにする。
 const playClientEmail = (env.PLAY_CLIENT_EMAIL ?? "").trim();
 const playPrivateKey = secretValue("PLAY_PRIVATE_KEY").replace(/\\n/g, "\n");
 const playItem = moduleItem("AUTH_ITEM_PLAY", "approvalbox-play");
 const playSigner: Signer | undefined = playItem ? moduleSigner(authSocket, playItem) : playPrivateKey ? keySigner(playPrivateKey, "RS256") : undefined;
 const playSigning = playClientEmail && playSigner ? { client_email: playClientEmail, sign: playSigner } : undefined;
-const playPushAudience = (env.PLAY_PUSH_AUDIENCE ?? "").trim();
-const playPushServiceAccount = (env.PLAY_PUSH_SERVICE_ACCOUNT ?? "").trim();
-const play = billing === "store" && playProducts.length && playSigning && playPushAudience && playPushServiceAccount
-  ? new Play(db, accounts, { packageName: env.PLAY_PACKAGE_NAME?.trim() || "dev.kitepon.approvalbox", productIds: playProducts, serviceAccount: playSigning, pushAudience: playPushAudience, pushServiceAccount: playPushServiceAccount })
-  : undefined;
-if (play) console.log("approval-box-server: Google Playでの契約を受け付けます");
-// Androidへの通知（FCM）。Firebaseのプロジェクトと、Google Playと同じサービスアカウントの鍵が揃った時だけ送る。
+// Androidへの通知（FCM）。Firebaseのプロジェクトと、上のサービスアカウントの鍵が揃った時だけ送る。
 const fcmProject = (env.FCM_PROJECT_ID ?? "").trim();
 const fcm = fcmProject && playSigning ? new Fcm({ projectId: fcmProject, serviceAccount: playSigning }) : undefined;
 if (fcm) console.log(`approval-box-server: Androidへの通知を送ります（project ${fcmProject}）`);
+else if (fcmProject) console.error("approval-box-server: FCM_PROJECT_ID はありますが署名の鍵（PLAY_CLIENT_EMAIL と PLAY_PRIVATE_KEY か認証モジュール）がありません。Androidへの通知は送りません。");
 if (apnsSend || fcm) new Notifier(db, events, { ...(apnsSend ? { apns: apnsSend } : {}), ...(fcm ? { fcm: fcm.send } : {}) });
 // 答えを call-bridge の通話で届ける接続（GrokBotなど）。認証モジュールの項目が無く、ヘッダーのファイル（Authorization など）も読めなければ使わない。
 const callBridgeIds = (env.CALL_BRIDGE_CONNECTIONS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
@@ -169,8 +146,8 @@ try {
 } catch (error) {
   console.error(`approval-box-server: keyholes are off (${error instanceof Error ? error.message : "unknown"})`); // the library's message names the setting only (origin, appId)
 }
-// peer-channel の server part（/pc/v1）。PC_OFFER=off は /pc/v1 を置かず peer_channel を名乗らない。
-if (keyholes && env.PC_OFFER?.trim() !== "off") {
+// peer-channel の server part（/pc/v1）。PC_OFFER=on の時だけ置く（既定は置かず peer_channel を名乗らない）。
+if (keyholes && peerChannelOffered(env.PC_OFFER)) {
   const turnSecret = secretValue("PC_TURN_SECRET");
   const turnUrls = (env.PC_TURN_URLS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   const cfKeyId = env.PC_TURN_CF_KEY_ID?.trim();
@@ -190,7 +167,7 @@ const diagnosticsAdminTokenSha256 = (env.DIAGNOSTICS_ADMIN_KEY_SHA256 ?? "").tri
 if (diagnosticsAdminTokenSha256 && !/^[0-9a-f]{64}$/.test(diagnosticsAdminTokenSha256)) console.error("approval-box-server: DIAGNOSTICS_ADMIN_KEY_SHA256 は16進64文字ではないので、管理の鍵の照合には使いません");
 // 停止の合図。開いたままの更新の知らせ（SSE）を正しく閉じてから終える。
 const shutdown = new AbortController();
-const app = createApp({ shutdown: shutdown.signal, diagnosticsAdminToken, ...(diagnosticsAdminTokenSha256 ? { diagnosticsAdminTokenSha256 } : {}), db, accounts, decisions, events, publicUrl, attachments, appleAudiences, googleAudiences, webLogin, ...(appStore ? { appStore } : {}), ...(play ? { play } : {}), remoteMcp: { attachments, ...(callBridgeConnections ? { callBridgeConnections } : {}) }, ...(peerChannel ? { peerChannel: peerChannel.part } : {}), appLinks: appLinks.links, ...(keyholes ? { keyholes } : {}) }, { staticHandler });
+const app = createApp({ shutdown: shutdown.signal, diagnosticsAdminToken, ...(diagnosticsAdminTokenSha256 ? { diagnosticsAdminTokenSha256 } : {}), db, accounts, decisions, events, publicUrl, attachments, appleAudiences, googleAudiences, webLogin, remoteMcp: { attachments, ...(callBridgeConnections ? { callBridgeConnections } : {}) }, ...(peerChannel ? { peerChannel: peerChannel.part } : {}), appLinks: appLinks.links, ...(keyholes ? { keyholes } : {}) }, { staticHandler });
 
 setInterval(() => {
   new Diagnostics(db).prune();

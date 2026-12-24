@@ -13,10 +13,10 @@
 
 **English** · [日本語](README.ja.md)
 
-[Quick Start](#quick-start) · [Clients & Languages](#clients-and-languages) · [Architecture](#architecture) · [Self-Hosting](#self-hosting) · [Packages & Licenses](#packages-and-licenses) · [Product Page](https://kitepon.dev/en/products/approval-box/) · [BellTeam](https://bellteam.kitepon.dev/)
+[Quick Start](#quick-start) · [Clients & Languages](#clients-and-languages) · [Architecture](#architecture) · [Official Server](#official-server) · [Packages & Licenses](#packages-and-licenses) · [Product Page](https://kitepon.dev/en/products/approval-box/) · [BellTeam](https://bellteam.kitepon.dev/)
 
 > **Bring every AI confirmation and approval request to one inbox — answer on your phone, desktop, or browser and deliver the decision straight back to the waiting session.**
-> Works standalone with **Claude Code, Codex, Cursor, Grok, and Antigravity** (`npx -y approval-box@latest setup`), runs on a zero-PII public-key architecture (no login required to start on your parent device), and pairs with [BellTeam](https://bellteam.kitepon.dev/) to keep multi-agent lanes moving.
+> Works standalone with **Claude Code, Codex, Cursor, and Grok** (`npx -y approval-box@latest setup`; Antigravity connects through BellTeam), runs on a zero-PII public-key architecture (no login required to start on your parent device), and pairs with [BellTeam](https://bellteam.kitepon.dev/) to keep multi-agent lanes moving.
 
 Built and maintained by [Quo](https://x.com/QLyun35332) at [kitepon.dev](https://kitepon.dev/en).
 
@@ -24,14 +24,14 @@ Built and maintained by [Quo](https://x.com/QLyun35332) at [kitepon.dev](https:/
 
 ## Quick Start
 
-Connect any supported AI coding CLI (`Claude Code`, `Codex`, `Cursor`, `Grok`, or `Antigravity`, requiring Node.js `>= 20` on macOS, Windows, or Linux) in one command:
+Connect any supported AI coding CLI (`Claude Code`, `Codex`, `Cursor`, or `Grok`; `Antigravity` connects through BellTeam; requiring Node.js `>= 20` on macOS, Windows, or Linux) in one command:
 
 ```bash
 npx -y approval-box@latest setup
 ```
 
 1. **Install or open a client**: Start directly on iPhone, iPad, Mac, or Android with **no upfront account login required** (Contract `1.76`), or open the 43-locale Web client at `https://approval-box.kitepon.dev/`.
-2. **Pair your PC**: Run `npx -y approval-box@latest setup` in your terminal and scan the QR code from **Add device** (sign in with Apple or Google when linking a second device or PC).
+2. **Pair your PC**: Run `npx -y approval-box@latest setup` in your terminal and scan the QR code from **Connections → Connect an AI** in the app (sign in with Apple or Google when linking a second device or PC).
 3. **Verify end-to-end**: Ask your AI agent to run `setup_test`. Answer the test card on your device and confirm the reply lands back in the active conversation (interrupting an active run or starting a new turn when idle — zero polling).
 
 ## Clients and Languages
@@ -40,7 +40,7 @@ npx -y approval-box@latest setup
 - **iPhone, iPad & Mac (App Store, 5 UI languages)**: [App Store](https://apps.apple.com/jp/app/approval-box/id6818175213) (`iOS/iPadOS 0.2.12`, `macOS 0.2.11`; native UI in Japanese, English, Korean, Simplified and Traditional Chinese; not available in EU-27 storefronts).
 - **Android (Google Play, 5 UI languages)**: [Google Play](https://play.google.com/store/apps/details?id=dev.kitepon.approvalbox) (`0.2.11`).
 - **Linux (`.deb`, amd64)**: [GitHub Releases](https://github.com/kitepon/approval-box/releases/latest) (`linux-v0.2.15`, Ubuntu 24.04+ / Debian 13+; install with `sudo apt install ./approval-box_<version>_amd64.deb`).
-- **Hosted vs. Self-Hosted**: Hosted server access includes a **1-month free trial**, then auto-renewing monthly subscription (`¥300/mo` in Japan; `$1.99/mo` US App Store / `$1.89/mo` US Google Play). Self-hosting is free.
+- **Pricing**: Access includes a **1-month free trial**, then auto-renewing monthly subscription (`¥300/mo` in Japan; `$1.99/mo` US App Store / `$1.89/mo` US Google Play).
 
 ## Architecture
 
@@ -57,21 +57,9 @@ flowchart LR
 - **Zero-PII Server**: The server stores device public keys ("keyholes") and decision payloads only — never customer personal information.
 - **Readable Requests (`unai`)**: The MCP tool instructions guide AI agents to write concise, `unai`-compliant decision cards stating the action, reason, impact, cost, risk, and deadline clearly.
 
-## Self-Hosting
+## Official Server
 
-You can run your own Approval Box server (with the Web client) for free using Docker Compose (`compose.yaml` in this repository).
-
-1. Clone this repository and create a `.env` file next to `compose.yaml`:
-   - `PUBLIC_URL`: your public HTTPS origin. The container listens on `127.0.0.1:8787`, so put a reverse proxy in front of it.
-   - `ABX_DATA_KEY`: a base64 32-byte key (`openssl rand -base64 32`). Without it the server refuses new requests. Keep it safe: stored content cannot be read without it.
-   - `GOOGLE_WEB_CLIENT_ID` and/or `APPLE_WEB_SERVICES_ID`: your own sign-in client IDs for the Web client.
-2. Start the server:
-   ```bash
-   docker compose up -d --build
-   ```
-3. Point the PC connector at your origin: `npx -y approval-box@latest setup --server https://your-origin`. No paid subscription is required on a self-hosted server.
-
-The store apps connect to the official server only. The Web client and PC pairing are approved by a parent app on the same server, so the released apps cannot complete these steps against a self-hosted server.
+Approval Box runs on the official server, `https://approval-box.kitepon.dev`. The source code in this repository is open for inspection and audit; running your own server is not offered.
 
 ## Packages and Licenses
 

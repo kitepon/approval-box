@@ -14,10 +14,9 @@ services:
       # 管理の鍵の SHA-256（16進）。鍵そのものを置かずに照合する。
       DIAGNOSTICS_ADMIN_KEY_SHA256: ${DIAGNOSTICS_ADMIN_KEY_SHA256:-}
       # 認証モジュール。ソケットのあるフォルダを AUTH_MODULE_DIR で渡し、AUTH_MODULE_SOCKET=/run/auth-module/approval-box.sock にすると、
-      # APNs・App Store・Play の署名をモジュールに頼む（鍵の項目名は AUTH_ITEM_APNS・AUTH_ITEM_APPSTORE・AUTH_ITEM_PLAY、既定は approvalbox-apns・approvalbox-appstore・approvalbox-play。空にするとその鍵は環境のまま）。未設定なら環境の鍵で署名する。
+      # APNs・FCM の署名をモジュールに頼む（鍵の項目名は AUTH_ITEM_APNS・AUTH_ITEM_PLAY、既定は approvalbox-apns・approvalbox-play。空にするとその鍵は環境のまま）。未設定なら環境の鍵で署名する。
       AUTH_MODULE_SOCKET: ${AUTH_MODULE_SOCKET:-}
       AUTH_ITEM_APNS: ${AUTH_ITEM_APNS-approvalbox-apns}
-      AUTH_ITEM_APPSTORE: ${AUTH_ITEM_APPSTORE-approvalbox-appstore}
       AUTH_ITEM_PLAY: ${AUTH_ITEM_PLAY-approvalbox-play}
       # call-bridge の Authorization もモジュールが付ける（AUTH_ITEM_CALLBRIDGE、既定 approvalbox-callbridge、空なら CALL_BRIDGE_HEADERS_FILE のヘッダー）。
       AUTH_ITEM_CALLBRIDGE: ${AUTH_ITEM_CALLBRIDGE-approvalbox-callbridge}
@@ -31,13 +30,6 @@ services:
       APNS_KEY_ID: ${APNS_KEY_ID:-}
       APNS_TEAM_ID: ${APNS_TEAM_ID:-}
       APNS_TOPIC: ${APNS_TOPIC:-}
-      APPSTORE_PRODUCT_IDS: ${APPSTORE_PRODUCT_IDS:-}
-      APPSTORE_APP_APPLE_ID: ${APPSTORE_APP_APPLE_ID:-}
-      APPSTORE_BUNDLE_ID: ${APPSTORE_BUNDLE_ID:-}
-      APPSTORE_ISSUER_ID: ${APPSTORE_ISSUER_ID:-}
-      APPSTORE_KEY_ID: ${APPSTORE_KEY_ID:-}
-      APPSTORE_PRIVATE_KEY: ${APPSTORE_PRIVATE_KEY:-}
-      APPSTORE_PRIVATE_KEY_FILE: ${APPSTORE_PRIVATE_KEY_FILE:-}
       CALL_BRIDGE_CONNECTIONS: ${CALL_BRIDGE_CONNECTIONS:-}
       CALL_BRIDGE_HEADERS_FILE: ${CALL_BRIDGE_HEADERS_FILE:-}
       FREE_ACCOUNT_IDS: ${FREE_ACCOUNT_IDS:-}
@@ -49,20 +41,18 @@ services:
       AB_ANDROID_APP_LINKS: ${AB_ANDROID_APP_LINKS:-}
       AB_APPLE_APP_IDS: ${AB_APPLE_APP_IDS:-}
       # peer-channel の TURN（/pc/v1/turn）。両方そろった時だけ。無ければ urls は空。docs/architecture/peer-channel-adoption.md
-      PC_OFFER: ${PC_OFFER:-}
+      # /pc/v1 は PC_OFFER=on の時だけ置く（既定は切）。
+      PC_OFFER: ${PC_OFFER:-off}
       PC_TURN_SECRET: ${PC_TURN_SECRET:-}
       PC_TURN_SECRET_FILE: ${PC_TURN_SECRET_FILE:-}
       PC_TURN_URLS: ${PC_TURN_URLS:-}
       PC_TURN_CF_KEY_ID: ${PC_TURN_CF_KEY_ID:-}
       PC_TURN_CF_API_TOKEN: ${PC_TURN_CF_API_TOKEN:-}
       PC_TURN_CF_API_TOKEN_FILE: ${PC_TURN_CF_API_TOKEN_FILE:-}
-      PLAY_PRODUCT_IDS: ${PLAY_PRODUCT_IDS:-}
-      PLAY_PACKAGE_NAME: ${PLAY_PACKAGE_NAME:-}
+      # Android への通知（FCM）のサービスアカウントの鍵（名前の PLAY_ は据え置き）と Firebase のプロジェクト。
       PLAY_CLIENT_EMAIL: ${PLAY_CLIENT_EMAIL:-}
       PLAY_PRIVATE_KEY: ${PLAY_PRIVATE_KEY:-}
       PLAY_PRIVATE_KEY_FILE: ${PLAY_PRIVATE_KEY_FILE:-}
-      PLAY_PUSH_AUDIENCE: ${PLAY_PUSH_AUDIENCE:-}
-      PLAY_PUSH_SERVICE_ACCOUNT: ${PLAY_PUSH_SERVICE_ACCOUNT:-}
       FCM_PROJECT_ID: ${FCM_PROJECT_ID:-}
       CALL_BRIDGE_HEADERS: ${CALL_BRIDGE_HEADERS:-}
       CALL_BRIDGE_URL: ${CALL_BRIDGE_URL:-}
