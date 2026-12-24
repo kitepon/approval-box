@@ -30,3 +30,22 @@ test("signed-in screens fit at 200% zoom and the four tabs do not overlap", asyn
   const clipped = await page.locator(".nav-item").evaluateAll((items) => items.filter((i) => i.scrollWidth > i.clientWidth).length);
   expect(clipped).toBe(0);
 });
+
+for (const [width, height] of [[1280, 800], [390, 844], [160, 350]] as const) {
+  test(`the whole install command is visible at ${width}px on S1 and Connections`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const s = await stubServer(page);
+    const whole = async (where: string) => {
+      const code = page.locator(".copyline code").first();
+      await expect(code).toHaveText("npx -y approval-box@latest setup");
+      expect(await code.evaluate((e) => e.scrollWidth - e.clientWidth), where).toBeLessThanOrEqual(0);
+      await fits(page, where);
+    };
+    await page.goto("/");
+    await page.getByText("New here?").click();
+    await whole("S1");
+    await signIn(page, s);
+    await page.getByRole("navigation").getByRole("link", { name: "Connections" }).click();
+    await whole("S6");
+  });
+}
