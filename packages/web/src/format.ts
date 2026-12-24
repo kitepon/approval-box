@@ -34,7 +34,6 @@ export function deadlineText(iso: string): string {
 export const dateOnly = (iso: string) => new Intl.DateTimeFormat(locale(), { year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso));
 /** 契約の状態の1行（S7・S8 共通）。契約の状態はいつもサーバー（GET /me）の答えで、端末では決めない。 */
 export function planStatus(m: Me): string {
-  if (m.billing === "off") return t("このサーバーは自分で立てたもので、料金はかかりません。");
   if (m.plan === "active") return m.store === "app_store" ? t("契約中（App Store）") : m.store === "google_play" ? t("契約中（Google Play）") : t("契約中");
   return m.plan === "expired" && m.expires_at ? t("期限切れ（{date}）", { date: dateOnly(m.expires_at) }) : t("未契約");
 }

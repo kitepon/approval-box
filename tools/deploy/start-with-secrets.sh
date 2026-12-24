@@ -38,7 +38,8 @@ if [ -n "${SECRETS_DIR:-}" ]; then
   put APNS_KEY apns-AuthKey.p8 pem
   put DIAGNOSTICS_ADMIN_KEY diagnostics-admin.key
   put CALL_BRIDGE_HEADERS call-bridge.header
-  put PLAY_PRIVATE_KEY play-private-key.pem  put PC_TURN_SECRET pc-turn-secret
+  put PLAY_PRIVATE_KEY play-private-key.pem
+  put PC_TURN_SECRET pc-turn-secret
   put PC_TURN_CF_API_TOKEN pc-turn-cf-api-token
   put ABX_DATA_KEY abx-data-key
 fi

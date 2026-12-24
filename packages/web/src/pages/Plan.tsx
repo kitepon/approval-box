@@ -13,18 +13,16 @@ export function Plan() {
   return (
     <section class="plan">
       <h1>{t("契約")}</h1>
-      {(me?.plan || me?.billing === "off") && (
+      {me?.plan && (
         <div class="panel">
           <p class="plan-status"><strong>{planStatus(me)}</strong></p>
-          {active && me.expires_at && me.billing !== "off" && <p>{t("期限: {date}", { date: dateOnly(me.expires_at) })}</p>}
+          {active && me.expires_at && <p>{t("期限: {date}", { date: dateOnly(me.expires_at) })}</p>}
         </div>
       )}
-      {me?.billing !== "off" && (
-        <div class="panel">
-          <p>{t("この端末では契約できません。契約は、iPhone・iPad・Mac または Android の決裁箱で、設定 > 契約 から行います。")}</p>
-        </div>
-      )}
-      {me?.billing !== "off" && <p class="muted">{t("1か月ごとの自動更新。解約は、契約したストアの管理画面から行えます。")}</p>}
+      <div class="panel">
+        <p>{t("この端末では契約できません。契約は、iPhone・iPad・Mac または Android の決裁箱で、設定 > 契約 から行います。")}</p>
+      </div>
+      <p class="muted">{t("1か月ごとの自動更新。解約は、契約したストアの管理画面から行えます。")}</p>
       <p class="links">
         <a href={legalHref("/terms.html")} target="_blank" rel="noopener">{t("利用規約")}</a>
         <a href={legalHref("/privacy.html")} target="_blank" rel="noopener">{t("プライバシーポリシー")}</a>

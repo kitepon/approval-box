@@ -160,11 +160,9 @@ const scenarios: Scenario[] = [
   { id: "pair-error", path: "/pair?c=ZZZZ-0000", opts: { ...signedIn, pairing: { error: "そのコードは見つからないか、期限が切れています。PCで npx -y approval-box@latest setup をやり直してください。" } }, ready: (p) => text(p, "そのコードは見つからないか") },
   // S8 settings
   { id: "settings", path: "/settings", opts: { ...signedIn, me: childMe() }, ready: (p) => text(p, NOT_HERE) },
-  { id: "settings-selfhost", path: "/settings", opts: { ...signedIn, me: childMe({ billing: "off" }) }, ready: (p) => text(p, "料金はかかりません") },
   { id: "settings-alert", path: "/settings", opts: { ...signedIn, me: childMe(), deleteFails: true }, act: async (p) => { p.on("dialog", (d) => void d.accept()); await text(p, NOT_HERE); await p.getByRole("button", { name: "履歴を削除" }).click(); }, ready: (p) => p.getByRole("alertdialog").getByText("確認してください").waitFor({ timeout: 10_000 }) },
   // S7 contract
   { id: "plan", path: "/plan", opts: { ...signedIn, me: childMe() }, ready: (p) => text(p, NOT_HERE) },
-  { id: "plan-selfhost", path: "/plan", opts: { ...signedIn, me: childMe({ billing: "off" }) }, ready: (p) => text(p, "料金はかかりません") },
 ];
 
 // ---- transition checks (each prints one line; a failure is reported and the exit code is 1) --------------------------

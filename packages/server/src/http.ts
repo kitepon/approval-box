@@ -82,7 +82,7 @@ async function takeBody(c: Context, limit: number, message: string): Promise<Uin
 }
 
 const STATUSES = ["pending", "held", "answered", "cancelled"] as const;
-/** アプリへ戻すURLのscheme（AndroidのCustom Tabsから戻る先）。 */const HEARTBEAT_MS = 25_000;
+const HEARTBEAT_MS = 25_000;
 /** 次の知らせ・切断・停止の合図か、ping の時刻まで待つ。起こされたら時計を片付ける。 */
 function untilWake(shutdown: AbortSignal | undefined, arm: (resume: () => void) => void) {
   return new Promise<void>((resolve) => {

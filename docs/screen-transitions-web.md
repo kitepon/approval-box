@@ -75,18 +75,17 @@ Shots: `connections-empty` [390](screenshots/web/connections-empty-390.png) [128
 
 **pair** `/pair?c=<code>` (from S6 or a link). The lookup shows who asks, as before: own device: `h1` `AIをつなぐ`, `このAIをつなぎますか？`, name / OS / AI list; registered app (BellTeam): `h1` `アプリの接続を許可`, the consent text. **The browser is a child, and only a parent device approves (Owner 2026-11-24; the server answers a child 403 `parent_required`)**: instead of `つなぐ` / `許可する` the page says `この接続は、同じアカウントの iPhone・iPad・Mac・Android の決裁箱アプリで承認してください。ブラウザでは承認できません。` and offers only `心当たりがない` / `許可しない` (a child may reject). A 403 `parent_required` (if a parent-only button were reached anyway) shows the same text. After rejecting: a notice and `接続へ`. Lookup failure: red server message. Shots: `pair-device` [390](screenshots/web/pair-device-390.png) [1280](screenshots/web/pair-device-1280.png); `pair-client` [390](screenshots/web/pair-client-390.png) [1280](screenshots/web/pair-client-1280.png); `pair-rejected` [390](screenshots/web/pair-rejected-390.png) [1280](screenshots/web/pair-rejected-1280.png); `pair-error` [390](screenshots/web/pair-error-390.png) [1280](screenshots/web/pair-error-1280.png)
 
-**S7 `契約`** `/plan` pages/Plan.tsx. Opened from S8 `契約について`. A signed request's `GET /me` has no plan, store or expiry (api.md v0.50: the paid check is on each device), and the server never refuses a signed request for payment, so the Web shows no status line and is never sent here by a 402. Content: the "cannot buy here" block `この端末では契約できません。契約は、iPhone・iPad・Mac または Android の決裁箱で、設定 → 契約 から行います。`; `1か月ごとの自動更新。解約は、契約したストアの管理画面から行えます。`; links `利用規約` `プライバシーポリシー` `特定商取引法に基づく表記`; `ログアウト`. A self-hosted server (`billing: off`) shows `このサーバーは自分で立てたもので、料金はかかりません。` instead of the billing text. Shots: `plan` [390](screenshots/web/plan-390.png) [1280](screenshots/web/plan-1280.png); `plan-selfhost` [390](screenshots/web/plan-selfhost-390.png) [1280](screenshots/web/plan-selfhost-1280.png)
-
+**S7 `契約`** `/plan` pages/Plan.tsx. Opened from S8 `契約について`. A signed request's `GET /me` has no plan, store or expiry (api.md v0.50: the paid check is on each device), and the server never refuses a signed request for payment, so the Web shows no status line and is never sent here by a 402. Content: the "cannot buy here" block `この端末では契約できません。契約は、iPhone・iPad・Mac または Android の決裁箱で、設定 → 契約 から行います。`; `1か月ごとの自動更新。解約は、契約したストアの管理画面から行えます。`; links `利用規約` `プライバシーポリシー` `特定商取引法に基づく表記`; `ログアウト`. Shots: `plan` [390](screenshots/web/plan-390.png) [1280](screenshots/web/plan-1280.png)
 **S8 `設定`** `/settings` pages/Settings.tsx. `h1` `設定`; panels in the spec's order:
 1. `アカウント`: `スマホの承認でログインしています`.
-2. `契約`: the cannot-buy sentence (self-hosted: the free sentence) + `契約について` -> S7.
+2. `契約`: the cannot-buy sentence + `契約について` -> S7.
 3. `ほかの端末`: `この端末は、ほかの端末をログインさせられません。止めるときは、承認したスマホの 設定 → ほかの端末 から止めます。`
 4. `通知`: `ブラウザ版には通知がありません。通知はスマホとPCのアプリで受け取れます。`
 5. `言語`: the picker.
 6. `履歴の保存`: `保存期間` (7 / 30 / 90 / 365 days, saves at once; this browser's history follows it), `履歴を削除` (confirm, then the server's decided requests and this browser's history go; `N件消しました。`).
 7. `ヘルプ`: `使い方・お問い合わせ` (`/support.html`), `利用規約`, `プライバシーポリシー`.
 8. `アカウント管理`: `保存されている情報の写しを受け取る`, `ログアウト`. No account deletion: a signed `DELETE /me` is 409; the account's content goes when its last device leaves (read from `server/http.ts`).
-Shots: `settings` [390](screenshots/web/settings-390.png) [1280](screenshots/web/settings-1280.png); self-hosted [390](screenshots/web/settings-selfhost-390.png) [1280](screenshots/web/settings-selfhost-1280.png); a failed `履歴を削除` showing S9 [390](screenshots/web/settings-alert-390.png) [1280](screenshots/web/settings-alert-1280.png)
+Shots: `settings` [390](screenshots/web/settings-390.png) [1280](screenshots/web/settings-1280.png); a failed `履歴を削除` showing S9 [390](screenshots/web/settings-alert-390.png) [1280](screenshots/web/settings-alert-1280.png)
 
 **S9** `確認してください` alert, dialog.tsx: raised by failed actions in S6 and S8 (settings save, history delete, export, connection removal, token creation, sign-out failure). Inline errors (list load failures, sign-in errors, pairing lookup) stay in the page as red text.
 
@@ -167,7 +166,6 @@ All rows were checked by `tools/screens/capture-web.ts` or `packages/web/test/br
 | Signed in (a child of the account) | `アカウント`: `スマホの承認でログインしています`; sign out = `keys/leave` | Settings.tsx, account.ts |
 | Key removed from the phone / lost by the browser | next call 401 -> S1 + S1b banner | api.ts, login.tsx |
 | Contract | never shown as a status: the server does not tell a signed request (S7 and S8 show the cannot-buy sentence) | Plan.tsx, Settings.tsx |
-| Self-hosted (`billing: off`) | the free sentence in S7 and S8 | format.ts, Plan.tsx |
 | A decided request the server emptied | this browser's copy (S4, S5) | history.ts |
 
 Where things live:
@@ -221,7 +219,7 @@ stateDiagram-v2
 
 ## 8. Labels and additions
 
-Section 9 lists what the Web leaves out. The Web adds lines the spec does not list: the S1 explanation of the QR sign-in, the S2 guidance `同じアカウントの iPhone・iPad・Mac・Android の Approval Box アプリでこの QR を読んでください`, the QR expiry and pop-up messages, the clock message, the `/pair` parent-only text, the S5 `この申請の中身はサーバーから消えました。…`, `AIをつなぐと、ここでテストできます。` and the self-hosted sentence in S7/S8.
+Section 9 lists what the Web leaves out. The Web adds lines the spec does not list: the S1 explanation of the QR sign-in, the S2 guidance `同じアカウントの iPhone・iPad・Mac・Android の Approval Box アプリでこの QR を読んでください`, the QR expiry and pop-up messages, the clock message, the `/pair` parent-only text, the S5 `この申請の中身はサーバーから消えました。…` and `AIをつなぐと、ここでテストできます。`.
 
 ## 9. Not on the Web, and why
 
