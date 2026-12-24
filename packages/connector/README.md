@@ -36,8 +36,6 @@ npx approval-box doctor      # find why answers do not arrive / 届かない時�
 npx approval-box uninstall   # remove everything and unlink this device / 全部外す
 ```
 
-Self-hosted server: `npx -y approval-box@latest setup --server https://your-server`.
-
 Requires Node.js 20 or later. License: MIT.
 
 ### 会話を開き直した時

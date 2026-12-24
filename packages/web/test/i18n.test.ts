@@ -23,7 +23,7 @@ test("all catalogs have identical keys and interpolation tokens", () => {
   }
 });
 test("user names with replacement syntax, markup and Japanese remain literal", () => {
-  const name = "旦那 $& <script> {count}";
+  const name = "山田 $& <script> {count}";
   assert.equal(translate("en", "{name}を外す", { name }), `Remove ${name}`);
   assert.equal(translate("ja", "{name}を外す", { name }), `${name}を外す`);
 });

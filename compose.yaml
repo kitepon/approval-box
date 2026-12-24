@@ -1,5 +1,4 @@
-# セルフホスト用。PUBLIC_URL を自分の公開URLに変える。
-# 利用者のアカウントはAppleかGoogleでの初回ログイン時に作られる。設定はREADMEを参照。
+# 公式サーバーの構成。開発と試験でも PUBLIC_URL を変えて使う。
 services:
   server:
     build: .

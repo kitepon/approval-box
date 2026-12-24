@@ -29,9 +29,15 @@ function withDir(run: (dir: string) => void) {
   try { run(dir); } finally { chmodSync(dir, 0o700); rmSync(dir, { recursive: true, force: true }); }
 }
 
-test("SECRETS_DIR を指定すると、鍵3個を 600 のファイルへ移し、サーバーの環境から値を外す", posix, () => withDir((dir) => {
-  const { status, seen } = start({ SECRETS_DIR: dir, APNS_KEY: pem, DIAGNOSTICS_ADMIN_KEY: adminKey, CALL_BRIDGE_HEADERS: header, PUBLIC_URL: "https://example.test" });
+test("SECRETS_DIR を指定すると、鍵7個を 600 のファイルへ移し、サーバーの環境から値を外す", posix, () => withDir((dir) => {
+  const others = { PLAY_PRIVATE_KEY: ["play-private-key.pem", "play-value"], PC_TURN_SECRET: ["pc-turn-secret", "turn-value"], PC_TURN_CF_API_TOKEN: ["pc-turn-cf-api-token", "cf-value"], ABX_DATA_KEY: ["abx-data-key", "data-value"] } as const;
+  const { status, seen } = start({ SECRETS_DIR: dir, APNS_KEY: pem, DIAGNOSTICS_ADMIN_KEY: adminKey, CALL_BRIDGE_HEADERS: header, PUBLIC_URL: "https://example.test", ...Object.fromEntries(Object.entries(others).map(([name, [, value]]) => [name, value])) });
   assert.equal(status, 0);
+  for (const [name, [file, value]] of Object.entries(others)) {
+    assert.equal(readFileSync(join(dir, file), "utf8"), value + "\n", name);
+    assert.equal(name in seen, false, name);
+    assert.equal(seen[`${name}_FILE`], join(dir, file), name);
+  }
   // 保管庫は末尾の改行を外して持つ。ファイルは末尾に改行1つで、元のファイルと同じ中身になる。
   assert.equal(readFileSync(join(dir, "apns-AuthKey.p8"), "utf8"), pem + "\n");
   assert.equal(readFileSync(join(dir, "diagnostics-admin.key"), "utf8"), adminKey + "\n");
@@ -44,7 +50,7 @@ test("SECRETS_DIR を指定すると、鍵3個を 600 のファイルへ移し�
   assert.equal(seen.PUBLIC_URL, "https://example.test");
   // 値は、サーバーの環境のどの変数にも残っていない。
   const all = Object.values(seen).join("\n");
-  for (const value of [pem.split("\n")[1]!, adminKey, "test-token"]) assert.equal(all.includes(value), false);
+  for (const value of [pem.split("\n")[1]!, adminKey, "test-token", ...Object.values(others).map(([, value]) => value)]) assert.equal(all.includes(value), false);
   // サーバーの読み方（main.ts と同じ）で読める。
   new Apns({ sign: keySigner(createPrivateKey(readFileSync(seen.APNS_KEY_FILE!, "utf8")), "ES256"), keyId: "K", teamId: "T", topic: "t" });
   assert.equal(readFileSync(seen.DIAGNOSTICS_ADMIN_KEY_FILE!, "utf8").trim(), adminKey);

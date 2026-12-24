@@ -14,11 +14,11 @@ v0.53（開発候補）: login-billing 0.29.3 の契約 1.66 §11.13 に沿い�
 
 `GET /v1/auth/config` は鍵穴を提供するサーバーで `recovery_audiences: { apple: string[], google: string[] }` を返す。決裁箱 Web が機種変更の再サインインと新端末のコードを端末内で検証するための公開クライアント ID。
 
-2026-11-28 v0.52（追加のみ。w01、旦那の裁定 19:28 JST「Web版は普通の子の端末」）: 端末の鍵の経路（下の「端末の鍵（keys）」）に `POST /keys/admit`（親がブラウザを子として入れる）と `POST /keys/me`（自分の鍵の entry と role）を足した。サーバーの鍵穴は login-billing 0.28.1 で動く（0.22.4 と同じ署名・文・使用済みの記録なので、今の鍵と端末はそのまま使える。データの移しは無い）。Web版はサーバーと同じoriginから配るので、CORS は足していない。Web版は子の端末として全ての `/v1` を `Login-Billing-Key` で署名し、決まった申請をブラウザのIndexedDBに保存してから `POST /decisions/{id}/stored` を送る。子の端末なので `POST /pairing/{id}/claim` は403 `parent_required`（今まで通り）、署名つきの `DELETE /me` は409（今まで通り）。d01: 印（`content_removed: true`）は今まで通り `delivery`（状態だけ、中身なし）を持ち、中身を消した時の知らせ `change: "content_removed"` にも `delivery` を足した（配送の知らせを取りこぼした端末が「AIへの配送待ち」のまま残らないように。印と知らせの `delivery` で手元の写しを直す）。署名つきの要求と `/keys/*` の回数超え（429 `rate_limited`）は `Retry-After: 60` を付ける。端末は決まった申請を、その添付（`request_attachments` と `answer.attachments`）を手元に保存してから `stored` を送る（消した後はサーバーに添付が無い）。
+2026-11-28 v0.52（追加のみ。w01、オーナーの裁定 19:28 JST「Web版は普通の子の端末」）: 端末の鍵の経路（下の「端末の鍵（keys）」）に `POST /keys/admit`（親がブラウザを子として入れる）と `POST /keys/me`（自分の鍵の entry と role）を足した。サーバーの鍵穴は login-billing 0.28.1 で動く（0.22.4 と同じ署名・文・使用済みの記録なので、今の鍵と端末はそのまま使える。データの移しは無い）。Web版はサーバーと同じoriginから配るので、CORS は足していない。Web版は子の端末として全ての `/v1` を `Login-Billing-Key` で署名し、決まった申請をブラウザのIndexedDBに保存してから `POST /decisions/{id}/stored` を送る。子の端末なので `POST /pairing/{id}/claim` は403 `parent_required`（今まで通り）、署名つきの `DELETE /me` は409（今まで通り）。d01: 印（`content_removed: true`）は今まで通り `delivery`（状態だけ、中身なし）を持ち、中身を消した時の知らせ `change: "content_removed"` にも `delivery` を足した（配送の知らせを取りこぼした端末が「AIへの配送待ち」のまま残らないように。印と知らせの `delivery` で手元の写しを直す）。署名つきの要求と `/keys/*` の回数超え（429 `rate_limited`）は `Retry-After: 60` を付ける。端末は決まった申請を、その添付（`request_attachments` と `answer.attachments`）を手元に保存してから `stored` を送る（消した後はサーバーに添付が無い）。
 
 2026-11-28 v0.51（追加と意味の変更。e02、[保存図](architecture/storage-lifecycle.md#sealed-content-and-decided-requests-e02-2026-11-28)）: サーバーは申請の中身（件名・背景・選択肢・答え・注記・添付）を封をして保存する。決まった申請（answered・cancelled）の中身は、AIが答えを受け取り、アカウントの全端末（鍵穴）が `POST /decisions/{id}/stored` で「履歴に保存した」と知らせたら消す。遅くとも決まってから7日で消す。消した後の `GET /decisions/{id}` は印（`content_removed: true`、件名・背景・選択肢・答え・履歴は空）を返し、印は30日で消える（その後は404）。一覧には印を出さない。消した時の知らせは `decision.updated`（`change: "content_removed"`、通知は送らない）。未決・保留の申請は、決まるか取り下げられるまで（封をしたまま）今までどおり残る。中身を封にする鍵が使えないサーバーは、新しい申請・答え・添付を 503 `store_unavailable` で断る。アプリは決まった申請を自分の履歴に保存してから stored を送り、一覧は「端末の履歴＋サーバーの未決・保留」にする。
 
-2026-11-27 v0.50（意味の変更・形は変わらない）: 新しい形の入口（entry、端末ごとに購入を確かめる。[local-form.md](architecture/local-form.md)）を、session や接続トークン（BellTeam）で読んだ `GET /me` は、`plan: active` で `store`・`expires_at` を出さない（課金の対象外のアカウントと同じ形）。サーバーは entry を支払いで断らない（`assertCanUse`）ので、`/me` もそれに合わせた。それまでは users の行の既定値のまま `expired` を返し、BellTeam が旦那の答えを席へ渡すのを止めていた。署名つきの要求の `/me` は今までどおり `plan` を出さない。
+2026-11-27 v0.50（意味の変更・形は変わらない）: 新しい形の入口（entry、端末ごとに購入を確かめる。[local-form.md](architecture/local-form.md)）を、session や接続トークン（BellTeam）で読んだ `GET /me` は、`plan: active` で `store`・`expires_at` を出さない（課金の対象外のアカウントと同じ形）。サーバーは entry を支払いで断らない（`assertCanUse`）ので、`/me` もそれに合わせた。それまでは users の行の既定値のまま `expired` を返し、BellTeam がオーナーの答えを席へ渡すのを止めていた。署名つきの要求の `/me` は今までどおり `plan` を出さない。
 
 2026-11-21 v0.49（追加のみ）: 診断の`diagnostic_log.operation`に、Appleアプリが自分の処理名で送る32個の`app.*`（`app.approveDevice`など）を足した。任意の`diagnostic_log.client_code`（`[a-z0-9_]{1,64}`、アプリ内のエラーコード）も足した。HTTPの状態が無い失敗の時だけ送り、`http_status`と一緒なら400。`app.operation`は古い版のため残す。`client_code`の無い診断のfingerprintは変わらない。serverの受理を先に配備してから、新しいアプリを配る。詳細は[diagnostics.md](diagnostics.md#named-app-operations-and-client-code-2026-11-21)。
 
@@ -313,7 +313,7 @@ setup: {
 
 | メソッド | パス | 内容 |
 |---|---|---|
-| POST | `/devices` | `{ platform: "ios" \| "android", apns_token?, apns_env?: "sandbox" \| "production", locale?: 43言語のいずれか（通知の言語は ja/en/ko/zh-Hans/zh-Hant）, fcm_token?, web_push_subscription? }` → `{ id }` |
+| POST | `/devices` | `{ platform: "ios" \| "android", apns_token?, apns_env?: "sandbox" \| "production", locale?: 43言語のいずれか（通知の言語は ja/en/ko/zh-Hans/zh-Hant）, fcm_token? }` → `{ id }` |
 | DELETE | `/devices/{id}` | 解除（ログアウト時に呼ぶ） |
 
 ## アカウントと課金
@@ -389,7 +389,7 @@ message は利用者にそのまま見せてよい日本語の文。
 - v0.46 2026-11-20 共有の login & billing ライブラリの導入（段階A、互換）: `/auth/v1`（ライブラリのwire v1）、`/v1` の通行証（Bearer・cookie）と応答ヘッダー `Login-Billing-Pass`、通行証での契約の関門（402 `subscription_expired`）、`/me` の `purchase_mark`、`GET /me/export`、契約がなくなった時の取り下げ（`cancel_reason: subscription_expired`）。旧いsessionと `/v1/auth/*` は今までどおり使える。ライブラリの鍵が無いサーバーは何も変わらない。
 - v0.45 2026-11-20 クオの裁定（Stripeを全アプリで廃止。課金はApp StoreとGoogle Playだけ）: `/billing/stripe/*`・`/stripe/webhook`・`/me.web_billing`・`store: "web"` を削除。`stripe_subscriptions` の表を落とす。アプリの呼ぶ経路は変えていない。
 - v0.44 2026-11-20 クオの規則（ストアの契約の状態はストアのサーバーから読み、通知は合図にとどめる）: App Storeも通知・verifyのあとAppleから読み直す。猶予期間は払い済み、課金の再試行・期限切れは未払い。期限切れを見た時は10分に1回までバックグラウンドで読み直す。アプリの形は変えていない。
-- v0.43 2026-11-20 Web版の契約前の確認画面（旦那の承認した文言）: `GET /billing/stripe/offer` を追加し、Checkoutに利用規約への同意（`consent_collection[terms_of_service]=required`）を付けた。
+- v0.43 2026-11-20 Web版の契約前の確認画面（オーナーの承認した文言）: `GET /billing/stripe/offer` を追加し、Checkoutに利用規約への同意（`consent_collection[terms_of_service]=required`）を付けた。
 - v0.42 2026-11-20 クオの裁定（製品は無料期間の状態を持たず、ストアの契約だけで決める）: `plan=trial` を廃止し、契約の無いアカウントは `expired`。Stripeの無料30日の判定はStripeの記録だけ。
 - v0.41 2026-11-19 Linuxデスクトップ版の依頼（RFC 8252 §7.3）: `POST /auth/google/web/start`・`POST /auth/google/callback` を追加し、`/auth/apple/web/start` と合わせて任意の `redirect_uri`（`http://127.0.0.1:<ポート>/…` か `http://[::1]:<ポート>/…` だけ）を受ける。戻り先は開始時の保存値だけ。省略時は `approvalbox://auth/<provider>` で従来どおり。`/auth/link` は変えていない。
 - v0.40 2026-11-19 ユーザー規範（PC版のある製品の課金は Apple・Stripe・Google Play）とAndroid担当（インディビリア）の引き継ぎ: `/billing/play/verify` と `/play/notifications` の実装。商品IDは `PLAY_PRODUCT_IDS`、設定が無ければ404。

@@ -1,6 +1,6 @@
 // Sealed content at rest (docs/architecture/storage-lifecycle.md "Sealed content", e02): every request's content is stored as lbd1 records
 // (AES-256-GCM) under a per-account data key, through login-billing 0.28.0 data sets (contract 1.64 section 12.10). The data key is kept only
-// wrapped by the master-key window: the auth module (AUTH_MODULE_SOCKET, grant approvalbox-data) or, for self-hosters and tests, ABX_DATA_KEY.
+// wrapped by the master-key window: the auth module (AUTH_MODULE_SOCKET, grant approvalbox-data) or, for development and tests, ABX_DATA_KEY.
 // Without a window nothing new is stored: the server answers 503 store_unavailable. Nothing here logs a set, a context or content.
 import { closeSync, existsSync, openSync, readFileSync, readSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

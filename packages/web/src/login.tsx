@@ -97,7 +97,6 @@ export function Login({ reason, onLogin }: { reason: string | null; onLogin: (wh
         {apple && <button class="apple-button" disabled={busy} onClick={() => start("apple")}>{t("Appleでサインイン")}</button>}
       </div>
       {error && <p class="error" role="alert">{error}</p>}
-      {config && !google && !apple && <p class="muted">{t("このサーバーにはログインの設定がありません。管理者は、AppleかGoogleのログインを設定してください（READMEの「自分でサーバーを立てる」）。")}</p>}
       <details class="first-time">
         <summary>{t("はじめての方へ")}</summary>
         <ol>

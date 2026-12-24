@@ -45,8 +45,8 @@ export function Settings() {
       {m && (
         <div class="panel">
           <h2>{t("契約")}</h2>
-          <p>{m.plan || m.billing === "off" ? planStatus(m) : t("この端末では契約できません。契約は、iPhone・iPad・Mac または Android の決裁箱で、設定 > 契約 から行います。")}</p>
-          {m.plan === "active" && m.expires_at && m.billing !== "off" && <p>{t("期限: {date}", { date: dateOnly(m.expires_at) })}</p>}
+          <p>{m.plan ? planStatus(m) : t("この端末では契約できません。契約は、iPhone・iPad・Mac または Android の決裁箱で、設定 > 契約 から行います。")}</p>
+          {m.plan === "active" && m.expires_at && <p>{t("期限: {date}", { date: dateOnly(m.expires_at) })}</p>}
           <a class="button-link" {...linkProps("/plan")}>{t("契約について")}</a>
         </div>
       )}

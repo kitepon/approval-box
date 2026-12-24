@@ -129,7 +129,7 @@ export class Accounts {
         }
       }
     }
-    // セルフホスト（課金なし）は全員を契約中として扱う。
+    // 課金なし（BILLING=off、開発と試験）は全員を契約中として扱う。
     const live = entitlements?.find((e) => e.productId === PRODUCT_ID);
     // 通行証の契約は exempt（課金の対象外）なら期限もストアも出さない。
     // An entry of the new form (local-form.md) is paid on each device; the server never refuses it (assertCanUse), so a session reading it (BellTeam) sees active.

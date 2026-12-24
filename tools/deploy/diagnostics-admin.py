@@ -4,7 +4,7 @@ Two ways to authenticate, never printing the key:
   - BellTeam's auth module (the operator's setup, Sakura 2026-11-28): run from the granted unit (/home/kite on main-server)
       python3 diagnostics-admin.py <event UUID> inspect|resolve|reopen
     The module adds the admin key itself (item "http bughub-approvalbox-admin", Sakura 2026-11-28); this script never sees it.
-  - Without the module (self-hosters): put APPROVALBOX_ADMIN_KEY in the environment.
+  - Without the module (development and tests): put APPROVALBOX_ADMIN_KEY in the environment.
 The auth module item holds the target; with a key in the environment set APPROVALBOX_ADMIN_URL (default http://127.0.0.1:18871). See docs/diagnostics.md.
 """
 import json
