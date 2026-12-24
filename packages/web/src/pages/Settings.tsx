@@ -1,4 +1,4 @@
-import { t, days } from "../i18n.ts";
+import { t, days, legalHref } from "../i18n.ts";
 import { useState } from "preact/hooks";
 import { api, downloadExport } from "../api";
 import { logout } from "../account";
@@ -48,14 +48,14 @@ export function Settings() {
       {m && (
         <div class="panel">
           <h2>{t("契約")}</h2>
-          <p>{m.plan || m.billing === "off" ? planStatus(m) : t("この端末では契約できません。契約は、iPhone・iPad・Mac または Android の決裁箱で、設定 → 契約 から行います。")}</p>
+          <p>{m.plan || m.billing === "off" ? planStatus(m) : t("この端末では契約できません。契約は、iPhone・iPad・Mac または Android の決裁箱で、設定 > 契約 から行います。")}</p>
           {m.plan === "active" && m.expires_at && m.billing !== "off" && <p>{t("期限: {date}", { date: dateOnly(m.expires_at) })}</p>}
           <a class="button-link" {...linkProps("/plan")}>{t("契約について")}</a>
         </div>
       )}
       <div class="panel">
         <h2>{t("ほかの端末")}</h2>
-        <p class="muted">{t("この端末は、ほかの端末をログインさせられません。止めるときは、承認したスマホの 設定 → ほかの端末 から止めます。")}</p>{/* login-billing 0.30.3: a browser is never a parent */}
+        <p class="muted">{t("この端末は、ほかの端末をログインさせられません。止めるときは、承認したスマホの 設定 > ほかの端末 から止めます。")}</p>{/* login-billing 0.30.3: a browser is never a parent */}
       </div>
       <div class="panel">
         <h2>{t("通知")}</h2>
@@ -79,9 +79,9 @@ export function Settings() {
       <div class="panel">
         <h2>{t("ヘルプ")}</h2>
         <ul class="plain">
-          <li><a href="/support.html" target="_blank" rel="noopener">{t("使い方・お問い合わせ")}</a></li>
-          <li><a href="/terms.html" target="_blank" rel="noopener">{t("利用規約")}</a></li>
-          <li><a href="/privacy.html" target="_blank" rel="noopener">{t("プライバシーポリシー")}</a></li>
+          <li><a href={legalHref("/support.html")} target="_blank" rel="noopener">{t("使い方・お問い合わせ")}</a></li>
+          <li><a href={legalHref("/terms.html")} target="_blank" rel="noopener">{t("利用規約")}</a></li>
+          <li><a href={legalHref("/privacy.html")} target="_blank" rel="noopener">{t("プライバシーポリシー")}</a></li>
         </ul>
         <p class="muted">{t("バージョン")}: Approval Box Web {webPkg.version}</p>
       </div>

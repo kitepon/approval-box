@@ -38,7 +38,7 @@
 html, body { margin: 0; }
 body {
   background: var(--bg); color: var(--ink);
-  font: 16px/1.6 system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif;
+  font: 16px/1.6 system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", "Noto Sans", "Noto Sans Devanagari", "Noto Sans Bengali", "Noto Sans Tamil", "Noto Sans Telugu", "Noto Sans Kannada", "Noto Sans Malayalam", "Noto Sans Gurmukhi", "Noto Sans Gujarati", "Noto Sans Thai", sans-serif;
   -webkit-text-size-adjust: 100%;
 }
 a { color: var(--accent); }
@@ -76,7 +76,7 @@ main { padding-top: 12px; }
 /* 誰から・何の仕事かは、省かずに全部出す。AIの種類と時刻の下に、一行を取って置く。 */
 .card-meta { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; font-size: 0.82rem; color: var(--muted); min-width: 0; }
 .card-meta .session { order: 3; flex: 1 0 100%; min-width: 0; overflow-wrap: anywhere; }
-.card-meta .time { flex: none; margin-left: auto; }
+.card-meta .time { flex: 0 1 auto; min-width: 0; margin-left: auto; overflow-wrap: anywhere; }
 .card-meta .requester { color: var(--ink); font-weight: 700; }
 .chip { flex: none; background: var(--bg); border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; color: var(--ink); font-weight: 600; }
 .card-title { font-weight: 700; margin-top: 4px; overflow-wrap: anywhere; }
@@ -182,6 +182,7 @@ button.link { background: none; border: none; color: inherit; text-decoration: u
 
 .language-picker { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: .6rem; padding: .75rem 0; }
 .language-picker select { width: auto; max-width: 100%; min-height: 44px; }
+@media (max-width: 240px) { .language-picker select { width: 100%; padding-inline: 4px; } }
 @media (max-width: 719px) {
   .nav-item { flex: 1 1 0; min-width: 0; gap: 3px; padding-inline: 3px; font-size: clamp(.75rem, 3.2vw, 1rem); }
   .nav-item .count { flex-shrink: 0; }

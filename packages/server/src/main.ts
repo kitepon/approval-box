@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 import { Diagnostics } from "./diagnostics.ts";
+import { webResponse } from "./web-static.ts";
 import { Apns, Fcm, Notifier, Waker } from "./push.ts";
 import { serve } from "@hono/node-server";
 import { createPrivateKey } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { extname, join, resolve, sep } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Context } from "hono";
 import { Accounts, type BillingMode } from "./accounts.ts";
@@ -73,22 +74,10 @@ setInterval(() => { void vault.sweep(join(dataDir, "attachments")).catch((error:
 // Web版（packages/web のビルド結果）。APIでないGETは index.html を返し、画面の振り分けはWeb版が行う。
 const here = fileURLToPath(new URL(".", import.meta.url));
 const webRoot = [env.APPROVAL_BOX_WEB, join(here, "..", "public"), join(here, "..", "..", "web", "dist")].find((dir) => dir && existsSync(join(dir, "index.html")));
-const types: Record<string, string> = {
-  ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
-  ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".json": "application/json", ".webmanifest": "application/manifest+json",
-};
 function staticHandler(c: Context) {
   if (!webRoot) return c.text("Web版がビルドされていません（npm run build -w packages/web）。", 404);
-  const path = decodeURIComponent(new URL(c.req.url).pathname);
-  const file = resolve(webRoot, `.${path}`);
-  const inside = file.startsWith(resolve(webRoot) + sep);
-  // /privacy・/support のような公開ページは、同じ名前の .html を返す（ログインもJSも要らない）。
-  const page = inside && !extname(file) && existsSync(`${file}.html`) ? `${file}.html` : null;
-  const target = page ?? (inside && existsSync(file) && extname(file) ? file : join(webRoot, "index.html"));
-  const headers: Record<string, string> = { "content-type": types[extname(target)] ?? "application/octet-stream" };
-  if (target.includes(`${sep}assets${sep}`)) headers["cache-control"] = "public, max-age=31536000, immutable";
-  else headers["cache-control"] = "no-cache";
-  return c.body(readFileSync(target), 200, headers);
+  const response = webResponse(webRoot, publicUrl, new URL(c.req.url));
+  return c.body(response.body as string, response.status, response.headers);
 }
 
 // Sign in with Apple を受けるアプリの Bundle ID（Webの Services ID も足せる）。空なら /auth/apple は使えない。

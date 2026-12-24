@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openDb, all, get } from "../src/db.ts";
@@ -14,12 +14,14 @@ import { createApp } from "../src/http.ts";
 import { errorMessagesEn } from "../src/error-messages-en.ts";
 import { errorMessagesKo, errorMessagesHans, errorMessagesHant } from "../src/error-messages-east-asian.ts";
 import { requestLocale } from "../src/locale.ts";
+import { LOCALES, supportedLocale } from "../src/locales.ts";
+import { webResponse } from "../src/web-static.ts";
 
 test("language negotiation honors quality, region and exclusions; legacy defaults to Japanese", () => {
   assert.equal(requestLocale(), "ja");
-  assert.equal(requestLocale("fr, en-US;q=0.8, ja;q=0.6"), "en");
+  assert.equal(requestLocale("xx, en-US;q=0.8, ja;q=0.6"), "en");
   assert.equal(requestLocale("en;q=0, ja-JP;q=1"), "ja");
-  assert.equal(requestLocale("en;q=garbage, de"), "ja");
+  assert.equal(requestLocale("en;q=garbage, xx"), "ja");
 });
 async function setup() {
   const db = openDb(":memory:"), events = new EventHub(db), accounts = new Accounts(db, events, "off"), decisions = new Decisions(db, events);
@@ -38,7 +40,9 @@ test("HTTP error codes and structured fields stay stable across languages; devic
     const send = (locale: string) => app.request("/v1/devices", { method: "POST", headers: { authorization: `Bearer ${session}`, "content-type": "application/json", "accept-language": "en" }, body: JSON.stringify({ platform: "ios", apns_token: "fixture", locale }) });
     assert.equal((await send("en")).status, 200);
     assert.equal(get<{locale:string}>(db,"select locale from devices")?.locale, "en");
-    const bad = await send("fr"); assert.equal(bad.status,400); assert.match((await bad.json()).error.message,/Check the request/);
+    assert.equal((await send("fr")).status, 200);
+    assert.equal(get<{locale:string}>(db,"select locale from devices")?.locale, "en", "a language without push text keeps the stored one");
+    const bad = await send("xx"); assert.equal(bad.status,400); assert.match((await bad.json()).error.message,/Check the request/);
   } finally { db.close(); }
 });
 test("five device locales receive localized fixed push text while request content and silent updates stay intact", async () => {
@@ -101,7 +105,7 @@ test("Korean and Chinese HTTP errors and instructions keep protocol data unchang
   const {db,app,session}=await setup();
   try {
     for(const [tag,locale,message] of [["ko-KR","ko","로그인해 주세요."],["zh-CN","zh-Hans","请登录。"],["zh-TW","zh-Hant","請登入。"],["zh-Hant-CN","zh-Hant","請登入。"]]) {
-      assert.equal(requestLocale(`fr,${tag};q=0.8,en;q=0.5`),locale);
+      assert.equal(requestLocale(`xx,${tag};q=0.8,en;q=0.5`),locale);
       const response=await app.request("/v1/me",{headers:{"Accept-Language":tag!}});
       assert.equal(response.status,401);assert.equal(response.headers.get("content-language"),locale);
       assert.deepEqual(await response.json(),{error:{code:"unauthorized",message}});
@@ -128,4 +132,47 @@ test("schema 8 locale constraint upgrade preserves all old device values and all
     assert.equal(get<{locale:string}>(db,"select locale from devices where apns_token='e'")?.locale,"zh-Hant");
     updated.registerDevice(id,{platform:"ios",apns_token:"e"});assert.equal(get<{locale:string}>(db,"select locale from devices where apns_token='e'")?.locale,"zh-Hant");db.close();
   } finally {rmSync(dir,{recursive:true,force:true});}
+});
+
+test("43-locale tags resolve deterministically", () => {
+  assert.equal(LOCALES.length, 43);
+  for (const [tag, expected] of [["es","es"],["es-ES","es"],["es-MX","es-419"],["es-419","es-419"],["es-US","es-419"],["fr-CA","fr-CA"],["fr-BE","fr"],["pt","pt-BR"],["pt-BR","pt-BR"],["pt-AO","pt-PT"],["no","nb"],["nb-NO","nb"],["nn","nb"],["in-ID","id"],["de-AT","de"],["ar",undefined],["*",undefined]] as const) assert.equal(supportedLocale(tag), expected, tag);
+});
+
+test("a data language answers errors and onboarding; a child is sent to the parent app", async () => {
+  const {db,app,session}=await setup();
+  try {
+    const response=await app.request("/v1/me",{headers:{"Accept-Language":"de-DE"}});
+    assert.equal(response.headers.get("content-language"),"de");
+    assert.notEqual((await response.json()).error.message,"ログインしてください。");
+    const guide=await app.request("/v1/onboarding",{headers:{authorization:`Bearer ${session}`,"accept-language":"de"}});
+    assert.equal(guide.headers.get("cache-control"),"private, no-store");
+    for (const locale of LOCALES) {
+      const parent=onboarding("https://example.test",locale), child=onboarding("https://example.test",locale,true);
+      assert.notEqual(child[0]!.steps[1]!.text,parent[0]!.steps[1]!.text,locale);
+      assert.doesNotMatch(JSON.stringify([parent,child]),/\{name\}/,locale);
+      if (locale!=="ja") assert.notEqual(parent[0]!.title,onboarding("https://example.test","ja")[0]!.title,locale);
+    }
+  } finally {db.close();}
+});
+
+test("Web delivery stamps the language of the address", () => {
+  const root=mkdtempSync(join(tmpdir(),"approval-web-"));
+  try {
+    writeFileSync(join(root,"index.html"),'<!doctype html>\n<html lang="ja">\n<head></head><body></body></html>');
+    writeFileSync(join(root,"terms.html"),"terms");
+    const get=(path: string)=>webResponse(root,"https://example.test",new URL(path,"http://internal"));
+    assert.deepEqual([get("/ja").headers.location,get("/ja/history").headers.location,get("/ja//evil.test").headers.location,get("/de?c=1").headers.location],["/","/history","/evil.test","/de/?c=1"]);
+    const de=String(get("/de/history").body);
+    assert.match(de,/<html lang="de" dir="ltr">/);
+    assert.match(de,/<link rel="canonical" href="https:\/\/example.test\/de\/history">/);
+    assert.match(de,/og:locale" content="de_DE"/);
+    assert.equal(de.match(/hreflang=/g)!.length,44);
+    assert.match(de,/hreflang="x-default" href="https:\/\/example.test\/history"/);
+    assert.match(String(get("/").body),/<html lang="ja" dir="ltr">/);
+    const map=String(get("/sitemap.xml").body);
+    assert.equal(map.match(/<url>/g)!.length,46);
+    assert.equal(get("/terms").body.toString(),"terms");
+    assert.deepEqual([get("/missing.js").status,get("/de/missing.png").status,get("/auth/google/callback").status],[404,404,200]);
+  } finally {rmSync(root,{recursive:true,force:true});}
 });

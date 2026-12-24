@@ -57,7 +57,7 @@ const english: Record<ErrorCode, string> = {
   store_unavailable: "The key that encrypts request content is unavailable, so this cannot be accepted now. Try again later.",
 };
 
-const fallback: Record<Exclude<Locale, "ja" | "en">, Record<ErrorCode, string>> = {
+const fallback: Record<"ko" | "zh-Hans" | "zh-Hant", Record<ErrorCode, string>> = {
   ko: {
     forbidden: "이 인증 정보로는 이 API를 사용할 수 없습니다.", parent_required: "AI 연결은 부모 기기(iPhone, iPad, Mac, Android)의 앱에서 QR 코드를 읽어 승인해 주세요.", validation_failed: "입력 내용을 확인한 뒤 다시 시도해 주세요.", unauthorized: "로그인 정보가 유효하지 않거나 만료되었습니다. 다시 로그인해 주세요.",
     subscription_expired: "활성 구독이 없습니다.", not_found: "항목을 찾을 수 없습니다.", conflict: "현재 상태와 충돌합니다. 새로고침한 뒤 최신 내용을 확인해 주세요.",
@@ -77,26 +77,35 @@ const fallback: Record<Exclude<Locale, "ja" | "en">, Record<ErrorCode, string>> 
   },
 };
 
+const japanese: Record<ErrorCode, string> = {
+  forbidden: "この許可では、このAPIは使えません。", parent_required: "AIとの接続は、親端末（iPhone・iPad・Mac・Android）のアプリでQRコードを読み取って承認してください。", validation_failed: "入力内容を確かめて、もう一度お試しください。", unauthorized: "ログイン情報が無効か期限切れです。もう一度ログインしてください。",
+  subscription_expired: "有効な契約がありません。", not_found: "項目が見つかりません。", conflict: "現在の状態と競合しています。最新の内容を確かめてください。",
+  setup_not_verified: "セットアップを確認してから続けてください。", duplicate_suspected: "似た申請があります。内容を確認してください。", confirm_required: "申請内容を確認してから続けてください。",
+  rate_limited: "要求が多すぎます。少し待ってお試しください。", gone: "このサーバーでは、この入口はもう使えません。", too_large: "アップロードの大きさか添付の数が上限を超えています。", unsupported_type: "対応していないファイル形式です。", internal: "サーバーで問題が起きました。時間を置いて試してください。", store_unavailable: "申請の中身を暗号にする鍵が使えないため、今は受け付けられません。時間を置いて試してください。",
+};
+
+type ErrorCatalog = { messages: Record<string, string>; codes: Record<ErrorCode, string> };
+const tables: Partial<Record<Locale, ErrorCatalog>> = {
+  en: { messages: errorMessagesEn, codes: english },
+  ko: { messages: errorMessagesKo, codes: fallback.ko },
+  "zh-Hans": { messages: errorMessagesHans, codes: fallback["zh-Hans"] },
+  "zh-Hant": { messages: errorMessagesHant, codes: fallback["zh-Hant"] },
+};
+/** The other languages arrive as data: the server registers all of them (catalogs.ts), Web the one it shows. */
+export function addErrorCatalog(locale: Locale, catalog: { messages: Record<string, string>; codes: Record<string, string> }) {
+  tables[locale] = catalog as ErrorCatalog;
+}
+
 /** Resolve only known fixed product messages; never translate arbitrary response/user text. */
 export function fixedErrorTranslation(message: string, locale: Locale): string | undefined {
-  const catalogs = { en: errorMessagesEn, ko: errorMessagesKo, "zh-Hans": errorMessagesHans, "zh-Hant": errorMessagesHant };
-  for (const catalog of Object.values(catalogs)) {
-    for (const [key, value] of Object.entries(catalog)) {
-      if (message === key || message === value) return locale === "ja" ? key : catalogs[locale][key];
+  for (const { messages } of Object.values(tables)) {
+    for (const [key, value] of Object.entries(messages)) {
+      if (message === key || message === value) return locale === "ja" ? key : tables[locale]?.messages[key];
     }
   }
-  const japanese: Record<ErrorCode, string> = {
-    forbidden: "この許可では、このAPIは使えません。", parent_required: "AIとの接続は、親端末（iPhone・iPad・Mac・Android）のアプリでQRコードを読み取って承認してください。", validation_failed: "入力内容を確かめて、もう一度お試しください。", unauthorized: "ログイン情報が無効か期限切れです。もう一度ログインしてください。",
-    subscription_expired: "有効な契約がありません。", not_found: "項目が見つかりません。", conflict: "現在の状態と競合しています。最新の内容を確かめてください。",
-    setup_not_verified: "セットアップを確認してから続けてください。", duplicate_suspected: "似た申請があります。内容を確認してください。", confirm_required: "申請内容を確認してから続けてください。",
-    rate_limited: "要求が多すぎます。少し待ってお試しください。", gone: "このサーバーでは、この入口はもう使えません。", too_large: "アップロードの大きさか添付の数が上限を超えています。", unsupported_type: "対応していないファイル形式です。", internal: "サーバーで問題が起きました。時間を置いて試してください。", store_unavailable: "申請の中身を暗号にする鍵が使えないため、今は受け付けられません。時間を置いて試してください。",
-  };
-  for (const catalog of [english, japanese, ...Object.values(fallback)]) {
-    const entry = Object.entries(catalog).find(([, value]) => value === message);
-    if (entry) {
-      const code = entry[0] as ErrorCode;
-      return locale === "ja" ? japanese[code] : locale === "en" ? english[code] : fallback[locale][code];
-    }
+  for (const codes of [japanese, ...Object.values(tables).map((table) => table.codes)]) {
+    const entry = Object.entries(codes).find(([, value]) => value === message);
+    if (entry) return (locale === "ja" ? japanese : tables[locale]?.codes)?.[entry[0] as ErrorCode];
   }
   return undefined;
 }
@@ -117,8 +126,8 @@ export class ApiError extends Error {
   }
 
   body(locale: Locale = "ja") {
-    const catalog = locale === "ja" ? undefined : ({ en: errorMessagesEn, ko: errorMessagesKo, "zh-Hans": errorMessagesHans, "zh-Hant": errorMessagesHant })[locale];
-    const message = !catalog ? this.message : Object.hasOwn(catalog, this.message) ? catalog[this.message]! : locale === "en" ? english[this.code] : fallback[locale as keyof typeof fallback][this.code];
+    const table = locale === "ja" ? undefined : tables[locale];
+    const message = !table ? this.message : Object.hasOwn(table.messages, this.message) ? table.messages[this.message]! : table.codes[this.code];
     return { error: { code: this.code, message, ...this.extra } };
   }
 }

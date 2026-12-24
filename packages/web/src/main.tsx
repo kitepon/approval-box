@@ -1,11 +1,12 @@
-import { locale, t, useLocale } from "./i18n.ts";
+import { locale, localeReady, t, useLocale } from "./i18n.ts";
+import { LOCALE_INFO, splitLocalePath, localePath } from "../../server/src/locales.ts";
 import { render } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { setUnauthorizedHandler, subscribeEvents } from "./api";
 import { setSignOutHandler } from "./account";
 import { browserDevice, setAccount } from "./device.ts";
 import { AlertHost } from "./dialog";
-import { linkProps, navigate, useLocation } from "./router";
+import { linkProps, navigate, useLocation, withPrefix } from "./router";
 import { bump, loadOpen, localHistory, useResource } from "./store";
 import { Connections, Pair } from "./pages/Connections";
 import { DecisionView } from "./pages/DecisionView";
@@ -52,7 +53,6 @@ function Nav({ path, from }: { path: string; from?: "history" }) {
 function App() {
   useLocale();
   const lang = locale();
-  useEffect(() => { document.documentElement.lang = lang; }, [lang]);
   // boot: この端末の鍵が、アカウントに入れられているか（keys/me）を確かめるまで。
   const [auth, setAuth] = useState<"boot" | "in" | "out">("boot");
   // S1b: ログイン済みの端末が401で出された時の理由（鍵穴のコード）。使う人が自分でログアウトした時は null。
@@ -62,6 +62,13 @@ function App() {
   const authRef = useRef(auth);
   authRef.current = auth;
   const { path, query, state } = useLocation();
+  // The server stamps these on the first response; keep them right while the app moves.
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    document.querySelector('meta[property="og:locale"]')?.setAttribute("content", LOCALE_INFO[lang].ogLocale);
+    const { locale: prefix } = splitLocalePath(window.location.pathname);
+    document.querySelector('link[rel="canonical"]')?.setAttribute("href", location.origin + localePath(prefix ?? "ja", path));
+  }, [lang, path]);
   useEffect(() => {
     if (auth === "out") document.title = `${pageTitle(path, "out")} — Approval Box`;
   }, [auth, path, lang]);
@@ -95,7 +102,7 @@ function App() {
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, []);
 
-  if (path === "/login") { history.replaceState(null, "", "/"); } // 廃止したログインのURL（ブックマーク）で来た時
+  if (path === "/login") { history.replaceState(null, "", withPrefix("/")); } // 廃止したログインのURL（ブックマーク）で来た時
   if (auth === "boot") return <main class="shell" />;
   if (auth === "out") return <main class="shell"><Login reason={reason} onLogin={(who) => { setAccount(who); setReason(null); setAuth("in"); }} /></main>;
 
@@ -117,4 +124,4 @@ function App() {
   );
 }
 
-render(<App />, document.getElementById("app")!);
+void localeReady.then(() => render(<App />, document.getElementById("app")!));

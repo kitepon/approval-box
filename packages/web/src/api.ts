@@ -23,7 +23,7 @@ export class ApiError extends Error {
 function errorBody(status: number, json: { error?: ApiErrorBody | string }): ApiErrorBody {
   const error = json.error;
   const code = typeof error === "string" ? error : error?.code;
-  if (status === 402 && (code === "subscription_expired" || code === "no_entitlement")) return { code: "subscription_expired", message: t("この端末では契約できません。契約は、iPhone・iPad・Mac または Android の決裁箱で、設定 → 契約 から行います。") };
+  if (status === 402 && (code === "subscription_expired" || code === "no_entitlement")) return { code: "subscription_expired", message: t("この端末では契約できません。契約は、iPhone・iPad・Mac または Android の決裁箱で、設定 > 契約 から行います。") };
   if (typeof error === "string") return { code: error, message: `HTTP ${status}` };
   return error ?? { code: "internal", message: `HTTP ${status}` };
 }

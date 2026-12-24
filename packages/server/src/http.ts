@@ -1,5 +1,6 @@
 import { LOCALES } from "./locales.ts";
 import { requestLocale } from "./locale.ts";
+import "./catalogs.ts";
 import { Diagnostics, diagnosticsAdmin, readDiagnostic } from "./diagnostics.ts";
 import { type KeySource, type Provider, verifyIdToken } from "./oidc.ts";
 import { onboarding } from "./onboarding.ts";
@@ -492,8 +493,8 @@ export function createApp(services: Services, options: { staticHandler?: (c: Con
   v1.delete("/devices/:id", (c) => { accounts.removeDevice(c.get("userId"), c.req.param("id")); return c.json({ ok: true }); });
   v1.get("/onboarding", (c) => {
     const locale = requestLocale(c.req.header("Accept-Language"));
-    c.header("Content-Language", locale); c.header("Vary", "Accept-Language");
-    return c.json(onboarding(services.publicUrl, locale));
+    c.header("Content-Language", locale); c.header("Cache-Control", "private, no-store");
+    return c.json(onboarding(services.publicUrl, locale, c.get("role") === "child"));
   });
 
   v1.get("/pairing/lookup", (c) => c.json(accounts.lookupPairing(c.req.query("code") ?? "")));

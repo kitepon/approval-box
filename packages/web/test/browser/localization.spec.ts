@@ -16,7 +16,7 @@ test("sign-in auto-detects English; selection persists, HTML lang and OS changes
 });
 
 test("unsupported browser language falls back to Japanese and storage failure allows English choice", async ({ browser }) => {
-  const ctx = await browser.newContext({ locale: "fr-FR" }); const page = await ctx.newPage(); await fixture(page);
+  const ctx = await browser.newContext({ locale: "ar-SA" }); const page = await ctx.newPage(); await fixture(page);
   await page.addInitScript(() => { Storage.prototype.setItem = () => { throw new Error("storage blocked"); }; });
   await page.goto("/"); await expect(page.locator("html")).toHaveAttribute("lang", "ja");
   await page.getByRole("combobox").selectOption("en"); await expect(page.locator("html")).toHaveAttribute("lang", "en");

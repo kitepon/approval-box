@@ -1,4 +1,4 @@
-import { systemMessage, t } from "../i18n.ts";
+import { systemMessage, t, useLocale } from "../i18n.ts";
 import { useEffect, useState } from "preact/hooks";
 import { api, ApiError } from "../api";
 import { account } from "../device.ts";
@@ -52,7 +52,7 @@ type Guide = { client: string; title: string; steps: { text: string; copy?: stri
 
 /** AIごとの登録手順（S6 4番目）。文面はアプリと同じく、サーバーの GET /onboarding から取る。 */
 function Guides() {
-  const guides = useResource(() => api<Guide[]>("GET", "/onboarding"));
+  const guides = useResource(() => api<Guide[]>("GET", "/onboarding"), [useLocale()]);
   const [copied, setCopied] = useState<string | null>(null);
   async function copy(key: string, text: string) {
     try { await navigator.clipboard.writeText(text); setCopied(key); setTimeout(() => setCopied(null), 2000); } catch { prompt(t("コピーしてください"), text); }
@@ -95,7 +95,7 @@ export function Connections() {
       <h1>{t("接続")}</h1>
       <div class="panel">
         <h2>{t("AIをつなぐ")}</h2>
-        <p>{child ? t("PCでコマンドを実行すると、8文字のコードとQRが出ます。同じアカウントの iPhone・iPad・Mac・Android の決裁箱アプリで「接続」→「AIをつなぐ」を開いて承認してください。") : t("PCでコマンドを実行すると、8文字のコードとQRが出ます。そのコードを下の欄に入れるか、QRを読みます。")}</p>
+        <p>{child ? t("PCでコマンドを実行すると、8文字のコードとQRが出ます。同じアカウントの iPhone・iPad・Mac・Android の決裁箱アプリで「接続」>「AIをつなぐ」を開いて承認してください。") : t("PCでコマンドを実行すると、8文字のコードとQRが出ます。そのコードを下の欄に入れるか、QRを読みます。")}</p>
         <CopyLine text={INSTALL} />
         {!child && (
           <form class="row" onSubmit={(e) => { e.preventDefault(); if (code.trim()) navigate(`/pair?c=${encodeURIComponent(code.trim())}`); }}>

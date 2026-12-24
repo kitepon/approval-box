@@ -1,4 +1,6 @@
-# Approval Box API（アプリ・Web版向け） v0.56
+# Approval Box API（アプリ・Web版向け） v0.57
+
+v0.57（開発候補）: Web版をBellTeamの43言語へ広げる。`Accept-Language` は43言語（対応表は[architecture/web-locales.md](architecture/web-locales.md)）のエラー文と `GET /onboarding` を返し、対応が無ければ従来どおりja。`POST /devices` の `locale` は43言語を受け付け、通知の言語（ja/en/ko/zh-Hans/zh-Hant）でない値は保存しない（前の値、無ければja）。`GET /onboarding` は子の端末には親端末のアプリで承認する手順を返し、`Cache-Control: private, no-store`。DBと通知の言語は変えない。
 
 2026-12-16 v0.56（オーナー要望・追加のみ）: ① **全画面テキスト選択・コピー対応**: Web・Apple（iPhone/iPad/Mac）・Android・Linux の全クライアントで、申請カード（一覧・詳細・履歴の件名・背景・選択肢・回答）のテキストを選択・コピー可能にする（SwiftUI `.textSelection(.enabled)`、Compose `SelectionContainer`、Web は選択を阻害しない CSS）。② **秘密入力モード（`input_mode: "secret"`）**: 選択肢の代わりに伏せ字の秘密入力欄（表示切替つき）＋送信・キャンセルを出す独立機能を追加。コネクタ（`POST /connector/v1/decisions`）および登録クライアント `bellteam`（`POST /v1/decisions` の `input_mode: "secret"` 限定、`POST /v1/decisions/{id}/cancel`、`POST /v1/decisions/{id}/secret/take`）から利用できる。利用者が `POST /v1/decisions/{id}/answer` で `{ version, secret }` を送ると、サーバーは既存の暗号封緘で一時表 `secret_handoffs`（TTL 5分、SQLite `secure_delete = on`）にのみ保管し、申請履歴・SSE・プッシュ通知・ログ・`/me/export`・冪等キャッシュには**一切平文を残さない**。履歴には伏せ状態 `{ secret_submitted: true }` のみ記録し、作成元が `POST /v1/decisions/{id}/secret/take` を呼ぶと1回だけ取り出すと同時に消去する（2回目以降・期限切れは `410 gone`）。契約は [bellteam-client.md](bellteam-client.md) と [storage-lifecycle.md](architecture/storage-lifecycle.md) を正本とする。
 
@@ -278,7 +280,7 @@ Attachment {
 | POST | `/tokens` | `{ label }` → `{ id, token, setup_command }`。tokenは1回だけ返す。親の端末だけ。子の端末（Webを含む）は403 `parent_required` で、tokenは作られない |
 | GET | `/tokens` | 発行済み `[{ id, label, created_at, last_used_at }]`（tokenの値は返さない） |
 | DELETE | `/tokens/{id}` | 失効 |
-| GET | `/onboarding` | クライアント別の登録手順 `[{ client, title, steps: [{ text, copy?: string }] }]`。文面はアプリに焼き込まない |
+| GET | `/onboarding` | クライアント別の登録手順 `[{ client, title, steps: [{ text, copy?: string }] }]`。文面はアプリに焼き込まない。子の端末には親端末のアプリで承認する手順を返す |
 
 
 ## セットアップ確認
@@ -330,7 +332,7 @@ setup: {
 
 | メソッド | パス | 内容 |
 |---|---|---|
-| POST | `/devices` | `{ platform: "ios" \| "android" \| "web", apns_token?, apns_env?: "sandbox" \| "production", locale?: "ja" \| "en" \| "ko" \| "zh-Hans" \| "zh-Hant", fcm_token?, web_push_subscription? }` → `{ id }` |
+| POST | `/devices` | `{ platform: "ios" \| "android" \| "web", apns_token?, apns_env?: "sandbox" \| "production", locale?: 43言語のいずれか（通知の言語は ja/en/ko/zh-Hans/zh-Hant）, fcm_token?, web_push_subscription? }` → `{ id }` |
 | DELETE | `/devices/{id}` | 解除（ログアウト時に呼ぶ） |
 
 ## アカウントと課金
