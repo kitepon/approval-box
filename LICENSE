@@ -1,0 +1,9 @@
+Approval Box is licensed per package. This file is an index; the text in each package applies.
+
+| Path | License | Full text |
+| --- | --- | --- |
+| packages/connector | MIT | packages/connector/LICENSE |
+| packages/server | GNU Affero General Public License v3.0 (AGPL-3.0) | packages/server/LICENSE |
+| packages/web | GNU Affero General Public License v3.0 (AGPL-3.0) | packages/web/LICENSE |
+
+The packages under vendor/ keep their own licenses.
