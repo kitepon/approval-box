@@ -1,4 +1,4 @@
-import type { Locale } from "./locales.ts";
+import type { DeviceLocale } from "./locales.ts";
 // アプリへのプッシュ通知（iPhone・Mac＝APNs、Android＝FCM）。形は api.md の「更新の知らせ」。
 // 申請が来た・直された時だけ鳴らし、取り下げ・回答・配送は音なしでバッジと一覧だけを更新する。
 import { connect, type ClientHttp2Session } from "node:http2";
@@ -119,7 +119,7 @@ export class Notifier {
     const { decision_id: id, version, change } = event.data as { decision_id: string; version: number; change?: string };
     // The server let go of a decided request's content: nothing for the user to see.
     if (change === "content_removed") return;
-    const devices = all<{ id: string; platform: string; apns_token: string | null; apns_env: string | null; fcm_token: string | null; locale: Locale }>(this.db,
+    const devices = all<{ id: string; platform: string; apns_token: string | null; apns_env: string | null; fcm_token: string | null; locale: DeviceLocale }>(this.db,
       "select id, platform, apns_token, apns_env, fcm_token, locale from devices where user_id = ? and ((platform = 'ios' and apns_token is not null) or (platform = 'android' and fcm_token is not null))", userId)
       .filter((d) => (d.platform === "ios" ? this.apns : this.fcm));
     if (!devices.length) return;

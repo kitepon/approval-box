@@ -2,7 +2,7 @@ import type { Provider, Role } from "@kitepon/login-billing/web";
 import { useEffect, useState } from "preact/hooks";
 import { CopyLine } from "./copyline";
 import { browserDevice } from "./device.ts";
-import { locale, t } from "./i18n.ts";
+import { locale, t, legalHref } from "./i18n.ts";
 import { type Config, loginConfig, redirectOptions } from "./idlogin";
 import { LanguagePicker } from "./language";
 
@@ -103,13 +103,13 @@ export function Login({ reason, onLogin }: { reason: string | null; onLogin: (wh
         <ol>
           <li>{t("iPhone・iPad・Mac・Android の決裁箱アプリで「この端末で始める・再開」を押し、契約します（ログインは要りません）。契約した端末が親端末になります。")}</li>
           <li>{t("PCでコマンドを実行して、AIとつなぎます。")}<CopyLine text={INSTALL} /></li>
-          <li>{t("このブラウザを使うには、親端末の 設定 で Apple か Google に連携してから、この画面で同じアカウントでログインし、出た QR を親端末の 設定 → ほかの端末 で読み取ります。")}</li>
+          <li>{t("このブラウザを使うには、親端末の 設定 で Apple か Google に連携してから、この画面で同じアカウントでログインし、出た QR を親端末の 設定 > ほかの端末 で読み取ります。")}</li>
         </ol>
       </details>
       <p class="links">
-        <a href="/terms.html" target="_blank" rel="noopener">{t("利用規約")}</a>
-        <a href="/privacy.html" target="_blank" rel="noopener">{t("プライバシーポリシー")}</a>
-        <a href="/support.html" target="_blank" rel="noopener">{t("サポート")}</a>
+        <a href={legalHref("/terms.html")} target="_blank" rel="noopener">{t("利用規約")}</a>
+        <a href={legalHref("/privacy.html")} target="_blank" rel="noopener">{t("プライバシーポリシー")}</a>
+        <a href={legalHref("/support.html")} target="_blank" rel="noopener">{t("サポート")}</a>
       </p>
       <LanguagePicker />
     </section>

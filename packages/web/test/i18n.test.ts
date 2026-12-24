@@ -7,9 +7,9 @@ import { ago, URGENCY_LABEL, deadlineText } from "../src/format.ts";
 
 test("language priority, regional variants and unsupported fallback", () => {
   assert.equal(resolveLocale("en", ["ja-JP"]), "en");
-  assert.equal(resolveLocale("system", ["fr-FR", "en-GB", "ja-JP"]), "en");
+  assert.equal(resolveLocale("system", ["xx-FR", "en-GB", "ja-JP"]), "en");
   assert.equal(resolveLocale("system", ["ja-JP", "en"]), "ja");
-  assert.equal(resolveLocale("system", ["fr", "de"]), "ja");
+  assert.equal(resolveLocale("system", ["ar", "he"]), "ja");
   assert.equal(resolveLocale("system", []), "ja");
 });
 test("all catalogs have identical keys and interpolation tokens", () => {
@@ -59,7 +59,7 @@ test("visible Japanese literals outside the catalog must use a translation key",
 
 test("Korean and Chinese scripts/regions resolve in preference order and retain literal user text", () => {
   for (const [tag, expected] of [["ko-KR","ko"],["zh","zh-Hans"],["zh-CN","zh-Hans"],["zh-SG","zh-Hans"],["zh-TW","zh-Hant"],["zh-HK","zh-Hant"],["zh-MO","zh-Hant"],["zh-Hans-TW","zh-Hans"],["zh-Hant-CN","zh-Hant"]] as const) {
-    assert.equal(resolveLocale("system",["fr",tag,"en"]),expected);
+    assert.equal(resolveLocale("system",["xx",tag,"en"]),expected);
   }
   assert.equal(translate("ko","設定"),"설정");
   assert.equal(translate("zh-Hans","設定"),"设置");

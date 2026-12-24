@@ -11,8 +11,8 @@ test("S1: Google or Apple per /auth/config, the first-time steps, legal links an
   await expect(page.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign in with Apple" })).toBeVisible();
   await expect(page.getByText("Scan it with the Approval Box app on an iPhone, iPad, Mac, or Android device of the same account", { exact: false })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Terms of Service" })).toHaveAttribute("href", "/terms.html");
-  await expect(page.getByRole("link", { name: "Privacy Policy" })).toHaveAttribute("href", "/privacy.html");
+  await expect(page.getByRole("link", { name: "Terms of Service" })).toHaveAttribute("href", "/terms.html#en");
+  await expect(page.getByRole("link", { name: "Privacy Policy" })).toHaveAttribute("href", "/privacy.html#en");
   await expect(page.getByRole("combobox", { name: "Language" })).toBeVisible();
   await page.getByText("New here?").click();
   await expect(page.getByText("npx -y approval-box@latest setup")).toBeVisible();
