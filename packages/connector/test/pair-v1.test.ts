@@ -75,7 +75,7 @@ test("setup: a rejected saved token pairs again and replaces the old connection'
       writeFileSync(join(home, "config.json"), JSON.stringify({ server: s.url, token: "revoked" }));
       const code = await new Promise<number | null>((done) => {
         // setup installs the built bundle as its runtime (npm run build first, as in CI).
-        spawn(process.execPath, [fileURLToPath(new URL("../dist/cli.mjs", import.meta.url)), "setup", "--yes", "--no-register", "--no-test", "--server", s.url], { env: { ...process.env, HOME: home, APPROVAL_BOX_HOME: home }, stdio: "inherit" }).once("exit", done);
+        spawn(process.execPath, [fileURLToPath(new URL("../dist/cli.mjs", import.meta.url)), "setup", "--yes", "--only", "claude", "--no-register", "--no-test", "--server", s.url], { env: { ...process.env, HOME: home, APPROVAL_BOX_HOME: home }, stdio: "inherit" }).once("exit", done);
       });
       try { process.kill(JSON.parse(readFileSync(join(home, "state", "daemon.json"), "utf8")).pid); } catch { /* no daemon */ }
       assert.equal(code, 0);
