@@ -75,7 +75,7 @@ export function Login({ reason, onLogin }: { reason: string | null; onLogin: (wh
       <h1>Approval Box</h1>
       <div class="library-login">
         <h2>{t("スマホの承認を待っています")}</h2>
-        <p>{t("同じアカウントの iPhone・iPad・Mac・Android のApproval Box アプリでこの QR を読んでください")}</p>
+        <p>{t("同じアカウントの iPhone・iPad・Mac・Android の Approval Box アプリでこの QR を読んでください")}</p>
         <div class="browser-qr" role="img" aria-label={t("QRコード")} dangerouslySetInnerHTML={{ __html: qr.svg }} />
         <CopyLine text={qr.text} label={t("コードをコピー")} />{/* login-billing 1.70 §11.12: the QR's own text, for a phone without a camera */}
         <p class="muted">{t("{time}まで有効", { time: untilText(qr.until) })}</p>
@@ -91,7 +91,7 @@ export function Login({ reason, onLogin }: { reason: string | null; onLogin: (wh
       <h1>Approval Box</h1>
       <p>{t("AIの相談に、スマホやPCから答えます。")}</p>
       {reason !== null && <Reason code={reason} />}
-      {(google || apple) && <p>{t("Google か Apple でログインすると QR が出ます。同じアカウントの iPhone・iPad・Mac・Android のApproval Box アプリでその QR を読むと、このブラウザが使えるようになります。")}</p>}
+      {(google || apple) && <p>{t("Google か Apple でログインすると QR が出ます。同じアカウントの iPhone・iPad・Mac・Android の Approval Box アプリでその QR を読むと、このブラウザが使えるようになります。")}</p>}
       <div class="idlogin">
         {google && <button class="primary wide" disabled={busy} onClick={() => start("google")}>{t("Googleでログイン")}</button>}
         {apple && <button class="apple-button" disabled={busy} onClick={() => start("apple")}>{t("Appleでサインイン")}</button>}
@@ -101,7 +101,7 @@ export function Login({ reason, onLogin }: { reason: string | null; onLogin: (wh
       <details class="first-time">
         <summary>{t("はじめての方へ")}</summary>
         <ol>
-          <li>{t("iPhone・iPad・Mac・Android のApproval Box アプリで「この端末で始める・再開」を押し、契約します（ログインは要りません）。契約した端末が親端末になります。")}</li>
+          <li>{t("iPhone・iPad・Mac・Android の Approval Box アプリで「この端末で始める・再開」を押し、契約します（ログインは要りません）。契約した端末が親端末になります。")}</li>
           <li>{t("PCでコマンドを実行して、AIとつなぎます。")}<CopyLine text={INSTALL} /></li>
           <li>{t("このブラウザを使うには、親端末の 設定 で Apple か Google に連携してから、この画面で同じアカウントでログインし、出た QR を親端末の 設定 > ほかの端末 で読み取ります。")}</li>
         </ol>
@@ -111,6 +111,8 @@ export function Login({ reason, onLogin }: { reason: string | null; onLogin: (wh
           // Legal bodies exist in Japanese and English only: say so before the other 42 locales follow the link.
           <a href={legalHref(page)} hrefLang={locale() === "ja" ? undefined : "en"} target="_blank" rel="noopener">{locale() === "ja" ? label : `${label} (EN)`}</a>
         ))}
+        <a href="https://kitepon.dev/" target="_blank" rel="noopener">kitepon.dev</a>
+        <a href="https://github.com/kitepon/approval-box" target="_blank" rel="noopener">GitHub</a>
       </p>
       <LanguagePicker />
     </section>

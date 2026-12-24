@@ -60,6 +60,12 @@ test("no English sentence or Japanese text is left in another language", () => {
   }
 });
 
+test("the server's page description is the web catalog's sentence in all 43 languages", () => {
+  const key = "AIの相談に、スマホやPCから答えます。";
+  const built: Record<string, Strings> = { ja: { [key]: key }, en, ko, "zh-Hans": zhHans, "zh-Hant": zhHant };
+  assert.deepEqual(json("../../server/src/descriptions.json"), Object.fromEntries(LOCALES.map((l) => [l, (built[l] ?? web(l))[key]])));
+});
+
 test("regional variants are not copies", () => {
   for (const [a, b] of [["es", "es-419"], ["fr", "fr-CA"], ["pt-BR", "pt-PT"]] as const) assert.notDeepEqual(web(a), web(b), `${a} ${b}`);
   assert.notDeepEqual(zhHans, zhHant);

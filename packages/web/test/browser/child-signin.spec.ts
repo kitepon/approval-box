@@ -14,6 +14,8 @@ test("S1: Google or Apple per /auth/config, the first-time steps, legal links an
   await expect(page.getByRole("link", { name: "Terms of Service" })).toHaveAttribute("href", "/terms.html#en");
   await expect(page.getByRole("link", { name: "Privacy Policy" })).toHaveAttribute("href", "/privacy.html#en");
   await expect(page.getByRole("link", { name: "Support (EN)" })).toHaveAttribute("hreflang", "en");
+  await expect(page.getByRole("link", { name: "kitepon.dev" })).toHaveAttribute("href", "https://kitepon.dev/");
+  await expect(page.getByRole("link", { name: "GitHub" })).toHaveAttribute("href", "https://github.com/kitepon/approval-box");
   await expect(page.getByRole("combobox", { name: "Language" })).toBeVisible();
   await page.getByText("New here?").click();
   await expect(page.getByText("npx -y approval-box@latest setup")).toBeVisible();

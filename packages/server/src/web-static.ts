@@ -1,6 +1,9 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { extname, join, resolve, sep } from "node:path";
 import { LOCALES, LOCALE_INFO, localePath, splitLocalePath, type Locale } from "./locales.ts";
+import descriptions from "./descriptions.json" with { type: "json" };
+
+const attr = (s: string) => s.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
 const types: Record<string, string> = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
@@ -8,9 +11,15 @@ const types: Record<string, string> = {
 };
 
 /** index.html with the language of the requested address (docs/architecture/web-locales.md). `path` is percent-encoded and unprefixed. */
-function localized(html: string, publicUrl: string, locale: Locale, path: string) {
+function localized(html: string, publicUrl: string, locale: Locale, path: string, image: boolean) {
   const url = (l: Locale) => `${publicUrl}${localePath(l, path)}`.replaceAll("&", "&amp;");
+  const description = attr(descriptions[locale]);
   const head = [
+    `<meta name="description" content="${description}">`,
+    `<meta property="og:title" content="Approval Box">`,
+    `<meta property="og:description" content="${description}">`,
+    // The image is emitted only when the web build has it.
+    ...(image ? [`<meta property="og:image" content="${attr(publicUrl)}/og.png">`] : []),
     `<link rel="canonical" href="${url(locale)}">`,
     `<meta property="og:locale" content="${LOCALE_INFO[locale].ogLocale}">`,
     ...LOCALES.map((l) => `<link rel="alternate" hreflang="${l}" href="${url(l)}">`),
@@ -44,5 +53,5 @@ export function webResponse(webRoot: string, publicUrl: string, url: URL): WebRe
   const target = page ?? (inside && extname(file) && isFile(file) && path !== "/index.html" ? file : null);
   if (target) return { status: 200, headers: { "content-type": types[extname(target)] ?? "application/octet-stream", "cache-control": target.includes(`${sep}assets${sep}`) ? "public, max-age=31536000, immutable" : "no-cache" }, body: readFileSync(target) };
   if (extname(path) && path !== "/index.html") return { status: 404, headers: { "content-type": "text/plain; charset=utf-8" }, body: "Not found" };
-  return { status: 200, headers: { "content-type": types[".html"]!, "cache-control": "no-cache" }, body: localized(readFileSync(join(webRoot, "index.html"), "utf8"), publicUrl, locale ?? "ja", encoded) };
+  return { status: 200, headers: { "content-type": types[".html"]!, "cache-control": "no-cache" }, body: localized(readFileSync(join(webRoot, "index.html"), "utf8"), publicUrl, locale ?? "ja", encoded, isFile(join(webRoot, "og.png"))) };
 }
