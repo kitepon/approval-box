@@ -42,9 +42,13 @@ export function DecisionView({ id }: { id: string }) {
     swipe.current = null;
   }, [id]);
 
+  const readId = useRef<string | null>(null);
   useEffect(() => {
     let alive = true;
-    localHistory.view(id).then((d) => {
+    // Opening reads the request; a redraw signal uses what the events and this page's own writes already brought.
+    const held = readId.current === id ? localHistory.current(id) : undefined;
+    readId.current = id;
+    (held ? Promise.resolve(held) : localHistory.view(id)).then((d) => {
       if (!alive) return;
       const before = shown.current;
       if (before && before.version !== d.version && before.status !== "answered") {
@@ -70,11 +74,11 @@ export function DecisionView({ id }: { id: string }) {
   async function act(path: string, body?: unknown) {
     setBusy(true);
     try {
-      const updated = await api<Decision>("POST", `/decisions/${encodeURIComponent(d.id)}/${path}`, body);
+      // an answer also goes into this browser's history at once
+      const updated = await localHistory.write(d.id, api<Decision>("POST", `/decisions/${encodeURIComponent(d.id)}/${path}`, body));
       shown.current = updated;
       setDecision(updated);
       setNotice(null);
-      void localHistory.keep(updated); // an answer goes into this browser's history at once
       bump();
       if (path === "answer") { setSelected(null); setText(""); setSecret(""); setReveal(false); } // 答えた相談にとどまる（一覧へは飛ばない）
     } catch (e) {

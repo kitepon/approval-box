@@ -1,6 +1,6 @@
 // LocalBox (c8c): the server's connector routes answered on the PC, with the peer-channel transport faked.
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -115,5 +115,18 @@ test("B4: GET /decisions returns a single-use check_token that makes request_dec
     assert.ok(made.decision_id);
     // single use
     assert.throws(() => x.b.route("POST", "/decisions", { ...body, title: "別の件名を確認してよいですか？", check_token: listed.check_token }), (e: unknown) => e instanceof ServerError && e.code === "confirm_required");
+  } finally { x.done(); }
+});
+
+test("prune removes staged request images older than 24 hours, keeps fresh ones (F12)", () => {
+  const x = box();
+  try {
+    const old = x.b.stageUpload(Buffer.from("a"), "a.png", "image/png");
+    const fresh = x.b.stageUpload(Buffer.from("b"), "b.png", "image/png");
+    const root = (x.b as unknown as { root: string }).root;
+    const past = new Date(Date.now() - 25 * 3600_000);
+    for (const n of [old.id, `${old.id}.json`]) utimesSync(join(root, "uploads", n), past, past);
+    x.b.prune();
+    assert.deepEqual(readdirSync(join(root, "uploads")).sort(), [fresh.id, `${fresh.id}.json`].sort());
   } finally { x.done(); }
 });

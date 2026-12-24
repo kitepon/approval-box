@@ -417,7 +417,7 @@ export function createApp(services: Services, options: { staticHandler?: (c: Con
   // 自分のアカウントに保存している全ての写し。どの端末でも（契約が切れていても）取れる。
   v1.get("/me/export", async (c) => {
     const day = now().slice(0, 10).replaceAll("-", "");
-    return c.body(JSON.stringify(await exportAccount(services, c.get("userId"))), 200, {
+    return c.body(await exportAccount(services, c.get("userId")), 200, {
       "content-type": "application/json", "content-disposition": `attachment; filename="approval-box-export-${day}.json"`, "cache-control": "private, no-store",
     });
   });

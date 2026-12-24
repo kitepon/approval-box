@@ -1,5 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createServer } from "node:http2";
+import type { AddressInfo } from "node:net";
 import { generateKeyPairSync, verify } from "node:crypto";
 import { openDb, all } from "../src/db.ts";
 import { EventHub } from "../src/events.ts";
@@ -116,4 +118,36 @@ test("FCMはサービスアカウントのtokenでv1 APIへ送り、Googleの er
   assert.equal(calls[1]!.url, "https://fcm.googleapis.com/v1/projects/approval-box/messages:send");
   assert.equal((calls[1]!.init.headers as Record<string, string>).authorization, "Bearer ya29.fcm");
   assert.deepEqual(JSON.parse(String(calls[1]!.init.body)), { message: { token: "tok", data: { type: "decision.created" }, android: { priority: "high" } } });
+});
+
+test("APNsの1本目の接続が黙っていても、捨てて張り直し、同じapns-idで最初の通知が15秒以内に届く（F1）", async () => {
+  const seen: { session: number; id: string; collapse: string }[] = [];
+  const sessions: unknown[] = [];
+  const server = createServer();
+  server.on("session", (s) => sessions.push(s));
+  server.on("stream", (stream, h) => {
+    const session = sessions.indexOf(stream.session);
+    seen.push({ session, id: String(h["apns-id"]), collapse: String(h["apns-collapse-id"]) });
+    stream.on("error", () => {});
+    if (session > 0) { stream.respond({ ":status": 200 }); stream.end(); }
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const host = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const { privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const apns = new Apns({ sign: keySigner(privateKey, "ES256"), keyId: "K", teamId: "T", topic: "x", hosts: { production: host, sandbox: host } });
+  try {
+    let at = Date.now();
+    assert.deepEqual(await apns.send("production", "tok", {}, {}), { status: 200 });
+    const first = Date.now() - at;
+    at = Date.now();
+    assert.deepEqual(await apns.send("production", "tok", {}, {}), { status: 200 });
+    const next = Date.now() - at;
+    console.log(`F1 first=${first}ms next=${next}ms`);
+    assert.ok(first <= 15_000 && next < 1000);
+    assert.deepEqual(seen.map((s) => s.session), [0, 1, 1]);
+    assert.ok(seen[0]!.id === seen[1]!.id && seen[0]!.collapse === seen[1]!.collapse && seen[1]!.id !== seen[2]!.id);
+  } finally {
+    for (const s of sessions) (s as { destroy(): void }).destroy();
+    server.close();
+  }
 });

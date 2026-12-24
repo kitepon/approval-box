@@ -1,6 +1,7 @@
 import type { DeviceLocale } from "./locales.ts";
 // アプリへのプッシュ通知（iPhone・Mac＝APNs、Android＝FCM）。形は api.md の「更新の知らせ」。
 // 申請が来た・直された時だけ鳴らし、取り下げ・回答・配送は音なしでバッジと一覧だけを更新する。
+import { randomUUID } from "node:crypto";
 import { connect, type ClientHttp2Session } from "node:http2";
 import type { Signer } from "./auth-module.ts";
 import { type Db, all, get, run } from "./db.ts";
@@ -8,13 +9,14 @@ import { displayLabel, headline } from "./decisions.ts";
 import type { EventHub, UserEvent } from "./events.ts";
 import { GoogleToken, type ServiceAccount } from "./google-auth.ts";
 
-export type ApnsConfig = { sign: Signer; keyId: string; teamId: string; topic: string };
+export type ApnsConfig = { sign: Signer; keyId: string; teamId: string; topic: string; hosts?: { production: string; sandbox: string } };
 type Send = (env: "sandbox" | "production", token: string, headers: Record<string, string>, payload: unknown) => Promise<{ status: number; reason?: string }>;
 export type FcmConfig = { projectId: string; serviceAccount: ServiceAccount; fetch?: typeof fetch };
 type FcmSend = (token: string, data: Record<string, string>, priority: "high" | "normal") => Promise<{ status: number; reason?: string }>;
 
 const HOSTS = { production: "https://api.push.apple.com", sandbox: "https://api.sandbox.push.apple.com" } as const;
 const TOKEN_TTL_MS = 50 * 60_000; // Appleは20〜60分で作り直すよう求めている
+const PING_EVERY_MS = 60_000, PING_WAIT_MS = 10_000, SEND_WAIT_MS = 10_000;
 
 export class Apns {
   private readonly config: ApnsConfig;
@@ -41,36 +43,62 @@ export class Apns {
   private session(env: "sandbox" | "production"): ClientHttp2Session {
     const existing = this.sessions.get(env);
     if (existing && !existing.closed && !existing.destroyed) return existing;
-    const session = connect(HOSTS[env]);
-    session.on("error", () => this.sessions.delete(env));
-    session.on("close", () => this.sessions.delete(env));
+    const session = connect((this.config.hosts ?? HOSTS)[env]);
+    // 使っていない間に黙って切れた接続は、pingの返事が無いことで捨てる。
+    let waiting: NodeJS.Timeout | undefined;
+    const ping = setInterval(() => {
+      if (session.connecting || session.destroyed) return;
+      waiting = setTimeout(() => this.drop(env, session), PING_WAIT_MS).unref();
+      session.ping(() => clearTimeout(waiting));
+    }, PING_EVERY_MS).unref();
+    session.on("error", () => this.drop(env, session));
+    session.on("close", () => { clearInterval(ping); clearTimeout(waiting); this.drop(env, session); });
     session.unref();
     this.sessions.set(env, session);
     return session;
   }
 
+  /** 壊れた接続を捨てる。同じ接続で送っている途中の他の通知も失敗し、それぞれが新しい接続で送り直す。 */
+  private drop(env: "sandbox" | "production", session: ClientHttp2Session) {
+    if (this.sessions.get(env) === session) this.sessions.delete(env);
+    session.destroy();
+  }
+
   readonly send: Send = async (env, deviceToken, headers, payload) => {
     let jwt: string;
     try { jwt = await this.token(); } catch (error) { return { status: 0, reason: `sign ${(error as Error).message}` }; } // 署名できない時は、送れなかった送信として返す
-    return new Promise((resolve) => {
-    const request = this.session(env).request({
-      ":method": "POST", ":path": `/3/device/${deviceToken}`,
-      authorization: `bearer ${jwt}`, "apns-topic": this.config.topic, ...headers,
-    });
-    let status = 0;
-    let body = "";
-    request.setTimeout(10_000, () => { request.close(); resolve({ status: 0, reason: "timeout" }); });
-    request.on("response", (h) => { status = Number(h[":status"]); });
-    request.on("data", (chunk: Buffer) => { body += chunk.toString(); });
-    request.on("end", () => {
-      let reason: string | undefined;
-      try { reason = body ? (JSON.parse(body) as { reason?: string }).reason : undefined; } catch { /* 本文が無い */ }
-      resolve({ status, ...(reason ? { reason } : {}) });
-    });
-    request.on("error", (error) => resolve({ status: 0, reason: error.message }));
-    request.end(JSON.stringify(payload));
-    });
+    // 送り直しで二重に出ないように、2回とも同じ apns-id と apns-collapse-id を付ける。
+    const id = randomUUID();
+    const all = { ":method": "POST", ":path": `/3/device/${deviceToken}`, authorization: `bearer ${jwt}`, "apns-topic": this.config.topic, "apns-id": id, "apns-collapse-id": id, ...headers };
+    const body = JSON.stringify(payload);
+    const first = await this.post(env, all, body);
+    return first.status ? first : this.post(env, all, body); // status 0 は Apple の返事が無い（接続の失敗・時間切れ）
   };
+
+  private post(env: "sandbox" | "production", headers: Record<string, string>, payload: string): Promise<{ status: number; reason?: string }> {
+    return new Promise((resolve) => {
+      let session: ClientHttp2Session | undefined;
+      const fail = (reason: string) => { if (session) this.drop(env, session); resolve({ status: 0, reason }); };
+      try {
+        session = this.session(env);
+        const request = session.request(headers);
+        let status = 0;
+        let body = "";
+        request.setTimeout(SEND_WAIT_MS, () => { fail("timeout"); request.close(); });
+        request.on("response", (h) => { status = Number(h[":status"]); });
+        request.on("data", (chunk: Buffer) => { body += chunk.toString(); });
+        request.on("end", () => {
+          if (!status) return fail("closed");
+          let reason: string | undefined;
+          try { reason = body ? (JSON.parse(body) as { reason?: string }).reason : undefined; } catch { /* 本文が無い */ }
+          resolve({ status, ...(reason ? { reason } : {}) });
+        });
+        request.on("error", (error) => fail(error.message));
+        request.on("close", () => { if (!status) fail("closed"); });
+        request.end(payload);
+      } catch (error) { fail((error as Error).message); }
+    });
+  }
 }
 
 /** Android へ FCM HTTP v1 でデータメッセージを送る。認証はサーバーのサービスアカウント。 */

@@ -15,6 +15,13 @@ export function imageType(b: Buffer): string {
 
 /** 全ファイルを検証してからupload。ローカルパスはサーバーへ渡さない。 */
 export async function uploadImagePaths(api: Pick<Api,"uploadRequestImage">, paths: unknown): Promise<string[]> {
+  const ids=[];
+  for(const image of await readImages(paths)) ids.push((await api.uploadRequestImage(image.data,image.name,image.type)).id);
+  return ids;
+}
+
+/** 件数・大きさ・形式を手元で確かめて読む（札の無い1回目の申請は、ここまでで送らない）。 */
+export async function readImages(paths: unknown): Promise<{name:string;data:Buffer;type:string}[]> {
   if (!Array.isArray(paths) || paths.length>10 || paths.some(p=>typeof p!=="string" || !p.trim())) throw new Error("image_pathsは10件までの画像ファイルパス配列です。");
   const images: {name:string;data:Buffer;type:string}[]=[];
   let total=0;
@@ -34,7 +41,5 @@ export async function uploadImagePaths(api: Pick<Api,"uploadRequestImage">, path
       images.push({name:basename(path),data:bytes,type:imageType(bytes)});
     } finally {await file.close();}
   }
-  const ids=[];
-  for(const image of images) ids.push((await api.uploadRequestImage(image.data,image.name,image.type)).id);
-  return ids;
+  return images;
 }

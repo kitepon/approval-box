@@ -11,7 +11,7 @@ import { type AttachmentMeta, saveAttachment } from "./attachments.ts";
 import { bellteamBotId, rememberRequester } from "./bellteam-wake.ts";
 import { hostedSocket, requireConfig, writeJsonFile } from "./config.ts";
 import { ensureDaemon, useLocalApi } from "./daemon.ts";
-import { uploadImagePaths } from "./request-images.ts";
+import { readImages, uploadImagePaths } from "./request-images.ts";
 import { runtimeEntry } from "./runtime.ts";
 import { claudeChannelIsCurrent } from "./claude-channel.ts";
 import { MCP_SERVER, PROFILE, stateRoot } from "./profile.ts";
@@ -286,7 +286,9 @@ export async function runMcp() {
         const channelId = await channelFor(harness, clientName, request.params._meta);
         lastChannel = channelId;
         if (image_paths !== undefined && rest.request_attachment_ids !== undefined) throw new Error("image_pathsとrequest_attachment_idsは片方だけ指定してください。");
-        const request_attachment_ids = image_paths !== undefined ? await uploadImagePaths(api,image_paths) : rest.request_attachment_ids;
+        // 札の無い1回目は必ず断られるので、画像は手元で確かめるだけで送らない。
+        if (image_paths !== undefined && !rest.check_token) await readImages(image_paths);
+        const request_attachment_ids = image_paths === undefined ? rest.request_attachment_ids : rest.check_token ? await uploadImagePaths(api,image_paths) : undefined;
         const body = {
           ...rest,
           ...(request_attachment_ids !== undefined ? {request_attachment_ids} : {}),

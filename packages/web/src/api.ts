@@ -121,16 +121,27 @@ export async function downloadExport(): Promise<void> {
   }
   if (!response.ok) throw await failure(response);
   const name = /filename="?([^";]+)"?/.exec(response.headers.get("content-disposition") ?? "")?.[1] ?? "approval-box-export.json";
-  const url = URL.createObjectURL(await response.blob());
+  // 途中で切れた写し（サーバーが流している間の失敗）は、保存せずに通信の失敗にする。
+  const blob = await response.blob().catch(() => { throw new ApiError(0, { code: "network", message: t("サーバーにつながりません。通信を確かめてください。") }); });
+  const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url; link.download = name;
   document.body.append(link); link.click(); link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
+const SILENCE_MS = 72_000;
+
 /** /v1/events を読む。EventSourceはヘッダー（署名）を付けられないので fetch で読む。切れたら間隔を延ばして張り直す。401は理由つきで知らせて止め、402は止めて知らせる。 */
-export function subscribeEvents(onEvent: (type: string, data: Record<string, unknown>) => void, onNoContract: () => void = () => {}): () => void {
+export function subscribeEvents(onEvent: (type: string, data: Record<string, unknown>) => void, onNoContract: () => void = () => {}, onRecovered: () => void = () => {}): () => void {
   let stopped = false;
+  // サーバーは25秒ごとに ping を送る。72秒なにも届かなければ、黙って切れた接続とみなして張り直す。
+  // 裏のタブはタイマーが遅れるので経過時刻で判定し、表に戻った時にもすぐ確かめる。
+  let heard = Date.now(), silent = false;
+  const check = () => { if (controller && Date.now() - heard > SILENCE_MS) { silent = true; controller.abort(); } };
+  const watchdog = setInterval(check, 2_000);
+  document.addEventListener("visibilitychange", check);
+  const release = () => { clearInterval(watchdog); document.removeEventListener("visibilitychange", check); };
   let controller: AbortController | null = null;
   let lastId = 0;
   (async () => {
@@ -138,22 +149,26 @@ export function subscribeEvents(onEvent: (type: string, data: Record<string, unk
     while (!stopped) {
       try {
         controller = new AbortController();
+        heard = Date.now();
         const response = await send("GET", "/events", { "accept-language": locale(), accept: "text/event-stream", ...(lastId ? { "last-event-id": String(lastId) } : {}) }, undefined, controller.signal);
         if (response.status === 401) {
           const code = errorBody(401, await response.json().catch(() => ({}))).code;
-          if (code !== "time_off") { onUnauthorized(code); return; }
+          if (code !== "time_off") { release(); onUnauthorized(code); return; }
           throw new Error(code); // the clock: retried with the backoff below
         }
         // 契約が無い間は流れを張り直さない。契約の画面（S7）が出ていて、戻った時に main.tsx が張り直す。
-        if (response.status === 402) { onNoContract(); return; }
+        if (response.status === 402) { release(); onNoContract(); return; }
         if (!response.ok || !response.body) throw new Error(String(response.status));
         backoff = 1000;
+        heard = Date.now();
+        if (silent) { silent = false; onRecovered(); }
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
         let buffer = "";
         for (;;) {
           const { value, done } = await reader.read();
           if (done) break;
+          heard = Date.now();
           buffer += decoder.decode(value, { stream: true });
           let index: number;
           while ((index = buffer.indexOf("\n\n")) >= 0) {
@@ -173,5 +188,5 @@ export function subscribeEvents(onEvent: (type: string, data: Record<string, unk
       backoff = Math.min(backoff * 2, 60_000);
     }
   })();
-  return () => { stopped = true; controller?.abort(); };
+  return () => { stopped = true; release(); controller?.abort(); };
 }

@@ -248,11 +248,11 @@ Attachment {
   - payload: `{ type: "decision.created" | "decision.updated", change?: "amended" | "cancelled" | "answered" | "delivery", decision_id, version }`。`change: "content_removed"` には `delivery`（その時の配送の状態、answered の時だけ）も付く（v0.52）。開いたら `/decisions/{id}` を取る。`change: "content_removed"`（v0.51、中身を消した）は通知を送らず、SSEだけに流す。
   - 鳴らすのは created（件名）と amended（「修正: 件名」）だけ。cancelled・answered・delivery は音なしの更新（バッジと一覧の更新だけ）。
   - 表示文はサーバーが組み立てて渡す（`title`。created は件名、amended は「修正: 件名」）。音なしの更新には `title` を入れない。
-  - APNs: 鳴らす時は `aps.alert.title`・`aps.alert.subtitle`（`source.session_label` と同じ一行。v0.29）と `aps.sound`、`aps.badge`。音なしは `aps.content-available: 1` と `aps.badge` だけ。どちらも `apns-push-type: alert`・priority 10 で送る（background にするとiOSが後回しにし、答えた後もバッジが残る）。独自のキー（type・change・decision_id・version）は aps の外に置く。
+  - APNs: 鳴らす時は `aps.alert.title`・`aps.alert.subtitle`（`source.session_label` と同じ一行。v0.29）と `aps.sound`、`aps.badge`。音なしは `aps.content-available: 1` と `aps.badge` だけ。Apple の返事が無い送信（切れた接続・10秒の時間切れ）は、接続を捨てて新しい接続で1回だけ、同じ `apns-id`・`apns-collapse-id` で送り直す。どちらも `apns-push-type: alert`・priority 10 で送る（background にするとiOSが後回しにし、答えた後もバッジが残る）。独自のキー（type・change・decision_id・version）は aps の外に置く。
   - FCM: 全部データメッセージ（`notification` ブロックは使わない）。`data` の値は全部文字列で `{ type, change?, decision_id, version, badge, title? }`。`title` がある時だけアプリが通知を出す。鳴らす時は priority=high、音なしは normal。Androidの通知チャンネルは「新しい申請」「修正」の2つ。
   - アプリのバッジ: pending の件数。payload の `badge` に入れる。Androidのランチャーバッジは表示中の通知に結び付くため、音なしの更新だけでは数を変えられない（OSの制約。アプリ内の件数と、既存の通知の件数・削除は更新する）。
 - 前面にいる時: 前面へ戻った時に一覧を取り直す。即時に反映したい場合は `/events` を張ってよい。
-- `/events`（SSE）: `event: decision.created | decision.updated | decision.deleted | setup.updated`、`data: { decision_id, version, change? }`。`Last-Event-ID` で再開できる。`Last-Event-ID` なしで張ると、直近60秒の分だけ流してから新しい知らせを流す（古い履歴は流さない。一覧は張る前に取る）。切れたら1秒から最大60秒まで間隔を延ばして張り直す。
+- `/events`（SSE）: `event: decision.created | decision.updated | decision.deleted | setup.updated`、`data: { decision_id, version, change? }`。`Last-Event-ID` で再開できる。`Last-Event-ID` なしで張ると、直近60秒の分だけ流してから新しい知らせを流す（古い履歴は流さない。一覧は張る前に取る）。切れたら1秒から最大60秒まで間隔を延ばして張り直す。サーバーは25秒ごとに ping を送るので、長く何も届かない時も切れたとみなす（Web は72秒）。
 
 ## 接続（接続画面）
 
