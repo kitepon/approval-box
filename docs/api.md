@@ -254,6 +254,10 @@ Attachment {
 - 前面にいる時: 前面へ戻った時に一覧を取り直す。即時に反映したい場合は `/events` を張ってよい。
 - `/events`（SSE）: `event: decision.created | decision.updated | decision.deleted | setup.updated`、`data: { decision_id, version, change? }`。`Last-Event-ID` で再開できる。`Last-Event-ID` なしで張ると、直近60秒の分だけ流してから新しい知らせを流す（古い履歴は流さない。一覧は張る前に取る）。切れたら1秒から最大60秒まで間隔を延ばして張り直す。サーバーは25秒ごとに ping を送るので、長く何も届かない時も切れたとみなす（Web は72秒）。
 
+## Remote MCP authorization (OAuth 2.1) — design draft, not implemented
+
+The current behaviour of `POST /mcp` is a Bearer connection token. The audited target (SEC-319) is OAuth 2.1: protected-resource and authorization-server metadata, `/oauth/authorize`, `/oauth/token`, PKCE S256, `resource` binding, CIMD client registration; connection tokens issued after the cutoff stop working on `/mcp` (existing ones and `/connector/v1` are unaffected). Contract, diagrams and states: [architecture/remote-mcp-oauth.md](architecture/remote-mcp-oauth.md). `GET`/`DELETE /connections` keep their shape.
+
 ## 接続（接続画面）
 
 | メソッド | パス | 内容 |
