@@ -1,13 +1,13 @@
 # Web in 43 locales
 
-Scope: the Web app and the server's fixed text that the Web shows. The iPhone, Mac, Android and Linux apps keep their 5 languages.
+Scope: the Web app, the server's fixed text that the Web shows, and the server's push titles for the native apps (all 43 languages).
 
 ## Owners and entry points
 
 | Role | Owner | Content |
 | --- | --- | --- |
 | Locale registry (43) | server/src/locales.ts | `LOCALES`, `LOCALE_INFO` (nativeName, ogLocale), `supportedLocale(tag)`. Web imports it |
-| Push languages (5) | server/src/locales.ts `DEVICE_LOCALES` | stored in `devices.locale`, push title prefix. No DB change |
+| Push language (43) | server/src/locales.ts `LOCALES`; server/src/push.ts prefix table | stored per device in `devices.locale`; the fixed "Updated" title prefix, one entry per locale (typed, so a missing one fails typecheck) |
 | Server fixed text | server (ja, en, ko, zh-Hans, zh-Hant in TS; 38 locales in server/src/locales/<id>.json) | error messages, `GET /v1/onboarding` |
 | Server catalog registration | server/src/catalogs.ts (server only; static JSON imports, so `tsc` copies them to dist). server/src/errors.ts stays free of node APIs because Web imports it |
 | Screen text | web (5 in TS; 38 in web/src/locales/<id>.json, keys are the Japanese source) | loaded on demand |
@@ -22,10 +22,26 @@ Scope: the Web app and the server's fixed text that the Web shows. The iPhone, M
   -> target L -> load web + server catalogs of L (only the newest request wins) -> render, <html lang dir>, canonical, og:locale, description, og:description
                -> API Accept-Language: L -> server requestLocale (43) -> error text, /onboarding (Cache-Control: private, no-store)
 GET /<locale>/... -> web-static stamps lang, dir, canonical, og:locale, hreflang (43 + x-default), description, og:title, og:description (and og:image when the web root has og.png) into index.html
-POST /v1/devices: accepts any of 43; a locale outside DEVICE_LOCALES is not stored (previous value, else ja)
+POST /v1/devices {locale?} (one of the 43, else 400) -> Accounts.registerDevice (the only writer) -> devices.locale
+decision.updated (amended) -> push.ts: prefix[devices.locale] + ": " + title (title, subtitle and request text stay verbatim) -> APNs / FCM
 ```
 
 `GET /v1/onboarding` for a child device (`role=child`, a browser or a second phone) says to approve in the app on the parent device.
+
+## Device locale states (`devices.locale`)
+
+| State | Event | Next |
+| --- | --- | --- |
+| none | register with L | L |
+| none | register without locale | ja |
+| L | register the same target with M | M |
+| L | register the same target without locale | L |
+| any | register with a tag outside the 43 | unchanged (400 `validation_failed`) |
+| any | server restart | unchanged (stored) |
+| any | schema 25 upgrade | unchanged (every row, id, target, keyhole kept) |
+| L outside the old 5 | server rolled back to schema-24 code | unchanged; prefix falls back to 修正; re-registering without locale keeps L |
+
+Schema 25 rebuilds `devices` without the 5-value `CHECK`: the zod enum at `POST /v1/devices` is the one validation, so a new locale needs no table rebuild. It runs in the migration transaction; a failure rolls back and leaves schema 24. A device that sent one of the other 38 before this release has its previous value or ja stored, until its app registers again.
 
 ## supportedLocale(tag)
 
