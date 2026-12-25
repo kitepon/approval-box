@@ -141,5 +141,8 @@ export const en = {
   "秘密情報を送信しました（内容は保存していません）": "Secret sent (the value is not stored)",
   "秘密入力をキャンセルしました": "Secret entry was cancelled",
   "秘密入力": "Secret entry",
+  "期限が切れました。接続するアプリで、もう一度接続してください。": "This request has expired. Connect again from the app you are connecting.",
+  "この接続の要求は正しくないため、進められません。接続するアプリで、もう一度接続してください。": "This connection request is not valid, so it cannot continue. Connect again from the app you are connecting.",
+  "このコンピュータのアプリへ戻ります。自分で接続を始めた覚えがなければ、許可しないでください。": "This returns to an app on this computer. If you did not start this connection yourself, do not allow it.",
 } as const;
 export type MessageKey = keyof typeof en;

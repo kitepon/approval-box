@@ -273,6 +273,7 @@ test("添付: リモートMCPの get_attachment は画像を image、書類を�
   const ctx = await setup();
   try {
     const issued = await ctx.call("POST", "/v1/tokens", { token: ctx.session, body: { label: "Grok" } });
+    ctx.db.exec("update connections set mcp_legacy = 1"); // a connection made before OAuth
     const client = new Client({ name: "test", version: "1" });
     await client.connect(new StreamableHTTPClientTransport(new URL("https://kb.test/mcp"), {
       requestInit: { headers: { authorization: `Bearer ${issued.json.token}` } },

@@ -224,5 +224,8 @@
  "送信": "Skicka",
  "秘密情報を送信しました（内容は保存していません）": "Den hemliga uppgiften har skickats (värdet sparas inte)",
  "秘密入力をキャンセルしました": "Inmatningen av den hemliga uppgiften avbröts",
- "秘密入力": "Inmatning av hemlig uppgift"
+ "秘密入力": "Inmatning av hemlig uppgift",
+ "期限が切れました。接続するアプリで、もう一度接続してください。": "Begäran har gått ut. Anslut igen från appen som du ansluter.",
+ "この接続の要求は正しくないため、進められません。接続するアプリで、もう一度接続してください。": "Den här anslutningsbegäran är ogiltig och kan inte fortsätta. Anslut igen från appen som du ansluter.",
+ "このコンピュータのアプリへ戻ります。自分で接続を始めた覚えがなければ、許可しないでください。": "Du skickas tillbaka till en app på den här datorn. Om du inte själv startade anslutningen ska du inte tillåta den."
 }

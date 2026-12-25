@@ -30,6 +30,7 @@ Scope: `packages/web/src` only (a Preact single-page app). The spec is `docs/arc
 | `/plan` | S7 契約 | yes |
 | `/settings` | S8 設定 | yes |
 | `/login` | rewritten to `/` (retired bookmark) | - |
+| `/oauth/wait` (and the refused `/oauth/authorize`) | remote MCP approval wait: QR and code for the parent app; redirects back to the client ([remote-mcp-oauth.md](architecture/remote-mcp-oauth.md)) | no (rendered without the app shell) |
 | `/auth/google/callback`, `/auth/apple/callback` | the provider sends the same tab back here; login.tsx finishes the sign-in and restores the address it started on | - |
 
 When signed out, every URL shows S1 at the same URL; after signing in you stay on the URL you were on. Signing out navigates to `/`.

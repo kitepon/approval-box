@@ -14,6 +14,7 @@ import type { EventHub, UserEvent } from "./events.ts";
 import { Decisions, amendSchema, answerSchema, createSchema, routeSchema, secretCreateSchema } from "./decisions.ts";
 import { now } from "./ids.ts";
 import { type RemoteMcpOptions, remoteMcpHandler } from "./remote-mcp.ts";
+import { OAuth, OAuthError } from "./oauth.ts";
 import { vaultOf } from "./seal.ts";
 import { getConnInfo } from "@hono/node-server/conninfo";
 import { rateLimiter } from "./lb.ts";
@@ -21,7 +22,7 @@ import { type AppKeyholes, KeyholeError, SIGNED_HEADER } from "./keyholes.ts";
 import { exportAccount } from "./export.ts";
 import { type AppLinks, appleAppSiteAssociation, assetLinks } from "./applinks.ts";
 
-export type Services = { db: Db; accounts: Accounts; decisions: Decisions; events: EventHub; publicUrl: string; diagnosticsAdminToken?: string; diagnosticsAdminTokenSha256?: string; attachments?: Attachments; appleAudiences?: string[]; googleAudiences?: string[]; webLogin?: { google_client_id?: string; apple_services_id?: string }; remoteMcp?: RemoteMcpOptions; shutdown?: AbortSignal; peerChannel?: { forgetAccount(k: string): void; connectionRemoved(k: string, connectionId: string): void }; appLinks?: AppLinks; keyholes?: AppKeyholes };
+export type Services = { db: Db; accounts: Accounts; decisions: Decisions; events: EventHub; publicUrl: string; diagnosticsAdminToken?: string; diagnosticsAdminTokenSha256?: string; attachments?: Attachments; appleAudiences?: string[]; googleAudiences?: string[]; webLogin?: { google_client_id?: string; apple_services_id?: string }; remoteMcp?: RemoteMcpOptions; oauth?: OAuth; shutdown?: AbortSignal; peerChannel?: { forgetAccount(k: string): void; connectionRemoved(k: string, connectionId: string): void }; appLinks?: AppLinks; keyholes?: AppKeyholes };
 
 const PARENT_REQUIRED = "AIとの接続は、親端末（iPhone・iPad・Mac・Android）のアプリでQRコードを読み取って承認してください。";
 
@@ -572,8 +573,42 @@ export function createApp(services: Services, options: { staticHandler?: (c: Con
   conn.all("*", () => { throw new ApiError("not_found", "そのAPIはありません。"); });
   app.route("/connector/v1", conn);
 
+  // ================= リモートMCPの認可（OAuth 2.1、docs/architecture/remote-mcp-oauth.md）=================
+  const oauth = services.oauth ?? new OAuth(services.db, accounts, events, services.publicUrl);
+  for (const path of ["/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp"]) app.get(path, (c) => c.json(oauth.resourceMetadata()));
+  app.get("/.well-known/oauth-authorization-server", (c) => c.json(oauth.serverMetadata()));
+  app.get("/oauth/authorize", async (c) => {
+    if (!allowPairing(clientKey(c))) throw new ApiError("rate_limited", "回数が多すぎます。少し待ってから試してください。", {}, 60);
+    const result = await oauth.authorize(new URL(c.req.url).searchParams);
+    c.header("cache-control", "no-store");
+    if ("redirect" in result) return c.redirect(result.redirect, 303);
+    // The Web client draws the error for this address; nothing is sent to the unproven redirect_uri.
+    const page = options.staticHandler ? await options.staticHandler(c) : new Response("invalid authorization request");
+    const headers = new Headers(page.headers);
+    headers.set("cache-control", "no-store");
+    headers.set("content-security-policy", "frame-ancestors 'none'");
+    return new Response(page.body, { status: 400, headers });
+  });
+  const browserSecret = (c: Context) => c.req.header("x-request-secret") ?? "";
+  app.get("/oauth/requests/:id", (c) => { c.header("cache-control", "no-store"); return c.json(oauth.status(c.req.param("id"), browserSecret(c))); });
+  app.post("/oauth/requests/:id/cancel", (c) => { c.header("cache-control", "no-store"); return c.json(oauth.cancel(c.req.param("id"), browserSecret(c))); });
+  // Only failed calls are counted, so a hosted client's valid refreshes from a shared address are never refused.
+  const allowTokenFailure = rateLimiter(30, 60_000);
+  app.post("/oauth/token", async (c) => {
+    c.header("cache-control", "no-store");
+    try {
+      const bytes = await takeBody(c, KEYS_BODY_MAX, "本文は16KBまでです。");
+      if (!(c.req.header("content-type") ?? "").startsWith("application/x-www-form-urlencoded")) throw new OAuthError("invalid_request", "use application/x-www-form-urlencoded");
+      return c.json(oauth.token(new URLSearchParams(new TextDecoder().decode(bytes))));
+    } catch (error) {
+      if (!(error instanceof OAuthError)) throw error;
+      if (!allowTokenFailure(clientKey(c))) return c.json({ error: "slow_down", error_description: "too many failed token requests" }, 429, { "retry-after": "60" });
+      return c.json({ error: error.code, error_description: error.message }, 400);
+    }
+  });
+
   // ================= リモートMCP（端末にコネクタを置けないAI）=================
-  app.post("/mcp", remoteMcpHandler(accounts, decisions, services.remoteMcp));
+  app.post("/mcp", remoteMcpHandler(accounts, decisions, oauth, services.remoteMcp));
   app.on(["GET", "DELETE"], "/mcp", (c) => c.json({ jsonrpc: "2.0", error: { code: -32000, message: "Method not allowed." }, id: null }, 405, { allow: "POST" }));
 
   if (options.staticHandler) app.get("*", options.staticHandler);

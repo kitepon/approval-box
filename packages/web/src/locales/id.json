@@ -224,5 +224,8 @@
  "送信": "Kirim",
  "秘密情報を送信しました（内容は保存していません）": "Rahasia terkirim (nilainya tidak disimpan)",
  "秘密入力をキャンセルしました": "Pengisian rahasia dibatalkan",
- "秘密入力": "Pengisian rahasia"
+ "秘密入力": "Pengisian rahasia",
+ "期限が切れました。接続するアプリで、もう一度接続してください。": "Permintaan sudah kedaluwarsa. Hubungkan lagi dari aplikasi yang Anda hubungkan.",
+ "この接続の要求は正しくないため、進められません。接続するアプリで、もう一度接続してください。": "Permintaan koneksi ini tidak valid sehingga tidak dapat dilanjutkan. Hubungkan lagi dari aplikasi yang Anda hubungkan.",
+ "このコンピュータのアプリへ戻ります。自分で接続を始めた覚えがなければ、許可しないでください。": "Ini akan kembali ke aplikasi di komputer ini. Jika Anda tidak memulai koneksi ini sendiri, jangan izinkan."
 }

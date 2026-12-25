@@ -268,6 +268,9 @@ export class Accounts {
     }
     run(this.db, "delete from setup_checks where connection_id = ?", id);
     run(this.db, "delete from request_uploads where connection_id = ?", id);
+    // The row can stay for undecided requests, so its OAuth access ends here.
+    run(this.db, "delete from oauth_grants where connection_id = ?", id);
+    run(this.db, "delete from oauth_requests where pairing_id in (select id from pairings where connection_id = ?)", id);
     pruneRevokedConnections(this.db);
   }
 
@@ -279,6 +282,21 @@ export class Accounts {
     if (!token) throw new ApiError("unauthorized", "接続トークンがありません。npx -y approval-box@latest setup をやり直してください。");
     const row = get<ConnectionRow>(this.db, "select * from connections where token_hash = ? and revoked_at is null", hash(token));
     if (!row) throw new ApiError("unauthorized", "この端末の接続は外されています。npx -y approval-box@latest setup でつなぎ直してください。");
+    return this.seenConnection(row);
+  }
+
+  /** `/mcp` with a connection token: only connections made before OAuth (mcp_legacy). */
+  async legacyMcpConnection(token: string): Promise<Connection | undefined> {
+    const row = get<ConnectionRow>(this.db, "select * from connections where token_hash = ? and revoked_at is null and mcp_legacy = 1", hash(token));
+    return row && this.seenConnection(row);
+  }
+
+  async connectionById(id: string): Promise<Connection | undefined> {
+    const row = get<ConnectionRow>(this.db, "select * from connections where id = ? and revoked_at is null", id);
+    return row && this.seenConnection(row);
+  }
+
+  private async seenConnection(row: ConnectionRow): Promise<Connection> {
     run(this.db, "update connections set last_seen_at = ? where id = ?", now(), row.id);
     const opened = await this.openConnection(row);
     return { id: opened.id, user_id: opened.user_id, label: opened.label, os: opened.os };
@@ -360,9 +378,16 @@ export class Accounts {
     return tx(this.db, () => {
       const row = get<PairingRow>(this.db, "select * from pairings where id = ?", id);
       if (!row || row.status !== "waiting" || row.expires_at < now()) throw new ApiError("not_found", "このペアリングは期限が切れています。PCで npx -y approval-box@latest setup をやり直してください。");
+      // A remote MCP client (oauth.ts) gets no connection token: it exchanges its code, within the window that starts now.
+      const oauth = !!get(this.db, "select 1 from oauth_requests where pairing_id = ?", id);
       run(this.db, "insert into connections (id, user_id, kind, label, os, clients, token_hash, created_at, sealed_set) values (?, ?, 'device', ?, ?, ?, ?, ?, ?)",
-        connId, userId, sLabel, sOs, sClients, hash(token), now(), userId);
-      run(this.db, "update pairings set status = 'claimed', user_id = ?, connection_id = ?, token = ? where id = ?", userId, connId, token, id);
+        connId, userId, sLabel, sOs, sClients, oauth ? null : hash(token), now(), userId);
+      run(this.db, "update pairings set status = 'claimed', user_id = ?, connection_id = ?, token = ? where id = ?", userId, connId, oauth ? null : token, id);
+      if (oauth) {
+        const expires = new Date(Date.now() + 600_000).toISOString();
+        run(this.db, "update oauth_requests set expires_at = ? where pairing_id = ?", expires, id);
+        run(this.db, "update pairings set expires_at = ? where id = ?", expires, id);
+      }
       this.events.publish(userId, "setup.updated", {});
       return { connection_id: connId };
     });
