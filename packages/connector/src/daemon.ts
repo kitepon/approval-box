@@ -184,6 +184,23 @@ async function carryIfOffered(config: { server: string; token: string }, log: (m
   }
 }
 
+/** 配送の報告の送り直し: 2秒から倍にして60秒まで。覚えは手元だけで、起動し直せばすぐ送る。 */
+export function retryGate() {
+  const held = new Map<string, { delay: number; until: number }>();
+  return {
+    due: (id: string, now = Date.now()) => (held.get(id)?.until ?? 0) <= now,
+    failed: (id: string, now = Date.now()) => {
+      const delay = Math.min((held.get(id)?.delay ?? 1000) * 2, 60_000);
+      held.set(id, { delay, until: now + delay });
+    },
+    done: (id: string) => void held.delete(id),
+    reset: () => held.clear(),
+  };
+}
+
+/** つなぎ直しの待ちを最大3割ずらす（サーバーの再起動で、全部が同時につなぎ直さないように）。 */
+export const jittered = (ms: number, random: () => number = Math.random) => Math.round(ms * (1 + 0.3 * random()));
+
 /** 配送デーモンが動いていなければ起動する。利用者ごとに1つ。 */
 export function ensureDaemon() {
   try {
@@ -281,22 +298,37 @@ export async function runDaemon(options: { hosted?: boolean } = {}) {
   save();
   try { pruneAttachments(); } catch (error) { log(`古い添付の片付けに失敗: ${(error as Error).message}`); }
 
+  const retry = retryGate();
+  const reporting = new Set<string>();
   async function report(id: string) {
-    const entry = journal[id]!;
+    const entry = journal[id];
+    if (!entry || reporting.has(id)) return;
+    reporting.add(id);
     try {
       await api.call("POST", `/deliveries/${encodeURIComponent(id)}`, { state: entry.result, ...(entry.detail ? { detail: entry.detail } : {}) });
       delete journal[id];
+      retry.done(id);
       save();
     } catch (error) {
       // 申請がもう無い（削除・期限の片付け）なら、報告は二度と通らない。控えを消し、名前付きの1行で終える（fox 0.1.26 で2秒ごとに繰り返していた、t33）。
       if (error instanceof ServerError && error.status === 404) {
         delete journal[id];
+        retry.done(id);
         save();
         log(`報告先の申請がありません（not_found）。控えを消します: ${id}`);
         return;
       }
+      retry.failed(id);
       log(`報告に失敗（あとで送り直す）: ${id} ${(error as Error).message}`);
+    } finally {
+      reporting.delete(id);
     }
+  }
+
+  /** 受信がつながり直した時は、待たせていた報告をすぐ送る。 */
+  async function flushReports() {
+    retry.reset();
+    for (const [id, entry] of Object.entries(journal)) if (entry.state === "report") await report(id);
   }
 
   async function deliver(item: Delivery) {
@@ -330,7 +362,7 @@ export async function runDaemon(options: { hosted?: boolean } = {}) {
 
   async function checkQueued() {
     for (const [id, entry] of Object.entries(journal)) {
-      if (entry.state === "report") { await report(id); continue; }
+      if (entry.state === "report") { if (retry.due(id)) await report(id); continue; }
       if (entry.state !== "queued") continue;
       const current = await safeState(entry);
       if (current === "emitted") Object.assign(entry, { state: "report", result: "delivered" });
@@ -464,12 +496,17 @@ export async function runDaemon(options: { hosted?: boolean } = {}) {
     let backoff = 1000;
     while (!stopping) {
       try {
-        await api.stream(() => { backoff = 1000; void sync(); }, controller.signal);
+        let connected = false; // サーバーはつながった直後に一度知らせを送る
+        await api.stream(() => {
+          backoff = 1000;
+          if (!connected) { connected = true; void flushReports(); }
+          void sync();
+        }, controller.signal);
       } catch (error) {
         if (stopping) break;
         log(`受信が切れました: ${(error as Error).message}`);
       }
-      await sleep(backoff);
+      await sleep(jittered(backoff));
       backoff = Math.min(backoff * 2, 60_000);
     }
   })();

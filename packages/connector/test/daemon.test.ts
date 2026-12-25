@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as steer from "aiterm-steer-delivery";
-import { type Entry, abandoned, daemonNode, receiverOf, shouldReplaceDaemon, versionOfEntry } from "../src/daemon.ts";
+import { type Entry, abandoned, daemonNode, jittered, receiverOf, retryGate, shouldReplaceDaemon, versionOfEntry } from "../src/daemon.ts";
 import { writeJsonFile } from "../src/config.ts";
 import { recordBackgroundReceiver } from "../src/background-receiver.ts";
 import { PROFILE } from "../src/profile.ts";
@@ -89,4 +89,23 @@ test("諦める時機: 閉じた印は即、processが消えただけなら5分�
   assert.equal(entry.orphaned_at, undefined);
   assert.equal(abandoned(entry, "gone", t0 + 4 * 60_000), false);
   assert.equal(abandoned(entry, "gone", t0 + 9 * 60_000), true);
+});
+
+test("報告の送り直し: 2秒から倍にして60秒まで、つながり直せばすぐ。つなぎ直しの待ちは最大3割ずらす", () => {
+  const retry = retryGate();
+  let now = 0;
+  assert.equal(retry.due("a", now), true);
+  for (const delay of [2000, 4000, 8000, 16_000, 32_000, 60_000, 60_000]) {
+    retry.failed("a", now);
+    assert.equal(retry.due("a", now + delay - 1), false, String(delay));
+    assert.equal(retry.due("a", now += delay), true, String(delay));
+  }
+  assert.equal(retry.due("b", 0), true);
+  retry.failed("a", now);
+  retry.reset();
+  assert.equal(retry.due("a", now), true);
+  retry.failed("a", now);
+  assert.equal(retry.due("a", now + 2000), true, "after a reconnect the delay starts over");
+  assert.equal(jittered(1000, () => 0), 1000);
+  assert.equal(jittered(60_000, () => 0.999999), 78_000);
 });
