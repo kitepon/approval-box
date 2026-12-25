@@ -610,8 +610,8 @@ export class Decisions {
 
   forConnection(conn: Connection, id: string): Stored {
     const row = this.row(id);
-    // 他の接続が出した申請は、見ることも直すこともできない。
-    if (!row || row.connection_id !== conn.id) throw new ApiError("not_found", "その申請は見つかりません。この接続から出した申請だけを扱えます。");
+    // 他の接続が出した申請は、見ることも直すこともできない。登録クライアントの作成元IDは全アカウント共通なので、アカウントも確かめる。
+    if (!row || row.user_id !== conn.user_id || row.connection_id !== conn.id) throw new ApiError("not_found", "その申請は見つかりません。この接続から出した申請だけを扱えます。");
     return row;
   }
 
