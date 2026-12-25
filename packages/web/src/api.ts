@@ -1,6 +1,7 @@
 import { KEY_HEADER } from "@kitepon/login-billing/web";
 import { t, locale } from "./i18n.ts";
 import { browserDevice } from "./device.ts";
+import { jittered } from "./reconnect.ts";
 import type { ApiErrorBody, Attachment } from "./types";
 
 const v1 = (path: string) => `${location.origin}/v1${path}`;
@@ -184,7 +185,7 @@ export function subscribeEvents(onEvent: (type: string, data: Record<string, unk
       } catch {
         if (stopped) return;
       }
-      await new Promise((r) => setTimeout(r, backoff));
+      await new Promise((r) => setTimeout(r, jittered(backoff)));
       backoff = Math.min(backoff * 2, 60_000);
     }
   })();
