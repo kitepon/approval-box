@@ -43,6 +43,8 @@ export function createHistory(deps: {
   const writes = new Map<string, Promise<unknown>>();
   const reads = new Map<string, Promise<Decision>>();
   const keeping = new Map<string, Promise<void>>();
+  /** Ids the server said are deleted: a list page or a read from before that must not save them again. */
+  const deleted = new Set<string>();
 
   const current = (id: string) => { const s = seen.get(id); return s && s.entry === deps.entry() ? s.decision : undefined; };
   function remember(d: Decision) {
@@ -99,7 +101,7 @@ export function createHistory(deps: {
   const keepOne = (d: Decision) => oneById(d.id, () => keepNow(d));
   async function keepNow(d: Decision) {
     const entry = deps.entry();
-    if (!entry || !DECIDED.includes(d.status) || d.content_removed) return;
+    if (!entry || !DECIDED.includes(d.status) || d.content_removed || deleted.has(d.id)) return;
     const had = await mine(d.id);
     if (had && had.decision.version > d.version) return; // an older response arriving late
     const kept: Kept = { id: d.id, entry, decision: d, files: had?.files ?? {}, stored: had?.stored ?? false };
@@ -180,7 +182,11 @@ export function createHistory(deps: {
   /** SSE: content_removed carries the delivery state (v0.52) and ends what there is to send; a request decided or delivered elsewhere is fetched again. */
   async function onEvent(type: string, data: Record<string, unknown>): Promise<Changed> {
     const id = typeof data.decision_id === "string" ? data.decision_id : undefined;
-    if (type === "decision.deleted" && id) seen.delete(id);
+    if (type === "decision.deleted" && id) {
+      deleted.add(id);
+      seen.delete(id);
+      await oneById(id, () => store.delete([id])); // after a copy being saved right now
+    }
     if (type !== "decision.updated" || !id) return "open";
     // The event of a write from this page can arrive before its response.
     await writes.get(id)?.catch(() => {});
