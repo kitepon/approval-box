@@ -175,3 +175,26 @@ test("v0.56: POST /v1/decisions honors Idempotency-Key (same key replays, new or
   const n = (x.db.prepare("select count(*) n from decisions").get() as { n: number }).n;
   assert.equal(n, 3);
 });
+
+test("SEC-313: another account's BellTeam session cannot take or cancel a secret card by its id", async (t) => {
+  const x = await setup();
+  t.after(() => x.db.close());
+  const other = x.accounts.createUser();
+  const { session: otherBellteam } = await x.accounts.issueSession(other, "bt", "bellteam");
+  const made = await x.card();
+  const answered = await x.call("POST", `/v1/decisions/${made.id}/answer`, { token: x.session, headers: { "idempotency-key": "k-sec313" }, body: { version: made.version, secret: SECRET } });
+  assert.equal(answered.status, 200, JSON.stringify(answered.json));
+  const snapshot = () => JSON.stringify([x.db.prepare("select * from secret_handoffs").all(), x.db.prepare("select * from decisions where id = ?").all(made.id)]);
+  const before = snapshot();
+  for (const action of ["secret/take", "cancel"]) {
+    const unknown = await x.call("POST", `/v1/decisions/K-ZZZZZZ/${action}`, { token: otherBellteam });
+    const stolen = await x.call("POST", `/v1/decisions/${made.id}/${action}`, { token: otherBellteam });
+    assert.equal(stolen.status, 404, action);
+    assert.equal(stolen.json.error.code, "not_found");
+    assert.deepEqual(stolen.json, unknown.json);
+  }
+  assert.equal(snapshot(), before);
+  const taken = await x.call("POST", `/v1/decisions/${made.id}/secret/take`, { token: x.bellteam });
+  assert.deepEqual([taken.status, taken.json], [200, { secret: SECRET }]);
+  assert.equal((await x.call("POST", `/v1/decisions/${made.id}/secret/take`, { token: x.bellteam })).status, 410);
+});

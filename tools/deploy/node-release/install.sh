@@ -13,7 +13,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT HUP INT TERM
 archive="$work/node.tar.xz"
 curl --fail --location --proto '=https' --tlsv1.2 --retry 3 \
-  "https://nodejs.org/dist/v24.23.0/node-v24.23.0-linux-$node_arch.tar.xz" -o "$archive"
+  "https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-$node_arch.tar.xz" -o "$archive"
 sh "$assets/verify.sh" "$archive" "$node_arch"
 mkdir -p /verified-node
 tar -xJf "$archive" -C /verified-node --strip-components=1 --no-same-owner

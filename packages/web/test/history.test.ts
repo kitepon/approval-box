@@ -185,17 +185,31 @@ test("history: a decided event fetches and keeps the request; retention and anot
   assert.equal(store.kept.size, 0);
 });
 
-test("history: decision.deleted removes this browser's copy and its files, even while it is being saved, and a stale list does not bring it back", async () => {
+test("history: decision.deleted removes this browser's copy and its files, and a stale list does not bring it back", async () => {
   const { s, h, store } = setup();
   s.files.set("a1", new Blob(["x"]));
   const d = decision("K-1", "answered", undefined, { request_attachments: [attachment("a1")] });
   const other = decision("K-2", "answered");
   await h.keep(other);
-  const saving = h.keep(d);
+  await h.keep(d);
+  assert.ok(store.kept.get("K-1")?.files.a1, "the copy and its file exist before the event");
   assert.equal(await h.onEvent("decision.deleted", { decision_id: "K-1" }), "open");
-  await saving;
   assert.deepEqual([...store.kept.keys()], ["K-2"]);
   s.closed = [d, other];
   await h.sync();
   assert.deepEqual([...store.kept.keys()], ["K-2"]);
+});
+
+test("history: decision.deleted during a save removes the copy after the save ends", async () => {
+  const file = Promise.withResolvers<Blob>();
+  const fetching = Promise.withResolvers<void>();
+  const store = new MemoryStore();
+  const h = createHistory({ store, call: async <T,>() => ({}) as T, fetchFile: () => { fetching.resolve(); return file.promise; }, entry: () => "E1", sleep: async () => {} });
+  const saving = h.keep(decision("K-1", "answered", undefined, { request_attachments: [attachment("a1")] }));
+  await fetching.promise; // the copy is in the store and its file is still on the way
+  assert.ok(store.kept.has("K-1"));
+  const deleting = h.onEvent("decision.deleted", { decision_id: "K-1" });
+  file.resolve(new Blob(["x"]));
+  await Promise.all([saving, deleting]);
+  assert.equal(store.kept.size, 0);
 });
