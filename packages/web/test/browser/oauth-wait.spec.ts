@@ -33,3 +33,14 @@ test("cancel follows the access_denied redirect; a refused authorization shows t
   await expect(page.getByRole("alert")).toContainText("not valid");
   expect(calls.length).toBe(before);
 });
+
+test("without the request in the address, or after too many authorizations, it says so at once and polls nothing", async ({ page }) => {
+  const calls = await stub(page, { poll: () => waiting });
+  await page.goto("/oauth/wait");
+  await expect(page.getByRole("alert")).toContainText("not valid");
+  await page.goto("/oauth/wait#error=rate_limited");
+  await page.reload();
+  await expect(page.getByRole("status")).toContainText("Too many connection attempts");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(calls).toEqual([]);
+});

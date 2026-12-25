@@ -161,7 +161,7 @@ const scenarios: Scenario[] = [
   { id: "pair-device", path: "/pair?c=ABCD-EFGH", opts: { ...signedIn, pairing: pc }, ready: (p) => text(p, PARENT_ONLY) },
   { id: "pair-client", path: "/pair?c=ABCD-EFGH", opts: { ...signedIn, pairing: { pairing_id: "p2", device_name: "BellTeam サーバー", clients: [], client: "bellteam", client_name: "BellTeam" } }, ready: (p) => text(p, PARENT_ONLY) },
   { id: "pair-rejected", path: "/pair?c=ABCD-EFGH", opts: { ...signedIn, pairing: pc }, act: async (p) => { await p.getByRole("button", { name: "心当たりがない" }).click(); }, ready: (p) => text(p, "断りました。この端末は追加されません。") },
-  { id: "pair-error", path: "/pair?c=ZZZZ-0000", opts: { ...signedIn, pairing: { error: "そのコードは見つからないか、期限が切れています。PCで npx -y approval-box@latest setup をやり直してください。" } }, ready: (p) => text(p, "そのコードは見つからないか") },
+  { id: "pair-error", path: "/pair?c=ZZZZ-0000", opts: { ...signedIn, pairing: { error: "そのコードは見つからないか、期限が切れています。接続するアプリや端末で、もう一度やり直してください。" } }, ready: (p) => text(p, "そのコードは見つからないか") },
   // S8 settings
   { id: "settings", path: "/settings", opts: { ...signedIn, me: childMe() }, ready: (p) => text(p, NOT_HERE) },
   { id: "settings-alert", path: "/settings", opts: { ...signedIn, me: childMe(), deleteFails: true }, act: async (p) => { p.on("dialog", (d) => void d.accept()); await text(p, NOT_HERE); await p.getByRole("button", { name: "履歴を削除" }).click(); }, ready: (p) => p.getByRole("alertdialog").getByText("確認してください").waitFor({ timeout: 10_000 }) },

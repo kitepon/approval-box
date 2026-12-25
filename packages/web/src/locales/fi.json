@@ -50,11 +50,9 @@
  "閉じる": "Sulje",
  "コピーしてください": "Kopioi tämä teksti",
  "接続テスト": "Testaa yhteys",
- "追加しました。PCの画面でセットアップが続きます。": "Laite lisätty. Jatka käyttöönottoa tietokoneella.",
  "断りました。この端末は追加されません。": "Pyyntö hylätty. Tätä laitetta ei lisätä.",
  "端末名": "Laitteen nimi",
  "使うAI": "Käytettävät tekoälyt",
- "自分で approval-box の setup を実行した覚えがなければ「心当たりがない」を押してください。": "Jos et itse suorittanut komentoa approval-box setup, valitse En tunnista tätä laitetta.",
  "心当たりがない": "En tunnista tätä laitetta",
  "AIがこの申請を取り下げました。": "Tekoäly perui tämän pyynnön.",
  "AIが内容を直しました。内容を確かめてから答えてください。": "Tekoäly päivitti pyyntöä. Tarkista muutokset ennen vastaamista.",
@@ -102,7 +100,6 @@
  "添付は{count}ファイルまでです。": "Voit liittää enintään {count} tiedostoa.",
  "{name}を外す": "Poista {name}",
  "{name}を拡大": "Suurenna {name}",
- "「{name}」の接続を外します。この端末のAIはApproval Boxを使えなくなります。": "Katkaistaanko yhteys: {name}? Tämän laitteen tekoälyt eivät voi enää käyttää Approval Boxia.",
  "{count}件消しました。": "Poistettuja pyyntöjä: {count}.",
  "テストしたいAIに次のように伝えてください。": "Sano testattavalle tekoälylle näin:",
  "Approval Boxのsetup_testを実行して": "Suorita Approval Box setup_test",
@@ -227,5 +224,10 @@
  "秘密入力": "Salaisen tiedon syöttö",
  "期限が切れました。接続するアプリで、もう一度接続してください。": "Pyyntö on vanhentunut. Yhdistä uudelleen sovelluksesta, jota olet yhdistämässä.",
  "この接続の要求は正しくないため、進められません。接続するアプリで、もう一度接続してください。": "Tämä yhteyspyyntö ei ole kelvollinen, joten sitä ei voi jatkaa. Yhdistä uudelleen sovelluksesta, jota olet yhdistämässä.",
- "このコンピュータのアプリへ戻ります。自分で接続を始めた覚えがなければ、許可しないでください。": "Palataan tämän tietokoneen sovellukseen. Jos et aloittanut tätä yhteyttä itse, älä salli sitä."
+ "このコンピュータのアプリへ戻ります。自分で接続を始めた覚えがなければ、許可しないでください。": "Palataan tämän tietokoneen sovellukseen. Jos et aloittanut tätä yhteyttä itse, älä salli sitä.",
+ "Approval Box アプリの「{tab}」で、この QR コードを読むか、コードを入力してください。": "Avaa Approval Box -sovelluksessa ”{tab}” ja skannaa tämä QR-koodi tai anna koodi.",
+ "接続の開始が多すぎます。少し待ってから、接続するアプリでもう一度接続してください。": "Liian monta yhteysyritystä. Odota hetki ja yhdistä sitten uudelleen sovelluksesta, jota olet yhdistämässä.",
+ "つなぎました。接続するアプリや端末で続きを確認してください。": "Yhdistetty. Jatka sovelluksessa tai laitteessa, jota olet yhdistämässä.",
+ "自分で接続を始めた覚えがなければ「心当たりがない」を押してください。": "Jos et aloittanut tätä yhteyttä itse, paina ”En tunnista tätä laitetta”.",
+ "「{name}」の接続を外します。この接続ではApproval Boxを使えなくなります。": "Katkaistaanko {name}? Approval Box ei ole enää käytettävissä tämän yhteyden kautta."
 }

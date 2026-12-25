@@ -125,9 +125,11 @@ A retried code exchange (the response was lost) is a second use of the code: the
 ## 6. Errors and limits
 
 - `/oauth/wait` (also under `/<locale>/`) and the 400 error page of `/oauth/authorize` send `content-security-policy: frame-ancestors 'none'`.
-- `/oauth/authorize` shares the per-source limit of connector pairing (30 a minute).
+- `/oauth/authorize` shares the per-source limit of connector pairing (30 a minute). Over it, the answer is 303 to `/oauth/wait#error=rate_limited` (the page shows the notice and polls nothing), not JSON.
+- `/oauth/wait` without `r` and `s` in the fragment shows the invalid-request state and polls nothing. An unmatched `/oauth/requests/*` path answers 404 JSON, never the Web page.
+- `GET /v1/pairing/lookup` returns `os: ""` for an OAuth connection (the published native apps require a string).
 - `/oauth/token` counts only **failed** calls: after 30 failures a minute from one source, further failures answer 429 `slow_down` with `Retry-After: 60`. A valid exchange or refresh is never refused, so hosted clients behind a shared address keep working.
-- Code relay (someone sends their own QR to the owner of an account) is a residual risk, the same as connector pairing today: the only bounds are the 10-minute life and the parent recognising what is shown. The registered redirect_uri does not help, because the attacker controls their own client session. **The app's approval text still speaks of `setup`**; changing it would be a Repo B change and is not part of this design.
+- Code relay (someone sends their own QR to the owner of an account) is a residual risk, the same as connector pairing today: the only bounds are the 10-minute life and the parent recognising what is shown. The registered redirect_uri does not help, because the attacker controls their own client session. **The native apps' text after approval still speaks of `setup` on a PC** (the Web client's no longer does); changing it is a Repo B change and is not part of this design.
 - Loopback redirect URIs cannot prove which local program receives the code; the wait page shows a warning line for them.
 
 ### 6a. Approval label

@@ -50,11 +50,9 @@
  "閉じる": "Fechar",
  "コピーしてください": "Copie este texto",
  "接続テスト": "Testar ligação",
- "追加しました。PCの画面でセットアップが続きます。": "Dispositivo adicionado. Continue a configuração no computador.",
  "断りました。この端末は追加されません。": "Pedido rejeitado. Este dispositivo não será adicionado.",
  "端末名": "Nome do dispositivo",
  "使うAI": "Clientes de IA",
- "自分で approval-box の setup を実行した覚えがなければ「心当たりがない」を押してください。": "Se não foi o próprio a executar approval-box setup, escolha Não reconheço este dispositivo.",
  "心当たりがない": "Não reconheço este dispositivo",
  "AIがこの申請を取り下げました。": "A IA cancelou este pedido.",
  "AIが内容を直しました。内容を確かめてから答えてください。": "A IA atualizou este pedido. Reveja as alterações antes de responder.",
@@ -102,7 +100,6 @@
  "添付は{count}ファイルまでです。": "Pode anexar até {count} ficheiros.",
  "{name}を外す": "Remover {name}",
  "{name}を拡大": "Ampliar {name}",
- "「{name}」の接続を外します。この端末のAIはApproval Boxを使えなくなります。": "Desligar {name}? Os clientes de IA neste dispositivo deixarão de poder utilizar o Approval Box.",
  "{count}件消しました。": "Pedidos eliminados: {count}.",
  "テストしたいAIに次のように伝えてください。": "Peça à IA que pretende testar:",
  "Approval Boxのsetup_testを実行して": "Executa o setup_test do Approval Box",
@@ -227,5 +224,10 @@
  "秘密入力": "Introdução de segredo",
  "期限が切れました。接続するアプリで、もう一度接続してください。": "O pedido expirou. Volte a ligar a partir da aplicação que está a ligar.",
  "この接続の要求は正しくないため、進められません。接続するアプリで、もう一度接続してください。": "Este pedido de ligação não é válido e não pode continuar. Volte a ligar a partir da aplicação que está a ligar.",
- "このコンピュータのアプリへ戻ります。自分で接続を始めた覚えがなければ、許可しないでください。": "Vai regressar a uma aplicação neste computador. Se não foi você que iniciou esta ligação, não a permita."
+ "このコンピュータのアプリへ戻ります。自分で接続を始めた覚えがなければ、許可しないでください。": "Vai regressar a uma aplicação neste computador. Se não foi você que iniciou esta ligação, não a permita.",
+ "Approval Box アプリの「{tab}」で、この QR コードを読むか、コードを入力してください。": "Na aplicação Approval Box, abra «{tab}» e leia este código QR ou introduza o código.",
+ "接続の開始が多すぎます。少し待ってから、接続するアプリでもう一度接続してください。": "Demasiadas tentativas de ligação. Aguarde um momento e volte a ligar a partir da aplicação que está a ligar.",
+ "つなぎました。接続するアプリや端末で続きを確認してください。": "Ligado. Continue na aplicação ou no dispositivo que está a ligar.",
+ "自分で接続を始めた覚えがなければ「心当たりがない」を押してください。": "Se não foi você que iniciou esta ligação, prima «Não reconheço este dispositivo».",
+ "「{name}」の接続を外します。この接続ではApproval Boxを使えなくなります。": "Desligar {name}? O Approval Box deixará de estar disponível através desta ligação."
 }

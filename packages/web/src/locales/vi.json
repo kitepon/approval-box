@@ -50,11 +50,9 @@
  "閉じる": "Đóng",
  "コピーしてください": "Hãy sao chép nội dung này",
  "接続テスト": "Kiểm tra kết nối",
- "追加しました。PCの画面でセットアップが続きます。": "Đã thêm thiết bị. Hãy tiếp tục thiết lập trên máy tính.",
  "断りました。この端末は追加されません。": "Đã từ chối yêu cầu. Thiết bị này sẽ không được thêm.",
  "端末名": "Tên thiết bị",
  "使うAI": "Ứng dụng AI",
- "自分で approval-box の setup を実行した覚えがなければ「心当たりがない」を押してください。": "Nếu bạn không tự chạy lệnh setup của approval-box, hãy chọn Tôi không nhận ra thiết bị này.",
  "心当たりがない": "Tôi không nhận ra thiết bị này",
  "AIがこの申請を取り下げました。": "AI đã hủy yêu cầu này.",
  "AIが内容を直しました。内容を確かめてから答えてください。": "AI đã cập nhật yêu cầu này. Hãy xem lại thay đổi trước khi trả lời.",
@@ -102,7 +100,6 @@
  "添付は{count}ファイルまでです。": "Bạn có thể đính kèm tối đa {count} tệp.",
  "{name}を外す": "Gỡ {name}",
  "{name}を拡大": "Phóng to {name}",
- "「{name}」の接続を外します。この端末のAIはApproval Boxを使えなくなります。": "Ngắt kết nối {name}? Các ứng dụng AI trên thiết bị này sẽ không dùng được Approval Box nữa.",
  "{count}件消しました。": "Số yêu cầu đã xóa: {count}.",
  "テストしたいAIに次のように伝えてください。": "Hãy nói với AI bạn muốn kiểm tra:",
  "Approval Boxのsetup_testを実行して": "Chạy setup_test của Approval Box",
@@ -227,5 +224,10 @@
  "秘密入力": "Nhập thông tin bí mật",
  "期限が切れました。接続するアプリで、もう一度接続してください。": "Yêu cầu đã hết hạn. Hãy kết nối lại từ ứng dụng bạn đang kết nối.",
  "この接続の要求は正しくないため、進められません。接続するアプリで、もう一度接続してください。": "Yêu cầu kết nối này không hợp lệ nên không thể tiếp tục. Hãy kết nối lại từ ứng dụng bạn đang kết nối.",
- "このコンピュータのアプリへ戻ります。自分で接続を始めた覚えがなければ、許可しないでください。": "Sẽ quay lại một ứng dụng trên máy tính này. Nếu bạn không tự bắt đầu kết nối này, đừng cho phép."
+ "このコンピュータのアプリへ戻ります。自分で接続を始めた覚えがなければ、許可しないでください。": "Sẽ quay lại một ứng dụng trên máy tính này. Nếu bạn không tự bắt đầu kết nối này, đừng cho phép.",
+ "Approval Box アプリの「{tab}」で、この QR コードを読むか、コードを入力してください。": "Trong ứng dụng Approval Box, mở “{tab}” rồi quét mã QR này hoặc nhập mã.",
+ "接続の開始が多すぎます。少し待ってから、接続するアプリでもう一度接続してください。": "Có quá nhiều lần thử kết nối. Hãy đợi một lát rồi kết nối lại từ ứng dụng bạn đang kết nối.",
+ "つなぎました。接続するアプリや端末で続きを確認してください。": "Đã kết nối. Hãy tiếp tục trên ứng dụng hoặc thiết bị bạn đang kết nối.",
+ "自分で接続を始めた覚えがなければ「心当たりがない」を押してください。": "Nếu bạn không tự bắt đầu kết nối này, hãy nhấn “Tôi không nhận ra thiết bị này”.",
+ "「{name}」の接続を外します。この接続ではApproval Boxを使えなくなります。": "Ngắt kết nối {name}? Bạn sẽ không còn dùng được Approval Box qua kết nối này."
 }
