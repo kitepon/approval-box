@@ -50,11 +50,9 @@
  "閉じる": "Zatvori",
  "コピーしてください": "Kopirajte ovaj tekst",
  "接続テスト": "Test veze",
- "追加しました。PCの画面でセットアップが続きます。": "Uređaj je dodan. Nastavite postavljanje na računalu.",
  "断りました。この端末は追加されません。": "Zahtjev je odbijen. Ovaj uređaj neće biti dodan.",
  "端末名": "Naziv uređaja",
  "使うAI": "UI klijenti",
- "自分で approval-box の setup を実行した覚えがなければ「心当たりがない」を押してください。": "Ako niste sami pokrenuli approval-box setup, odaberite „Ne prepoznajem ovaj uređaj“.",
  "心当たりがない": "Ne prepoznajem ovaj uređaj",
  "AIがこの申請を取り下げました。": "UI je povukao ovaj zahtjev.",
  "AIが内容を直しました。内容を確かめてから答えてください。": "UI je ažurirao ovaj zahtjev. Pregledajte promjene prije odgovora.",
@@ -102,7 +100,6 @@
  "添付は{count}ファイルまでです。": "Najveći broj privitaka: {count}.",
  "{name}を外す": "Ukloni {name}",
  "{name}を拡大": "Povećaj {name}",
- "「{name}」の接続を外します。この端末のAIはApproval Boxを使えなくなります。": "Prekinuti vezu s uređajem {name}? UI klijenti na tom uređaju više neće moći koristiti Approval Box.",
  "{count}件消しました。": "Izbrisani zahtjevi: {count}.",
  "テストしたいAIに次のように伝えてください。": "UI-ju koji želite testirati recite:",
  "Approval Boxのsetup_testを実行して": "Pokreni Approval Box setup_test",
@@ -227,5 +224,10 @@
  "秘密入力": "Unos tajnog podatka",
  "期限が切れました。接続するアプリで、もう一度接続してください。": "Zahtjev je istekao. Ponovno se povežite iz aplikacije koju povezujete.",
  "この接続の要求は正しくないため、進められません。接続するアプリで、もう一度接続してください。": "Ovaj zahtjev za povezivanje nije valjan i ne može se nastaviti. Ponovno se povežite iz aplikacije koju povezujete.",
- "このコンピュータのアプリへ戻ります。自分で接続を始めた覚えがなければ、許可しないでください。": "Vratit ćete se u aplikaciju na ovom računalu. Ako ovo povezivanje niste sami pokrenuli, nemojte ga dopustiti."
+ "このコンピュータのアプリへ戻ります。自分で接続を始めた覚えがなければ、許可しないでください。": "Vratit ćete se u aplikaciju na ovom računalu. Ako ovo povezivanje niste sami pokrenuli, nemojte ga dopustiti.",
+ "Approval Box アプリの「{tab}」で、この QR コードを読むか、コードを入力してください。": "U aplikaciji Approval Box otvorite „{tab}” pa skenirajte ovaj QR kod ili unesite kod.",
+ "接続の開始が多すぎます。少し待ってから、接続するアプリでもう一度接続してください。": "Previše pokušaja povezivanja. Pričekajte trenutak pa se ponovno povežite iz aplikacije koju povezujete.",
+ "つなぎました。接続するアプリや端末で続きを確認してください。": "Povezano. Nastavite u aplikaciji ili na uređaju koji povezujete.",
+ "自分で接続を始めた覚えがなければ「心当たりがない」を押してください。": "Ako ovo povezivanje niste sami pokrenuli, pritisnite „Ne prepoznajem ovaj uređaj”.",
+ "「{name}」の接続を外します。この接続ではApproval Boxを使えなくなります。": "Prekinuti vezu s {name}? Approval Box više neće biti dostupan putem ove veze."
 }

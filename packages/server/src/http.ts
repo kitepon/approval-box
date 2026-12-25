@@ -578,7 +578,8 @@ export function createApp(services: Services, options: { staticHandler?: (c: Con
   for (const path of ["/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp"]) app.get(path, (c) => c.json(oauth.resourceMetadata()));
   app.get("/.well-known/oauth-authorization-server", (c) => c.json(oauth.serverMetadata()));
   app.get("/oauth/authorize", async (c) => {
-    if (!allowPairing(clientKey(c))) throw new ApiError("rate_limited", "回数が多すぎます。少し待ってから試してください。", {}, 60);
+    // A browser tab, not an API call: the wait page says it in the reader's language.
+    if (!allowPairing(clientKey(c))) return c.redirect(`${services.publicUrl}/oauth/wait#error=rate_limited`, 303);
     const result = await oauth.authorize(new URL(c.req.url).searchParams);
     c.header("cache-control", "no-store");
     if ("redirect" in result) return c.redirect(result.redirect, 303);
@@ -592,6 +593,8 @@ export function createApp(services: Services, options: { staticHandler?: (c: Con
   const browserSecret = (c: Context) => c.req.header("x-request-secret") ?? "";
   app.get("/oauth/requests/:id", (c) => { c.header("cache-control", "no-store"); return c.json(oauth.status(c.req.param("id"), browserSecret(c))); });
   app.post("/oauth/requests/:id/cancel", (c) => { c.header("cache-control", "no-store"); return c.json(oauth.cancel(c.req.param("id"), browserSecret(c))); });
+  // Never the Web client's HTML: the wait page reads these as JSON.
+  app.all("/oauth/requests/*", () => { throw new ApiError("not_found", "その接続の要求は見つかりません。"); });
   // Only failed calls are counted, so a hosted client's valid refreshes from a shared address are never refused.
   const allowTokenFailure = rateLimiter(30, 60_000);
   app.post("/oauth/token", async (c) => {

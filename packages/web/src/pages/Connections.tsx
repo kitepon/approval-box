@@ -83,7 +83,7 @@ export function Connections() {
   const [testing, setTesting] = useState<string | null>(null);
 
   async function revoke(c: Connection) {
-    const message = c.kind === "client" ? t("「{name}」の許可を外します。{name}はApproval Boxを読めなくなります。", { name: c.label }) : t("「{name}」の接続を外します。この端末のAIはApproval Boxを使えなくなります。", { name: c.label });
+    const message = c.kind === "client" ? t("「{name}」の許可を外します。{name}はApproval Boxを読めなくなります。", { name: c.label }) : t("「{name}」の接続を外します。この接続ではApproval Boxを使えなくなります。", { name: c.label });
     if (!confirm(message)) return;
     try { await api("DELETE", `/connections/${c.id}`); bump(); } catch (e) { showAlert((e as Error).message); }
   }
@@ -112,7 +112,7 @@ export function Connections() {
           <div class="row spread conn" key={c.id}>
             <div>
               <strong>{c.label}</strong>
-              <div class="muted">{c.os ?? ""} {c.last_seen_at ? `・${ago(c.last_seen_at)}` : ""}</div>
+              {(c.os || c.last_seen_at) && <div class="muted">{[c.os, c.last_seen_at && ago(c.last_seen_at)].filter(Boolean).join("・")}</div>}
             </div>
             <button class="ghost danger small" onClick={() => revoke(c)}>{t("外す")}</button>
           </div>
@@ -165,7 +165,7 @@ export function Pair({ code }: { code: string }) {
       const name = info!.client_name ?? "";
       setDone(info!.client
         ? (claim ? t("許可しました。{name}の画面で接続が続きます。", { name }) : t("許可しませんでした。{name}は接続されません。", { name }))
-        : (claim ? t("追加しました。PCの画面でセットアップが続きます。") : t("断りました。この端末は追加されません。")));
+        : (claim ? t("つなぎました。接続するアプリや端末で続きを確認してください。") : t("断りました。この端末は追加されません。")));
       bump();
     } catch (e) { setError(e instanceof ApiError && e.body.code === "parent_required" ? PARENT_ONLY() : (e as Error).message); }
   }
@@ -200,7 +200,7 @@ export function Pair({ code }: { code: string }) {
             {info.os && <><dt>OS</dt><dd>{info.os}</dd></>}
             <dt>{t("使うAI")}</dt><dd>{info.clients.map(clientLabel).join("・") || "—"}</dd>
           </dl>
-          <p class="muted">{t("自分で approval-box の setup を実行した覚えがなければ「心当たりがない」を押してください。")}</p>
+          <p class="muted">{t("自分で接続を始めた覚えがなければ「心当たりがない」を押してください。")}</p>
           {child && <p class="notice" role="status">{PARENT_ONLY()}</p>}
           <div class="row">
             {!child && <button class="primary" onClick={() => decide(true)}>{t("つなぐ")}</button>}

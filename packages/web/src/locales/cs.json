@@ -50,11 +50,9 @@
  "閉じる": "Zavřít",
  "コピーしてください": "Zkopírujte tento text",
  "接続テスト": "Otestovat připojení",
- "追加しました。PCの画面でセットアップが続きます。": "Zařízení bylo přidáno. Pokračujte v nastavení na počítači.",
  "断りました。この端末は追加されません。": "Žádost byla odmítnuta. Toto zařízení nebude přidáno.",
  "端末名": "Název zařízení",
  "使うAI": "Používané AI",
- "自分で approval-box の setup を実行した覚えがなければ「心当たりがない」を押してください。": "Pokud jste approval-box setup nespustili sami, zvolte „Toto zařízení neznám“.",
  "心当たりがない": "Toto zařízení neznám",
  "AIがこの申請を取り下げました。": "AI tuto žádost stáhla.",
  "AIが内容を直しました。内容を確かめてから答えてください。": "AI tuto žádost upravila. Než odpovíte, zkontrolujte změny.",
@@ -102,7 +100,6 @@
  "添付は{count}ファイルまでです。": "Maximální počet příloh: {count}.",
  "{name}を外す": "Odebrat {name}",
  "{name}を拡大": "Zvětšit {name}",
- "「{name}」の接続を外します。この端末のAIはApproval Boxを使えなくなります。": "Odpojit „{name}“? AI na tomto zařízení už nebudou moci používat Approval Box.",
  "{count}件消しました。": "Počet smazaných žádostí: {count}.",
  "テストしたいAIに次のように伝えてください。": "Požádejte AI, kterou chcete otestovat:",
  "Approval Boxのsetup_testを実行して": "Spusť setup_test v Approval Box",
@@ -227,5 +224,10 @@
  "秘密入力": "Zadání tajného údaje",
  "期限が切れました。接続するアプリで、もう一度接続してください。": "Platnost žádosti vypršela. Připojte se znovu z aplikace, kterou připojujete.",
  "この接続の要求は正しくないため、進められません。接続するアプリで、もう一度接続してください。": "Tato žádost o připojení není platná a nelze pokračovat. Připojte se znovu z aplikace, kterou připojujete.",
- "このコンピュータのアプリへ戻ります。自分で接続を始めた覚えがなければ、許可しないでください。": "Dojde k návratu do aplikace v tomto počítači. Pokud jste toto připojení nezahájili sami, nepovolujte ho."
+ "このコンピュータのアプリへ戻ります。自分で接続を始めた覚えがなければ、許可しないでください。": "Dojde k návratu do aplikace v tomto počítači. Pokud jste toto připojení nezahájili sami, nepovolujte ho.",
+ "Approval Box アプリの「{tab}」で、この QR コードを読むか、コードを入力してください。": "V aplikaci Approval Box otevřete „{tab}“ a naskenujte tento QR kód nebo zadejte kód.",
+ "接続の開始が多すぎます。少し待ってから、接続するアプリでもう一度接続してください。": "Příliš mnoho pokusů o připojení. Chvíli počkejte a pak se připojte znovu z aplikace, kterou připojujete.",
+ "つなぎました。接続するアプリや端末で続きを確認してください。": "Připojeno. Pokračujte v aplikaci nebo zařízení, které připojujete.",
+ "自分で接続を始めた覚えがなければ「心当たりがない」を押してください。": "Pokud jste toto připojení nezahájili sami, stiskněte „Toto zařízení neznám“.",
+ "「{name}」の接続を外します。この接続ではApproval Boxを使えなくなります。": "Odpojit {name}? Přes toto připojení už nebude možné používat Approval Box."
 }

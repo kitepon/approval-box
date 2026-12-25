@@ -50,11 +50,9 @@
  "閉じる": "Chiudi",
  "コピーしてください": "Copia questo testo",
  "接続テスト": "Prova la connessione",
- "追加しました。PCの画面でセットアップが続きます。": "Dispositivo aggiunto. Continua la configurazione sul computer.",
  "断りました。この端末は追加されません。": "Richiesta rifiutata. Questo dispositivo non verrà aggiunto.",
  "端末名": "Nome del dispositivo",
  "使うAI": "Client IA",
- "自分で approval-box の setup を実行した覚えがなければ「心当たりがない」を押してください。": "Se non hai eseguito tu approval-box setup, scegli «Non riconosco questo dispositivo».",
  "心当たりがない": "Non riconosco questo dispositivo",
  "AIがこの申請を取り下げました。": "L’IA ha annullato questa richiesta.",
  "AIが内容を直しました。内容を確かめてから答えてください。": "L’IA ha modificato questa richiesta. Controlla le modifiche prima di rispondere.",
@@ -102,7 +100,6 @@
  "添付は{count}ファイルまでです。": "Puoi allegare fino a {count} file.",
  "{name}を外す": "Rimuovi {name}",
  "{name}を拡大": "Ingrandisci {name}",
- "「{name}」の接続を外します。この端末のAIはApproval Boxを使えなくなります。": "Disconnettere «{name}»? I client IA su questo dispositivo non potranno più usare Approval Box.",
  "{count}件消しました。": "Richieste eliminate: {count}.",
  "テストしたいAIに次のように伝えてください。": "Chiedi all’IA che vuoi provare:",
  "Approval Boxのsetup_testを実行して": "Esegui setup_test di Approval Box",
@@ -227,5 +224,10 @@
  "秘密入力": "Inserimento del segreto",
  "期限が切れました。接続するアプリで、もう一度接続してください。": "La richiesta è scaduta. Collega di nuovo dall'app che stai collegando.",
  "この接続の要求は正しくないため、進められません。接続するアプリで、もう一度接続してください。": "Questa richiesta di collegamento non è valida e non può proseguire. Collega di nuovo dall'app che stai collegando.",
- "このコンピュータのアプリへ戻ります。自分で接続を始めた覚えがなければ、許可しないでください。": "Si tornerà a un'app su questo computer. Se non hai avviato tu questo collegamento, non consentirlo."
+ "このコンピュータのアプリへ戻ります。自分で接続を始めた覚えがなければ、許可しないでください。": "Si tornerà a un'app su questo computer. Se non hai avviato tu questo collegamento, non consentirlo.",
+ "Approval Box アプリの「{tab}」で、この QR コードを読むか、コードを入力してください。": "Nell'app Approval Box apri «{tab}» e scansiona questo codice QR o inserisci il codice.",
+ "接続の開始が多すぎます。少し待ってから、接続するアプリでもう一度接続してください。": "Troppi tentativi di collegamento. Attendi un momento, poi collega di nuovo dall'app che stai collegando.",
+ "つなぎました。接続するアプリや端末で続きを確認してください。": "Collegato. Continua nell'app o sul dispositivo che stai collegando.",
+ "自分で接続を始めた覚えがなければ「心当たりがない」を押してください。": "Se non hai avviato tu questo collegamento, premi «Non riconosco questo dispositivo».",
+ "「{name}」の接続を外します。この接続ではApproval Boxを使えなくなります。": "Scollegare {name}? Approval Box non sarà più disponibile tramite questo collegamento."
 }

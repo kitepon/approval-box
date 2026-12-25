@@ -50,11 +50,9 @@
  "閉じる": "Stäng",
  "コピーしてください": "Kopiera den här texten",
  "接続テスト": "Testa anslutningen",
- "追加しました。PCの画面でセットアップが続きます。": "Enheten har lagts till. Fortsätt konfigurationen på datorn.",
  "断りました。この端末は追加されません。": "Begäran avvisades. Enheten läggs inte till.",
  "端末名": "Enhetsnamn",
  "使うAI": "AI-klienter",
- "自分で approval-box の setup を実行した覚えがなければ「心当たりがない」を押してください。": "Om du inte själv har kört approval-box setup väljer du Jag känner inte igen enheten.",
  "心当たりがない": "Jag känner inte igen enheten",
  "AIがこの申請を取り下げました。": "AI:n har dragit tillbaka den här förfrågan.",
  "AIが内容を直しました。内容を確かめてから答えてください。": "AI:n har uppdaterat förfrågan. Granska ändringarna innan du svarar.",
@@ -102,7 +100,6 @@
  "添付は{count}ファイルまでです。": "Du kan bifoga högst {count} filer.",
  "{name}を外す": "Ta bort {name}",
  "{name}を拡大": "Förstora {name}",
- "「{name}」の接続を外します。この端末のAIはApproval Boxを使えなくなります。": "Koppla från {name}? AI-klienter på enheten kan då inte längre använda Approval Box.",
  "{count}件消しました。": "Borttagna förfrågningar: {count}.",
  "テストしたいAIに次のように伝えてください。": "Säg så här till den AI du vill testa:",
  "Approval Boxのsetup_testを実行して": "Kör Approval Box setup_test",
@@ -227,5 +224,10 @@
  "秘密入力": "Inmatning av hemlig uppgift",
  "期限が切れました。接続するアプリで、もう一度接続してください。": "Begäran har gått ut. Anslut igen från appen som du ansluter.",
  "この接続の要求は正しくないため、進められません。接続するアプリで、もう一度接続してください。": "Den här anslutningsbegäran är ogiltig och kan inte fortsätta. Anslut igen från appen som du ansluter.",
- "このコンピュータのアプリへ戻ります。自分で接続を始めた覚えがなければ、許可しないでください。": "Du skickas tillbaka till en app på den här datorn. Om du inte själv startade anslutningen ska du inte tillåta den."
+ "このコンピュータのアプリへ戻ります。自分で接続を始めた覚えがなければ、許可しないでください。": "Du skickas tillbaka till en app på den här datorn. Om du inte själv startade anslutningen ska du inte tillåta den.",
+ "Approval Box アプリの「{tab}」で、この QR コードを読むか、コードを入力してください。": "Öppna ”{tab}” i Approval Box-appen och skanna den här QR-koden eller ange koden.",
+ "接続の開始が多すぎます。少し待ってから、接続するアプリでもう一度接続してください。": "För många anslutningsförsök. Vänta en stund och anslut sedan igen från appen som du ansluter.",
+ "つなぎました。接続するアプリや端末で続きを確認してください。": "Ansluten. Fortsätt i appen eller på enheten som du ansluter.",
+ "自分で接続を始めた覚えがなければ「心当たりがない」を押してください。": "Om du inte själv startade anslutningen trycker du på ”Jag känner inte igen enheten”.",
+ "「{name}」の接続を外します。この接続ではApproval Boxを使えなくなります。": "Koppla från {name}? Approval Box blir inte längre tillgängligt via den här anslutningen."
 }

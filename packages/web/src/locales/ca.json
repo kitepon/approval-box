@@ -50,11 +50,9 @@
  "閉じる": "Tanca",
  "コピーしてください": "Copia aquest text",
  "接続テスト": "Prova la connexió",
- "追加しました。PCの画面でセットアップが続きます。": "Dispositiu afegit. Continua la configuració a l'ordinador.",
  "断りました。この端末は追加されません。": "Sol·licitud rebutjada. Aquest dispositiu no s'afegirà.",
  "端末名": "Nom del dispositiu",
  "使うAI": "Clients d'IA",
- "自分で approval-box の setup を実行した覚えがなければ「心当たりがない」を押してください。": "Si no has executat approval-box setup, tria No reconec aquest dispositiu.",
  "心当たりがない": "No reconec aquest dispositiu",
  "AIがこの申請を取り下げました。": "La IA ha cancel·lat aquesta sol·licitud.",
  "AIが内容を直しました。内容を確かめてから答えてください。": "La IA ha actualitzat aquesta sol·licitud. Revisa els canvis abans de respondre.",
@@ -102,7 +100,6 @@
  "添付は{count}ファイルまでです。": "Pots adjuntar fins a {count} fitxers.",
  "{name}を外す": "Treu {name}",
  "{name}を拡大": "Amplia {name}",
- "「{name}」の接続を外します。この端末のAIはApproval Boxを使えなくなります。": "Vols desconnectar {name}? Els clients d'IA d'aquest dispositiu ja no podran fer servir Approval Box.",
  "{count}件消しました。": "Sol·licituds suprimides: {count}.",
  "テストしたいAIに次のように伝えてください。": "Demana-ho a la IA que vulguis provar:",
  "Approval Boxのsetup_testを実行して": "Executa setup_test d'Approval Box",
@@ -227,5 +224,10 @@
  "秘密入力": "Introducció de dada secreta",
  "期限が切れました。接続するアプリで、もう一度接続してください。": "La sol·licitud ha caducat. Torneu a connectar des de l'aplicació que voleu connectar.",
  "この接続の要求は正しくないため、進められません。接続するアプリで、もう一度接続してください。": "Aquesta sol·licitud de connexió no és vàlida i no es pot continuar. Torneu a connectar des de l'aplicació que voleu connectar.",
- "このコンピュータのアプリへ戻ります。自分で接続を始めた覚えがなければ、許可しないでください。": "Es tornarà a una aplicació d'aquest ordinador. Si no heu iniciat vosaltres aquesta connexió, no la permeteu."
+ "このコンピュータのアプリへ戻ります。自分で接続を始めた覚えがなければ、許可しないでください。": "Es tornarà a una aplicació d'aquest ordinador. Si no heu iniciat vosaltres aquesta connexió, no la permeteu.",
+ "Approval Box アプリの「{tab}」で、この QR コードを読むか、コードを入力してください。": "A l'aplicació Approval Box, obriu «{tab}» i escanegeu aquest codi QR o introduïu el codi.",
+ "接続の開始が多すぎます。少し待ってから、接続するアプリでもう一度接続してください。": "Massa intents de connexió. Espereu un moment i torneu a connectar des de l'aplicació que voleu connectar.",
+ "つなぎました。接続するアプリや端末で続きを確認してください。": "Connectat. Continueu a l'aplicació o el dispositiu que esteu connectant.",
+ "自分で接続を始めた覚えがなければ「心当たりがない」を押してください。": "Si no heu iniciat vosaltres aquesta connexió, premeu «No reconec aquest dispositiu».",
+ "「{name}」の接続を外します。この接続ではApproval Boxを使えなくなります。": "Voleu desconnectar {name}? Approval Box ja no estarà disponible mitjançant aquesta connexió."
 }

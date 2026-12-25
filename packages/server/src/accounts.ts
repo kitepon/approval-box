@@ -341,9 +341,9 @@ export class Accounts {
     const code = normalizePairingCode(codeInput);
     if (!code) throw new ApiError("validation_failed", "コードは英字と数字の8文字です。");
     const row = get<PairingRow>(this.db, "select * from pairings where code = ?", code);
-    if (!row || row.status !== "waiting" || row.expires_at < now()) throw new ApiError("not_found", "そのコードは見つからないか、期限が切れています。PCで npx -y approval-box@latest setup をやり直してください。");
+    if (!row || row.status !== "waiting" || row.expires_at < now()) throw new ApiError("not_found", "そのコードは見つからないか、期限が切れています。接続するアプリや端末で、もう一度やり直してください。");
     return {
-      pairing_id: row.id, device_name: row.device_name, ...(row.os ? { os: row.os } : {}), clients: JSON.parse(row.clients) as string[], expires_at: row.expires_at,
+      pairing_id: row.id, device_name: row.device_name, os: row.os ?? "", clients: JSON.parse(row.clients) as string[], expires_at: row.expires_at,
       // 登録クライアントの接続。承認すると、そのクライアントに読み書きの一部を許す（claimに confirm_client が要る）。
       ...(row.client ? { client: row.client, client_name: CLIENTS[row.client] ?? row.client } : {}),
     };
@@ -351,7 +351,7 @@ export class Accounts {
 
   async claimPairing(userId: string, id: string, confirmClient?: string) {
     const peek = get<PairingRow>(this.db, "select * from pairings where id = ?", id);
-    if (!peek || peek.status !== "waiting" || peek.expires_at < now()) throw new ApiError("not_found", "このペアリングは期限が切れています。PCで npx -y approval-box@latest setup をやり直してください。");
+    if (!peek || peek.status !== "waiting" || peek.expires_at < now()) throw new ApiError("not_found", "この接続は期限が切れています。接続するアプリや端末で、もう一度やり直してください。");
     if (peek.client) {
       if (confirmClient !== peek.client) throw new ApiError("conflict", "この接続は、許す内容を表示できる新しい版の画面から承認してください。");
       const session = secret("kss");
@@ -360,7 +360,7 @@ export class Accounts {
       const sealedLabel = await vaultOf(this.db).seal(userId, `sess|${tokenHash}|label`, peek.client);
       return tx(this.db, () => {
         const row = get<PairingRow>(this.db, "select * from pairings where id = ?", id);
-        if (!row || row.status !== "waiting" || row.expires_at < now()) throw new ApiError("not_found", "このペアリングは期限が切れています。PCで npx -y approval-box@latest setup をやり直してください。");
+        if (!row || row.status !== "waiting" || row.expires_at < now()) throw new ApiError("not_found", "この接続は期限が切れています。接続するアプリや端末で、もう一度やり直してください。");
         run(this.db, "insert into sessions (token_hash, user_id, label, created_at, expires_at, id, client, sealed_set) values (?, ?, ?, ?, ?, ?, ?, ?)", tokenHash, userId, sealedLabel, now(), expires, uuid(), row.client, userId);
         run(this.db, "update pairings set status = 'claimed', user_id = ?, token = ? where id = ?", userId, session, id);
         this.events.publish(userId, "setup.updated", {});
@@ -377,7 +377,7 @@ export class Accounts {
     ]);
     return tx(this.db, () => {
       const row = get<PairingRow>(this.db, "select * from pairings where id = ?", id);
-      if (!row || row.status !== "waiting" || row.expires_at < now()) throw new ApiError("not_found", "このペアリングは期限が切れています。PCで npx -y approval-box@latest setup をやり直してください。");
+      if (!row || row.status !== "waiting" || row.expires_at < now()) throw new ApiError("not_found", "この接続は期限が切れています。接続するアプリや端末で、もう一度やり直してください。");
       // A remote MCP client (oauth.ts) gets no connection token: it exchanges its code, within the window that starts now.
       const oauth = !!get(this.db, "select 1 from oauth_requests where pairing_id = ?", id);
       run(this.db, "insert into connections (id, user_id, kind, label, os, clients, token_hash, created_at, sealed_set) values (?, ?, 'device', ?, ?, ?, ?, ?, ?)",

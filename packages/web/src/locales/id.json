@@ -50,11 +50,9 @@
  "閉じる": "Tutup",
  "コピーしてください": "Salin teks ini",
  "接続テスト": "Uji koneksi",
- "追加しました。PCの画面でセットアップが続きます。": "Perangkat ditambahkan. Lanjutkan penyiapan di komputer Anda.",
  "断りました。この端末は追加されません。": "Permintaan ditolak. Perangkat ini tidak akan ditambahkan.",
  "端末名": "Nama perangkat",
  "使うAI": "Klien AI",
- "自分で approval-box の setup を実行した覚えがなければ「心当たりがない」を押してください。": "Jika Anda tidak menjalankan setup approval-box sendiri, pilih Saya tidak mengenali perangkat ini.",
  "心当たりがない": "Saya tidak mengenali perangkat ini",
  "AIがこの申請を取り下げました。": "AI membatalkan permintaan ini.",
  "AIが内容を直しました。内容を確かめてから答えてください。": "AI memperbarui permintaan ini. Tinjau perubahannya sebelum menjawab.",
@@ -102,7 +100,6 @@
  "添付は{count}ファイルまでです。": "Anda dapat melampirkan maksimal {count} file.",
  "{name}を外す": "Hapus {name}",
  "{name}を拡大": "Perbesar {name}",
- "「{name}」の接続を外します。この端末のAIはApproval Boxを使えなくなります。": "Putuskan koneksi {name}? Klien AI di perangkat ini tidak akan dapat menggunakan Approval Box lagi.",
  "{count}件消しました。": "Permintaan dihapus: {count}.",
  "テストしたいAIに次のように伝えてください。": "Katakan kepada AI yang ingin Anda uji:",
  "Approval Boxのsetup_testを実行して": "Jalankan setup_test Approval Box",
@@ -227,5 +224,10 @@
  "秘密入力": "Pengisian rahasia",
  "期限が切れました。接続するアプリで、もう一度接続してください。": "Permintaan sudah kedaluwarsa. Hubungkan lagi dari aplikasi yang Anda hubungkan.",
  "この接続の要求は正しくないため、進められません。接続するアプリで、もう一度接続してください。": "Permintaan koneksi ini tidak valid sehingga tidak dapat dilanjutkan. Hubungkan lagi dari aplikasi yang Anda hubungkan.",
- "このコンピュータのアプリへ戻ります。自分で接続を始めた覚えがなければ、許可しないでください。": "Ini akan kembali ke aplikasi di komputer ini. Jika Anda tidak memulai koneksi ini sendiri, jangan izinkan."
+ "このコンピュータのアプリへ戻ります。自分で接続を始めた覚えがなければ、許可しないでください。": "Ini akan kembali ke aplikasi di komputer ini. Jika Anda tidak memulai koneksi ini sendiri, jangan izinkan.",
+ "Approval Box アプリの「{tab}」で、この QR コードを読むか、コードを入力してください。": "Di aplikasi Approval Box, buka “{tab}” lalu pindai kode QR ini atau masukkan kodenya.",
+ "接続の開始が多すぎます。少し待ってから、接続するアプリでもう一度接続してください。": "Terlalu banyak percobaan koneksi. Tunggu sebentar, lalu hubungkan lagi dari aplikasi yang Anda hubungkan.",
+ "つなぎました。接続するアプリや端末で続きを確認してください。": "Terhubung. Lanjutkan di aplikasi atau perangkat yang Anda hubungkan.",
+ "自分で接続を始めた覚えがなければ「心当たりがない」を押してください。": "Jika Anda tidak memulai koneksi ini sendiri, tekan “Saya tidak mengenali perangkat ini”.",
+ "「{name}」の接続を外します。この接続ではApproval Boxを使えなくなります。": "Putuskan {name}? Approval Box tidak akan lagi tersedia melalui koneksi ini."
 }

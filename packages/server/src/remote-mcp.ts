@@ -240,7 +240,7 @@ export function remoteMcpHandler(accounts: Accounts, decisions: Decisions, oauth
     const header = c.req.header("authorization");
     const token = header?.startsWith("Bearer ") ? header.slice(7).trim() : undefined;
     const conn = token ? (await oauth.connectionByAccessToken(token)) ?? (await accounts.legacyMcpConnection(token)) : undefined;
-    if (!conn) return c.json(new ApiError("unauthorized", "この接続は使えません。AIの側でつなぎ直してください。").body(), 401, { "www-authenticate": oauth.challenge(!!token) });
+    if (!conn) return c.json(new ApiError("unauthorized", "この接続は使えません。接続するアプリで、もう一度接続してください。").body(), 401, { "www-authenticate": oauth.challenge(!!token) });
     const server = buildServer(conn, accounts, decisions, options.callBridgeConnections?.has(conn.id) ?? false, options.attachments);
     const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true, maxRequestBodySize: 32 * 1024 * 1024 });
     await server.connect(transport);

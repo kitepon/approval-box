@@ -1,4 +1,4 @@
-# Approval Box API（アプリ・Web版向け） v0.57
+# Approval Box API（アプリ・Web版向け） v0.58
 
 2026-12-24（オーナー裁定）: 提供は公式サーバーだけ。旧いログインと購入照合のコードを消した（入口は 410 `gone` のまま）。`setup_not_verified` と Web Push の端末登録は無くなった。
 
@@ -49,7 +49,7 @@ v0.53（開発候補）: login-billing 0.29.3 の契約 1.66 §11.13 に沿い�
 
 v0.37（2026-10-30）: AI向けの一覧・申請前確認・重複候補は要約だけを返す。回答本文・背景・選択肢・添付・取消理由を含めない。回答は明示的な `get_decision` または既存の回答配送で受け取る。利用者向けAPIと保存内容は変更しない。
 
-AIの認証・認可は接続トークン単位。同じトークンを共有するAIは同じ権限を持つ。`requester` / `requester_name` は表示用の自己申告であり、`channel_id` は配送先で、どちらも別の認証主体を作らない。AIごとのアクセス分離には別の接続トークンが必要。
+AIの認証・認可は接続単位（コネクタは接続トークン、リモートMCPはOAuthで作った接続）。同じ接続を共有するAIは同じ権限を持つ。`requester` / `requester_name` は表示用の自己申告であり、`channel_id` は配送先で、どちらも別の認証主体を作らない。AIごとのアクセス分離には別の接続が必要。
 
 `GET /connector/v1/decisions`、リモートMCP `list_my_decisions`、`confirm_required.decisions` と `duplicate_suspected.existing` は同じ接続の要約一覧。項目は `decision_id,title,status,version,session_label,requester?,this_session,has_answer,delivery?,test?,created_at,updated_at`。`channel_id` があっても一覧の認可範囲は変わらず、`this_session` の表示だけに使う。回答済みの要約は `has_answer: true` とし、本文は `get_decision` / `GET /connector/v1/decisions/:id` で明示取得する。既存クライアントも同じ一覧APIから本文を受け取らなくなる。
 
@@ -302,7 +302,7 @@ setup: {
 |---|---|---|---|
 | POST | `/pairing` | コネクタ（認証なし） | `{ device_name, os, clients: string[] }` → `{ pairing_id, code: "ABCD-EFGH", qr_url, poll_secret, expires_at }`（7日で失効。利用者が不在でも、戻った時に受けられる長さ） |
 | GET | `/pairing/{pairing_id}` | コネクタ | `X-Poll-Secret` 付き。結ばれるまで待つ（長いポーリング、最大30秒で返る）。結ばれたら `{ status: "claimed", token }` を1回だけ返す |
-| GET | `/pairing/lookup?code=ABCD-EFGH` | アプリ | 確認画面用 `{ pairing_id, device_name, os, clients, expires_at }` |
+| GET | `/pairing/lookup?code=ABCD-EFGH` | アプリ | 確認画面用 `{ pairing_id, device_name, os, clients, expires_at }`。`os` は常に文字列（分からなければ空文字） |
 | POST | `/pairing/{pairing_id}/claim` | アプリ | 利用者が「この端末を追加」を押した時。自分のアカウントに結ぶ → `{ connection_id }`。登録クライアントの接続（lookupに `client` が付く）は `{ confirm_client }` が要り、無ければ409 `conflict`。応答は `{ client }`（v0.38） |
 | POST | `/pairing/{pairing_id}/reject` | アプリ | 「心当たりがない」を押した時 |
 
@@ -386,6 +386,7 @@ message は利用者にそのまま見せてよい日本語の文。
 
 ## 変更履歴
 
+- v0.58 2026-12-25 リモートMCP（`POST /mcp`）を OAuth 2.1 にした（SEC-319、「Remote MCP authorization」の節）。この版より後に作る接続トークンは `/mcp` で使えない（前からある接続は使える。`/connector/v1` は変わらない）。`GET /pairing/lookup` の `os` は常に文字列。`GET /oauth/authorize` の回数超過はJSONの429でなく `/oauth/wait#error=rate_limited` へ303。知らない `/oauth/requests/*` はJSONの404。
 - v0.52 2026-11-28 `POST /keys/admit`・`POST /keys/me` を置いた（サーバーの鍵穴は login-billing 0.28.1、データの移しなし）。Web版は子の端末（署名つきの要求、ブラウザの履歴と添付の写し、その後に stored）。CORS は無し（同じorigin）。d01: `content_removed` の知らせに `delivery`。署名つきの要求と `/keys/*` の429に `Retry-After: 60`。
 - v0.51 2026-11-28 封をした中身と、決まった申請の中身の削除（e02）: `POST /decisions/{id}/stored`、印（`content_removed`）、`change: "content_removed"`、503 `store_unavailable`。AI側（`/connector/v1`・MCP）の決まって消えた申請は `content_removed: true` と `message` を返し、`answer`・`answer_text` は無い。保存した冪等キーの応答は1日で消える。
 

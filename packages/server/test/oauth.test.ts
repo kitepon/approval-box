@@ -220,6 +220,51 @@ test("request states: denied by parent, cancelled by page, expired, wrong secret
   assert.equal((await ctx.exchange(second)).status, 200);
 });
 
+test("exchange is refused once the ten minutes have passed, even with a code still in date", async () => {
+  const ctx = await setup();
+  const request = await ctx.open();
+  await ctx.approve((await request.read()).code);
+  const code = new URL((await request.read()).redirect).searchParams.get("code")!;
+  run(ctx.db, "update oauth_requests set expires_at = '2000-01-01T00:00:00.000Z' where id = ?", request.id);
+  assert.equal((await ctx.exchange(code)).json.error, "invalid_grant");
+});
+
+test("an OAuth approval keeps no connection token anywhere (nothing for a backup or a log to carry)", async () => {
+  const ctx = await setup();
+  const { connection_id } = await ctx.connect();
+  assert.equal(get<{ token_hash: string | null }>(ctx.db, "select token_hash from connections where id = ?", connection_id)!.token_hash, null);
+  assert.deepEqual(all(ctx.db, "select token from pairings where token is not null"), []);
+});
+
+test("pairing lookup: os is always a string (the native apps require it), for OAuth, registered clients and a connector without os", async () => {
+  const ctx = await setup();
+  const oauth = (await (await ctx.open()).read()).code;
+  const bellteam = ctx.accounts.startPairing("BellTeam", null, [], ISSUER, "bellteam").code;
+  const connector = (await (await ctx.app.request("/connector/v1/pairing", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ device_name: "pc", clients: ["codex"] }) })).json() as { code: string }).code;
+  for (const code of [oauth, bellteam, connector]) {
+    const res = await ctx.app.request(`/v1/pairing/lookup?code=${code}`, { headers: { authorization: `Bearer ${ctx.session}` } });
+    assert.equal(res.status, 200);
+    const body = await res.json() as Record<string, unknown>;
+    assert.equal(body.os, "");
+    for (const key of ["pairing_id", "device_name", "expires_at"]) assert.equal(typeof body[key], "string", key);
+    assert.ok(Array.isArray(body.clients));
+  }
+});
+
+test("too many authorizations show the wait page's notice; an unknown /oauth/requests path is JSON, never the web page", async () => {
+  const ctx = await setup();
+  for (let i = 0; i < 30; i++) assert.equal((await ctx.authorize()).status, 303);
+  const limited = await ctx.authorize();
+  assert.equal(limited.status, 303);
+  assert.equal(limited.headers.get("location"), `${ISSUER}/oauth/wait#error=rate_limited`);
+  const app = createApp({ db: ctx.db, accounts: ctx.accounts, decisions: ctx.decisions, events: ctx.events, publicUrl: ISSUER, oauth: ctx.oauth }, { staticHandler: (c) => c.html("<html></html>") });
+  for (const path of ["/oauth/requests/", "/oauth/requests/x/y"]) {
+    const res = await app.request(path);
+    assert.equal(res.status, 404, path);
+    assert.match(res.headers.get("content-type")!, /application\/json/, path);
+  }
+});
+
 test("the same code twice revokes the grant and the connection", async () => {
   const ctx = await setup();
   const { code, connection_id, access_token } = await ctx.connect();
@@ -286,8 +331,10 @@ test("a connection kept for an undecided request still loses its OAuth access on
   const ctx = await setup();
   const { access_token, connection_id } = await ctx.connect();
   run(ctx.db, "insert into decisions (id, user_id, connection_id, status, title, context, options, urgency, session_label, client, resume_phrase, created_at, updated_at, version, norm_title, via) values ('K-X', ?, ?, 'pending', 't', 'c', '[]', 'normal', 's', 'other', 'r', 'x', 'x', 1, 't', 'remote')", ctx.userId, connection_id);
+  assert.equal(all(ctx.db, "select * from oauth_requests").length, 1);
   ctx.accounts.revokeConnection(ctx.userId, connection_id);
   assert.ok(get(ctx.db, "select 1 from connections where id = ?", connection_id));
+  assert.equal(all(ctx.db, "select * from oauth_requests").length, 0);
   assert.equal(all(ctx.db, "select * from oauth_grants").length, 0);
   assert.equal((await ctx.mcp(access_token)).status, 401);
 });
