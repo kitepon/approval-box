@@ -10,23 +10,22 @@ on:
 
 permissions:
   contents: read
-  id-token: write
 
 concurrency:
   group: publish-connector
   cancel-in-progress: false
 
 jobs:
-  publish:
+  # 依存の取得とスクリプトの実行は、公開の権限（id-token）を持たないこのジョブだけで行う。
+  build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
-          registry-url: https://registry.npmjs.org
-      # Trusted Publishing は npm 11.5.1 以上が要る
-      - run: npm install -g npm@latest
       - run: npm ci
       - name: タグと package.json の版が同じか確かめる
         run: |
@@ -39,8 +38,38 @@ jobs:
       - run: npm run build -w packages/connector
       - run: npm test -w packages/connector
       - run: npm run test:bundle -w packages/connector
+      - name: 公開する tarball と sha256 を作る
+        run: |
+          mkdir package
+          npm pack -w packages/connector --pack-destination "$PWD/package"
+          cd package && sha256sum *.tgz > SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: connector-package
+          path: package/
+          if-no-files-found: error
+
+  # 検査済みの tarball を公開するだけ。リポジトリは取得せず、npm ci もパッケージのスクリプトも実行しない。
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      # Trusted Publishing は npm 11.5.1 以上が要る。版は固定する（Dockerfile と同じ）。
+      - run: npm install -g --ignore-scripts npm@11.21.3
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: connector-package
+          path: package
       # 試し版（0.2.0-pc.1 のように - の付く版）は next に出す。latest の利用者には届かない。
       - run: |
-          version=$(node -p "require('./package.json').version")
-          case "$version" in *-*) npm publish --access public --tag next ;; *) npm publish --access public ;; esac
-        working-directory: packages/connector
+          sha256sum -c SHA256SUMS
+          case "$GITHUB_REF_NAME" in connector-v*-*) tag=next ;; *) tag=latest ;; esac
+          npm publish ./*.tgz --provenance --access public --tag "$tag" --ignore-scripts
+        working-directory: package
