@@ -224,5 +224,8 @@
  "送信": "Küldés",
  "秘密情報を送信しました（内容は保存していません）": "Titkos adat elküldve (az értéket nem tároljuk)",
  "秘密入力をキャンセルしました": "A titkos adat bevitele megszakítva",
- "秘密入力": "Titkos adat bevitele"
+ "秘密入力": "Titkos adat bevitele",
+ "期限が切れました。接続するアプリで、もう一度接続してください。": "A kérés lejárt. Csatlakozzon újra abból az alkalmazásból, amelyet csatlakoztat.",
+ "この接続の要求は正しくないため、進められません。接続するアプリで、もう一度接続してください。": "Ez a csatlakozási kérés érvénytelen, ezért nem folytatható. Csatlakozzon újra abból az alkalmazásból, amelyet csatlakoztat.",
+ "このコンピュータのアプリへ戻ります。自分で接続を始めた覚えがなければ、許可しないでください。": "Visszatér egy ezen a számítógépen futó alkalmazáshoz. Ha nem Ön indította ezt a csatlakozást, ne engedélyezze."
 }

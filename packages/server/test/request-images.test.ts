@@ -66,6 +66,7 @@ test('申請画像: 形式/単体/合計/件数制限、rollbackで通知無し'
 });
 test('申請画像: remote MCP schemaとbase64 uploadから正規request/get',async()=>{
  const c=await setup();const client=new Client({name:'image-test',version:'1'});try{
+ c.db.exec("update connections set mcp_legacy = 1"); // a connection made before OAuth
  const transport=new StreamableHTTPClientTransport(new URL('https://example.test/mcp'),{requestInit:{headers:{authorization:`Bearer ${c.token}`}},fetch:async(input,init)=>c.app.request(new Request(input as string,init))});await client.connect(transport);
  const listed=await client.listTools();assert.ok(listed.tools.some(t=>t.name==='upload_request_image'));assert.ok(listed.tools.find(t=>t.name==='request_decision')?.inputSchema.properties?.request_attachment_ids);
  assert.ok(listed.tools.find(t=>t.name==='request_decision')?.inputSchema.required?.includes('context'),'createSchema requires context');

@@ -224,5 +224,8 @@
  "送信": "Gửi",
  "秘密情報を送信しました（内容は保存していません）": "Đã gửi thông tin bí mật (giá trị không được lưu)",
  "秘密入力をキャンセルしました": "Đã hủy nhập thông tin bí mật",
- "秘密入力": "Nhập thông tin bí mật"
+ "秘密入力": "Nhập thông tin bí mật",
+ "期限が切れました。接続するアプリで、もう一度接続してください。": "Yêu cầu đã hết hạn. Hãy kết nối lại từ ứng dụng bạn đang kết nối.",
+ "この接続の要求は正しくないため、進められません。接続するアプリで、もう一度接続してください。": "Yêu cầu kết nối này không hợp lệ nên không thể tiếp tục. Hãy kết nối lại từ ứng dụng bạn đang kết nối.",
+ "このコンピュータのアプリへ戻ります。自分で接続を始めた覚えがなければ、許可しないでください。": "Sẽ quay lại một ứng dụng trên máy tính này. Nếu bạn không tự bắt đầu kết nối này, đừng cho phép."
 }

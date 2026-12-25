@@ -33,6 +33,7 @@ async function setup() {
 }
 
 async function mcpClient(ctx: Awaited<ReturnType<typeof setup>>, token: string) {
+  ctx.db.exec("update connections set mcp_legacy = 1"); // a connection made before OAuth
   const client = new Client({ name: "test", version: "1" });
   const transport = new StreamableHTTPClientTransport(new URL("https://kb.test/mcp"), {
     requestInit: { headers: { authorization: `Bearer ${token}` } },

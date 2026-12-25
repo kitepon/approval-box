@@ -224,5 +224,8 @@
  "送信": "Send",
  "秘密情報を送信しました（内容は保存していません）": "Den hemmelige opplysningen er sendt (verdien lagres ikke)",
  "秘密入力をキャンセルしました": "Innskrivingen av den hemmelige opplysningen ble avbrutt",
- "秘密入力": "Innskriving av hemmelig opplysning"
+ "秘密入力": "Innskriving av hemmelig opplysning",
+ "期限が切れました。接続するアプリで、もう一度接続してください。": "Forespørselen har utløpt. Koble til på nytt fra appen du kobler til.",
+ "この接続の要求は正しくないため、進められません。接続するアプリで、もう一度接続してください。": "Denne tilkoblingsforespørselen er ikke gyldig og kan ikke fortsette. Koble til på nytt fra appen du kobler til.",
+ "このコンピュータのアプリへ戻ります。自分で接続を始めた覚えがなければ、許可しないでください。": "Du sendes tilbake til en app på denne datamaskinen. Hvis du ikke startet denne tilkoblingen selv, må du ikke tillate den."
 }

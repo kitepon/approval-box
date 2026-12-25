@@ -224,5 +224,8 @@
  "送信": "Odoslať",
  "秘密情報を送信しました（内容は保存していません）": "Tajný údaj bol odoslaný (hodnota sa neukladá)",
  "秘密入力をキャンセルしました": "Zadávanie tajného údaja bolo zrušené",
- "秘密入力": "Zadanie tajného údaja"
+ "秘密入力": "Zadanie tajného údaja",
+ "期限が切れました。接続するアプリで、もう一度接続してください。": "Platnosť žiadosti vypršala. Pripojte sa znova z aplikácie, ktorú pripájate.",
+ "この接続の要求は正しくないため、進められません。接続するアプリで、もう一度接続してください。": "Táto žiadosť o pripojenie nie je platná a nemožno pokračovať. Pripojte sa znova z aplikácie, ktorú pripájate.",
+ "このコンピュータのアプリへ戻ります。自分で接続を始めた覚えがなければ、許可しないでください。": "Dôjde k návratu do aplikácie v tomto počítači. Ak ste toto pripojenie nezačali sami, nepovoľujte ho."
 }

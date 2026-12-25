@@ -224,5 +224,8 @@
  "送信": "Lähetä",
  "秘密情報を送信しました（内容は保存していません）": "Salainen tieto lähetetty (arvoa ei tallenneta)",
  "秘密入力をキャンセルしました": "Salaisen tiedon syöttö peruttiin",
- "秘密入力": "Salaisen tiedon syöttö"
+ "秘密入力": "Salaisen tiedon syöttö",
+ "期限が切れました。接続するアプリで、もう一度接続してください。": "Pyyntö on vanhentunut. Yhdistä uudelleen sovelluksesta, jota olet yhdistämässä.",
+ "この接続の要求は正しくないため、進められません。接続するアプリで、もう一度接続してください。": "Tämä yhteyspyyntö ei ole kelvollinen, joten sitä ei voi jatkaa. Yhdistä uudelleen sovelluksesta, jota olet yhdistämässä.",
+ "このコンピュータのアプリへ戻ります。自分で接続を始めた覚えがなければ、許可しないでください。": "Palataan tämän tietokoneen sovellukseen. Jos et aloittanut tätä yhteyttä itse, älä salli sitä."
 }

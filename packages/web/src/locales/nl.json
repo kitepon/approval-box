@@ -224,5 +224,8 @@
  "送信": "Versturen",
  "秘密情報を送信しました（内容は保存していません）": "Geheim verstuurd (de waarde wordt niet opgeslagen)",
  "秘密入力をキャンセルしました": "Het invoeren van het geheim is geannuleerd",
- "秘密入力": "Geheim invoeren"
+ "秘密入力": "Geheim invoeren",
+ "期限が切れました。接続するアプリで、もう一度接続してください。": "Het verzoek is verlopen. Maak opnieuw verbinding vanuit de app die je verbindt.",
+ "この接続の要求は正しくないため、進められません。接続するアプリで、もう一度接続してください。": "Dit verbindingsverzoek is ongeldig en kan niet doorgaan. Maak opnieuw verbinding vanuit de app die je verbindt.",
+ "このコンピュータのアプリへ戻ります。自分で接続を始めた覚えがなければ、許可しないでください。": "Je gaat terug naar een app op deze computer. Als je deze verbinding niet zelf hebt gestart, sta die dan niet toe."
 }

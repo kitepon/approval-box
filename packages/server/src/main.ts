@@ -16,6 +16,7 @@ import { sealExisting, vaultOf } from "./seal.ts";
 import { Decisions } from "./decisions.ts";
 import { EventHub } from "./events.ts";
 import { createApp } from "./http.ts";
+import { OAuth } from "./oauth.ts";
 import { CallBridgeDeliverer, callBridgeSender, readHeaderFile } from "./callbridge.ts";
 import { type PeerChannel, cloudflareTurn, createPeerChannel, peerChannelOffered } from "./pc.ts";
 import { parseAppLinks } from "./applinks.ts";
@@ -168,13 +169,15 @@ const diagnosticsAdminTokenSha256 = (env.DIAGNOSTICS_ADMIN_KEY_SHA256 ?? "").tri
 if (diagnosticsAdminTokenSha256 && !/^[0-9a-f]{64}$/.test(diagnosticsAdminTokenSha256)) console.error("approval-box-server: DIAGNOSTICS_ADMIN_KEY_SHA256 は16進64文字ではないので、管理の鍵の照合には使いません");
 // 停止の合図。開いたままの更新の知らせ（SSE）を正しく閉じてから終える。
 const shutdown = new AbortController();
-const app = createApp({ shutdown: shutdown.signal, diagnosticsAdminToken, ...(diagnosticsAdminTokenSha256 ? { diagnosticsAdminTokenSha256 } : {}), db, accounts, decisions, events, publicUrl, attachments, appleAudiences, googleAudiences, webLogin, remoteMcp: { attachments, ...(callBridgeConnections ? { callBridgeConnections } : {}) }, ...(peerChannel ? { peerChannel: peerChannel.part } : {}), appLinks: appLinks.links, ...(keyholes ? { keyholes } : {}) }, { staticHandler });
+const oauth = new OAuth(db, accounts, events, publicUrl);
+const app = createApp({ oauth, shutdown: shutdown.signal, diagnosticsAdminToken, ...(diagnosticsAdminTokenSha256 ? { diagnosticsAdminTokenSha256 } : {}), db, accounts, decisions, events, publicUrl, attachments, appleAudiences, googleAudiences, webLogin, remoteMcp: { attachments, ...(callBridgeConnections ? { callBridgeConnections } : {}) }, ...(peerChannel ? { peerChannel: peerChannel.part } : {}), appLinks: appLinks.links, ...(keyholes ? { keyholes } : {}) }, { staticHandler });
 
 setInterval(() => {
   new Diagnostics(db).prune();
   decisions.purgeExpired();
   decisions.pruneSecrets();
   attachments.gc();
+  oauth.sweep(); // before prunePairings, whose cascade removes old request rows
   accounts.prunePairings();
   keyholes?.store.sweep();
   // Retention: entries unused for 90 days, content and keyholes together (contract §11.7). Checked hourly with the other sweeps; the 90-day line moves by at most an hour.

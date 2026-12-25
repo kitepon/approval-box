@@ -224,5 +224,8 @@
  "送信": "Envoyer",
  "秘密情報を送信しました（内容は保存していません）": "Secret envoyé (la valeur n’est pas conservée)",
  "秘密入力をキャンセルしました": "L’entrée du secret a été annulée",
- "秘密入力": "Entrée d’un secret"
+ "秘密入力": "Entrée d’un secret",
+ "期限が切れました。接続するアプリで、もう一度接続してください。": "La demande est expirée. Reconnectez-vous à partir de l'application que vous connectez.",
+ "この接続の要求は正しくないため、進められません。接続するアプリで、もう一度接続してください。": "Cette demande de connexion n'est pas valide et ne peut pas continuer. Reconnectez-vous à partir de l'application que vous connectez.",
+ "このコンピュータのアプリへ戻ります。自分で接続を始めた覚えがなければ、許可しないでください。": "Vous allez revenir à une application de cet ordinateur. Si vous n'avez pas lancé cette connexion vous-même, ne l'autorisez pas."
 }

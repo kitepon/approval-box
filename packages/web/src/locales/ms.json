@@ -224,5 +224,8 @@
  "送信": "Hantar",
  "秘密情報を送信しました（内容は保存していません）": "Rahsia dihantar (nilainya tidak disimpan)",
  "秘密入力をキャンセルしました": "Kemasukan rahsia telah dibatalkan",
- "秘密入力": "Kemasukan rahsia"
+ "秘密入力": "Kemasukan rahsia",
+ "期限が切れました。接続するアプリで、もう一度接続してください。": "Permintaan telah tamat tempoh. Sambung semula daripada aplikasi yang anda sambungkan.",
+ "この接続の要求は正しくないため、進められません。接続するアプリで、もう一度接続してください。": "Permintaan sambungan ini tidak sah dan tidak boleh diteruskan. Sambung semula daripada aplikasi yang anda sambungkan.",
+ "このコンピュータのアプリへ戻ります。自分で接続を始めた覚えがなければ、許可しないでください。": "Ini akan kembali ke aplikasi pada komputer ini. Jika anda tidak memulakan sambungan ini sendiri, jangan benarkan."
 }

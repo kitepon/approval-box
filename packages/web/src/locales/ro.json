@@ -224,5 +224,8 @@
  "送信": "Trimite",
  "秘密情報を送信しました（内容は保存していません）": "Datele secrete au fost trimise (valoarea nu este stocată)",
  "秘密入力をキャンセルしました": "Introducerea datelor secrete a fost anulată",
- "秘密入力": "Introducere de date secrete"
+ "秘密入力": "Introducere de date secrete",
+ "期限が切れました。接続するアプリで、もう一度接続してください。": "Solicitarea a expirat. Conectați din nou din aplicația pe care o conectați.",
+ "この接続の要求は正しくないため、進められません。接続するアプリで、もう一度接続してください。": "Această solicitare de conectare nu este validă și nu poate continua. Conectați din nou din aplicația pe care o conectați.",
+ "このコンピュータのアプリへ戻ります。自分で接続を始めた覚えがなければ、許可しないでください。": "Veți reveni la o aplicație de pe acest computer. Dacă nu ați pornit dumneavoastră această conectare, nu o permiteți."
 }

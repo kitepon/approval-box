@@ -33,6 +33,7 @@ async function setup() {
   };
   const issued = await call("POST", "/v1/tokens", { token: session, body: { label: "f4-test" } });
   const token = issued.json.token as string;
+  db.exec("update connections set mcp_legacy = 1"); // a connection made before OAuth
   return { app, call, token };
 }
 

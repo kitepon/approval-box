@@ -224,5 +224,8 @@
  "送信": "Pošlji",
  "秘密情報を送信しました（内容は保存していません）": "Skrivni podatek je poslan (vrednost ni shranjena)",
  "秘密入力をキャンセルしました": "Vnos skrivnega podatka je preklican",
- "秘密入力": "Vnos skrivnega podatka"
+ "秘密入力": "Vnos skrivnega podatka",
+ "期限が切れました。接続するアプリで、もう一度接続してください。": "Zahteva je potekla. Znova se povežite iz aplikacije, ki jo povezujete.",
+ "この接続の要求は正しくないため、進められません。接続するアプリで、もう一度接続してください。": "Ta zahteva za povezavo ni veljavna in je ni mogoče nadaljevati. Znova se povežite iz aplikacije, ki jo povezujete.",
+ "このコンピュータのアプリへ戻ります。自分で接続を始めた覚えがなければ、許可しないでください。": "Vrnili se boste v aplikacijo v tem računalniku. Če te povezave niste začeli sami, je ne dovolite."
 }

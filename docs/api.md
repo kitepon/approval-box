@@ -91,7 +91,7 @@ v0.10: 製品名を Approval Box に決定（契約の中身は v0.9 と同じ�
 ## 認証
 
 - 端末（iPhone・iPad・Mac・Android・Linux・Web版）は、login-billing の端末の鍵で署名した要求を送る（下の「端末の鍵（keys）」）。
-- AI（コネクタ・リモートMCP）は接続トークン、BellTeam は client session を `Authorization: Bearer` で送る。
+- AI のコネクタは接続トークン、リモートMCPは OAuth の access token（下の「Remote MCP authorization」）、BellTeam は client session を `Authorization: Bearer` で送る。
 - `GET /auth/config`（認証不要）→ `{ google_client_id?, apple_services_id?, library_login }`。Web版のサインインボタン用。無いものはボタンを出さない。
 - 旧い個人識別子の入口（`/auth/apple`・`/auth/google`・`/auth/link`・ブラウザで始めるログイン）は 410 `gone` を返す。
 - 運用確認用の `admin session <既存user_id>` は、通常の新規登録・ログインの代わりに使わない。`admin create-user` は廃止済み。
@@ -254,9 +254,9 @@ Attachment {
 - 前面にいる時: 前面へ戻った時に一覧を取り直す。即時に反映したい場合は `/events` を張ってよい。
 - `/events`（SSE）: `event: decision.created | decision.updated | decision.deleted | setup.updated`、`data: { decision_id, version, change? }`。`Last-Event-ID` で再開できる。`Last-Event-ID` なしで張ると、直近60秒の分だけ流してから新しい知らせを流す（古い履歴は流さない。一覧は張る前に取る）。切れたら1秒から最大60秒まで間隔を延ばして張り直す。サーバーは25秒ごとに ping を送るので、長く何も届かない時も切れたとみなす（Web は72秒）。
 
-## Remote MCP authorization (OAuth 2.1) — design draft, not implemented
+## Remote MCP authorization (OAuth 2.1)
 
-The current behaviour of `POST /mcp` is a Bearer connection token. The audited target (SEC-319) is OAuth 2.1: protected-resource and authorization-server metadata, `/oauth/authorize`, `/oauth/token`, PKCE S256, `resource` binding, CIMD client registration; connection tokens issued after the cutoff stop working on `/mcp` (existing ones and `/connector/v1` are unaffected). Contract, diagrams and states: [architecture/remote-mcp-oauth.md](architecture/remote-mcp-oauth.md). `GET`/`DELETE /connections` keep their shape.
+`POST /mcp` takes an OAuth 2.1 access token (SEC-319). Connection tokens of connections that existed before this release keep working on `/mcp`; later ones do not (`/connector/v1` is unaffected). Endpoints: `/.well-known/oauth-protected-resource[/mcp]`, `/.well-known/oauth-authorization-server`, `GET /oauth/authorize`, `POST /oauth/token`, and `/oauth/requests/:id` for the wait page. PKCE `S256`, `resource` = `<server>/mcp`, CIMD client ids, public clients only; a used refresh token is accepted again for 60 s or while its successors are unused; only failed token calls are rate limited (30 a minute per source). A parent app approves through the existing pairing QR or code. `GET`/`DELETE /connections` keep their shape; an OAuth connection is a `device` entry. Contract, diagrams and states: [architecture/remote-mcp-oauth.md](architecture/remote-mcp-oauth.md).
 
 ## 接続（接続画面）
 

@@ -1,5 +1,5 @@
 // リモートMCP（Streamable HTTP、状態を持たない）。端末にコネクタを入れられないAI（GrokBotなど）が、URLとBearer 1本で使う口。
-// Bearer は接続トークン（アプリ・Web版の「接続トークン」、/v1/tokens で発行）。申請はその接続のものになる。
+// Bearer は OAuth 2.1 の access token（oauth.ts）。OAuth 以前に作った接続だけは接続トークンも通る。申請はその接続のものになる。
 // 答えは、call-bridge の届け先に指定した接続ならサーバーが通話で届ける（callbridge.ts）。それ以外は get_decision で取る。
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
@@ -10,6 +10,7 @@ import type { Accounts } from "./accounts.ts";
 import { type Attachments, MAX_FILE_BYTES, formatBytes } from "./attachments.ts";
 import { type Connection, Decisions, SERVER_HARNESS, SPEAK_BY_TITLE, amendSchema, createSchema } from "./decisions.ts";
 import { ApiError } from "./errors.ts";
+import type { OAuth } from "./oauth.ts";
 
 export type RemoteMcpOptions = {
   /** 答えを call-bridge の通話で届ける接続のid。この接続の申請には、申請したメンバーのIDが要る。 */
@@ -234,17 +235,12 @@ function buildServer(conn: Connection, accounts: Accounts, decisions: Decisions,
 }
 
 /** POST /mcp（GET・DELETE は状態を持たないので 405）。 */
-export function remoteMcpHandler(accounts: Accounts, decisions: Decisions, options: RemoteMcpOptions = {}) {
+export function remoteMcpHandler(accounts: Accounts, decisions: Decisions, oauth: OAuth, options: RemoteMcpOptions = {}) {
   return async (c: Context) => {
     const header = c.req.header("authorization");
     const token = header?.startsWith("Bearer ") ? header.slice(7).trim() : undefined;
-    let conn: Connection;
-    try {
-      conn = await accounts.connectionByToken(token);
-    } catch (error) {
-      if (error instanceof ApiError) return c.json(error.body(), 401, { "www-authenticate": 'Bearer realm="approval-box"' });
-      throw error;
-    }
+    const conn = token ? (await oauth.connectionByAccessToken(token)) ?? (await accounts.legacyMcpConnection(token)) : undefined;
+    if (!conn) return c.json(new ApiError("unauthorized", "この接続は使えません。AIの側でつなぎ直してください。").body(), 401, { "www-authenticate": oauth.challenge(!!token) });
     const server = buildServer(conn, accounts, decisions, options.callBridgeConnections?.has(conn.id) ?? false, options.attachments);
     const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true, maxRequestBodySize: 32 * 1024 * 1024 });
     await server.connect(transport);

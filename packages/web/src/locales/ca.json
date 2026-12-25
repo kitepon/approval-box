@@ -224,5 +224,8 @@
  "送信": "Envia",
  "秘密情報を送信しました（内容は保存していません）": "Dada secreta enviada (el valor no s'emmagatzema)",
  "秘密入力をキャンセルしました": "S'ha cancel·lat la introducció de la dada secreta",
- "秘密入力": "Introducció de dada secreta"
+ "秘密入力": "Introducció de dada secreta",
+ "期限が切れました。接続するアプリで、もう一度接続してください。": "La sol·licitud ha caducat. Torneu a connectar des de l'aplicació que voleu connectar.",
+ "この接続の要求は正しくないため、進められません。接続するアプリで、もう一度接続してください。": "Aquesta sol·licitud de connexió no és vàlida i no es pot continuar. Torneu a connectar des de l'aplicació que voleu connectar.",
+ "このコンピュータのアプリへ戻ります。自分で接続を始めた覚えがなければ、許可しないでください。": "Es tornarà a una aplicació d'aquest ordinador. Si no heu iniciat vosaltres aquesta connexió, no la permeteu."
 }

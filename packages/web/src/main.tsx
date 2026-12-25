@@ -15,6 +15,7 @@ import { Inbox } from "./pages/Inbox";
 import { Plan } from "./pages/Plan";
 import { Settings } from "./pages/Settings";
 import { Login } from "./login";
+import { OAuthWait } from "./pages/OAuthWait";
 import "./style.css";
 
 function pageTitle(path: string, auth: "boot" | "in" | "out"): string {
@@ -129,4 +130,6 @@ function App() {
   );
 }
 
-void localeReady.then(() => render(<App />, document.getElementById("app")!));
+// The OAuth pages need no sign-in and no device key.
+const oauth = splitLocalePath(window.location.pathname).path.startsWith("/oauth/");
+void localeReady.then(() => render(oauth ? <main class="shell"><OAuthWait /></main> : <App />, document.getElementById("app")!));

@@ -53,5 +53,7 @@ export function webResponse(webRoot: string, publicUrl: string, url: URL): WebRe
   const target = page ?? (inside && extname(file) && isFile(file) && path !== "/index.html" ? file : null);
   if (target) return { status: 200, headers: { "content-type": types[extname(target)] ?? "application/octet-stream", "cache-control": target.includes(`${sep}assets${sep}`) ? "public, max-age=31536000, immutable" : "no-cache" }, body: readFileSync(target) };
   if (extname(path) && path !== "/index.html") return { status: 404, headers: { "content-type": "text/plain; charset=utf-8" }, body: "Not found" };
-  return { status: 200, headers: { "content-type": types[".html"]!, "cache-control": "no-cache" }, body: localized(readFileSync(join(webRoot, "index.html"), "utf8"), publicUrl, locale ?? "ja", encoded, isFile(join(webRoot, "og.png"))) };
+  // The OAuth wait page must not be framed (docs/architecture/remote-mcp-oauth.md).
+  const framing: Record<string, string> = path === "/oauth/wait" ? { "content-security-policy": "frame-ancestors 'none'" } : {};
+  return { status: 200, headers: { "content-type": types[".html"]!, "cache-control": "no-cache", ...framing }, body: localized(readFileSync(join(webRoot, "index.html"), "utf8"), publicUrl, locale ?? "ja", encoded, isFile(join(webRoot, "og.png"))) };
 }

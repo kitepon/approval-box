@@ -462,6 +462,27 @@ const MIGRATIONS: ((db: Db) => void)[] = [
     if (!columns.includes("input_mode")) db.exec("alter table decisions add column input_mode text not null default 'decision'");
     db.exec("create table if not exists secret_handoffs (decision_id text primary key references decisions(id) on delete cascade, ciphertext blob not null, expires_at text not null)");
   },
+  // 24: remote MCP OAuth 2.1 (docs/architecture/remote-mcp-oauth.md). Connections that exist now keep opening /mcp with their token; later ones do not.
+  (db) => {
+    const columns = all<{ name: string }>(db, "select name from pragma_table_info('connections')").map((c) => c.name);
+    if (!columns.includes("mcp_legacy")) db.exec("alter table connections add column mcp_legacy integer not null default 0; update connections set mcp_legacy = 1");
+    db.exec(`create table if not exists oauth_requests (
+        id text primary key, pairing_id text not null references pairings(id) on delete cascade, secret_hash text not null,
+        client_id text not null, client_name text not null, redirect_uri text not null, code_challenge text not null, state text,
+        code_hash text, code_expires_at text, used_at text, grant_id text, expires_at text not null
+      );
+      create index if not exists oauth_requests_pairing on oauth_requests(pairing_id);
+      create index if not exists oauth_requests_code on oauth_requests(code_hash);
+      create table if not exists oauth_grants (
+        id text primary key, connection_id text not null unique references connections(id) on delete cascade,
+        client_id text not null, resource text not null, created_at text not null
+      );
+      create table if not exists oauth_tokens (
+        token_hash text primary key, grant_id text not null references oauth_grants(id) on delete cascade, kind text not null,
+        expires_at text not null, used_at text, parent text, spent integer not null default 0
+      );
+      create index if not exists oauth_tokens_grant on oauth_tokens(grant_id);`);
+  },
 ];
 
 function migrate(db: Db) {

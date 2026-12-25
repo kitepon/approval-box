@@ -224,5 +224,8 @@
  "送信": "Wyślij",
  "秘密情報を送信しました（内容は保存していません）": "Wysłano poufne dane (wartość nie jest przechowywana)",
  "秘密入力をキャンセルしました": "Anulowano wpisywanie poufnych danych",
- "秘密入力": "Wpisywanie poufnych danych"
+ "秘密入力": "Wpisywanie poufnych danych",
+ "期限が切れました。接続するアプリで、もう一度接続してください。": "Żądanie wygasło. Połącz ponownie z aplikacji, którą łączysz.",
+ "この接続の要求は正しくないため、進められません。接続するアプリで、もう一度接続してください。": "To żądanie połączenia jest nieprawidłowe i nie można kontynuować. Połącz ponownie z aplikacji, którą łączysz.",
+ "このコンピュータのアプリへ戻ります。自分で接続を始めた覚えがなければ、許可しないでください。": "Nastąpi powrót do aplikacji na tym komputerze. Jeśli to nie Ty rozpocząłeś to połączenie, nie zezwalaj na nie."
 }

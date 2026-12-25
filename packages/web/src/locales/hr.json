@@ -224,5 +224,8 @@
  "送信": "Pošalji",
  "秘密情報を送信しました（内容は保存していません）": "Tajni podatak poslan (vrijednost se ne pohranjuje)",
  "秘密入力をキャンセルしました": "Unos tajnog podatka je otkazan",
- "秘密入力": "Unos tajnog podatka"
+ "秘密入力": "Unos tajnog podatka",
+ "期限が切れました。接続するアプリで、もう一度接続してください。": "Zahtjev je istekao. Ponovno se povežite iz aplikacije koju povezujete.",
+ "この接続の要求は正しくないため、進められません。接続するアプリで、もう一度接続してください。": "Ovaj zahtjev za povezivanje nije valjan i ne može se nastaviti. Ponovno se povežite iz aplikacije koju povezujete.",
+ "このコンピュータのアプリへ戻ります。自分で接続を始めた覚えがなければ、許可しないでください。": "Vratit ćete se u aplikaciju na ovom računalu. Ako ovo povezivanje niste sami pokrenuli, nemojte ga dopustiti."
 }
