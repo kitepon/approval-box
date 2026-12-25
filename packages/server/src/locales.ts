@@ -46,11 +46,6 @@ export const LOCALE_INFO: Record<Locale, { nativeName: string; ogLocale: string 
   "sl": { nativeName: "Slovenščina", ogLocale: "sl_SI" },
   "sv": { nativeName: "Svenska", ogLocale: "sv_SE" },
 };
-/** The apps' languages: what devices.locale stores and push titles are written in. */
-export const DEVICE_LOCALES = ["ja", "en", "ko", "zh-Hans", "zh-Hant"] as const;
-export type DeviceLocale = typeof DEVICE_LOCALES[number];
-export const isDeviceLocale = (locale: string): locale is DeviceLocale => (DEVICE_LOCALES as readonly string[]).includes(locale);
-
 /** Explicit Chinese script wins over region. Bare Chinese uses Simplified. */
 export function supportedLocale(tag: string): Locale | undefined {
   const [base, ...parts] = tag.trim().toLowerCase().split("-");

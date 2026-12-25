@@ -1,4 +1,4 @@
-import type { DeviceLocale } from "./locales.ts";
+import type { Locale } from "./locales.ts";
 // アプリへのプッシュ通知（iPhone・Mac＝APNs、Android＝FCM）。形は api.md の「更新の知らせ」。
 // 申請が来た・直された時だけ鳴らし、取り下げ・回答・配送は音なしでバッジと一覧だけを更新する。
 import { randomUUID } from "node:crypto";
@@ -130,6 +130,11 @@ export class Fcm {
 }
 
 /** イベントを見て、利用者のiPhone・Mac・Androidへ通知を送る。送れなかった端末のtokenが無効なら消す。 */
+/** The fixed word put before an amended request's title, in the device's language. */
+export const UPDATED_PREFIX: Record<Locale, string> = {
+  "ja": "修正", "en": "Updated", "zh-Hans": "已修改", "zh-Hant": "已修改", "ko": "수정", "es": "Actualizado", "es-419": "Actualizado", "fr": "Modifié", "fr-CA": "Modifié", "de": "Geändert", "it": "Modificato", "pt-BR": "Atualizado", "pt-PT": "Atualizado", "nl": "Aangepast", "ru": "Изменено", "uk": "Змінено", "pl": "Zaktualizowano", "tr": "Güncellendi", "vi": "Đã cập nhật", "th": "แก้ไขแล้ว", "id": "Diperbarui", "ms": "Dikemas kini", "hi": "बदला गया", "bn": "পরিবর্তিত", "ta": "திருத்தப்பட்டது", "te": "సవరించబడింది", "mr": "बदलले", "gu": "ફેરફાર થયો", "kn": "ತಿದ್ದಲಾಗಿದೆ", "ml": "തിരുത്തി", "pa": "ਬਦਲਿਆ ਗਿਆ", "ca": "Actualitzat", "cs": "Upraveno", "da": "Opdateret", "el": "Ενημερώθηκε", "fi": "Päivitetty", "hr": "Ažurirano", "hu": "Módosítva", "nb": "Oppdatert", "ro": "Actualizat", "sk": "Upravené", "sl": "Posodobljeno", "sv": "Uppdaterad",
+};
+
 export class Notifier {
   private readonly db: Db;
   private readonly apns?: Send;
@@ -147,7 +152,7 @@ export class Notifier {
     const { decision_id: id, version, change } = event.data as { decision_id: string; version: number; change?: string };
     // The server let go of a decided request's content: nothing for the user to see.
     if (change === "content_removed") return;
-    const devices = all<{ id: string; platform: string; apns_token: string | null; apns_env: string | null; fcm_token: string | null; locale: DeviceLocale }>(this.db,
+    const devices = all<{ id: string; platform: string; apns_token: string | null; apns_env: string | null; fcm_token: string | null; locale: Locale }>(this.db,
       "select id, platform, apns_token, apns_env, fcm_token, locale from devices where user_id = ? and ((platform = 'ios' and apns_token is not null) or (platform = 'android' and fcm_token is not null))", userId)
       .filter((d) => (d.platform === "ios" ? this.apns : this.fcm));
     if (!devices.length) return;
@@ -160,7 +165,7 @@ export class Notifier {
     const headers = { "apns-push-type": "alert", "apns-priority": "10" };
     await Promise.all(devices.map(async (device) => {
       // Translate fixed product text only; titles and requester labels remain verbatim.
-      const title = !loud || !decision ? undefined : event.type === "decision.created" ? decision.title : `${({ ja: "修正", en: "Updated", ko: "수정", "zh-Hans": "已修改", "zh-Hant": "已修改" })[device.locale] ?? "修正"}: ${decision.title}`;
+      const title = !loud || !decision ? undefined : event.type === "decision.created" ? decision.title : `${UPDATED_PREFIX[device.locale] ?? "修正"}: ${decision.title}`;
       if (device.platform === "android") {
         // FCM はデータメッセージだけ。値は全部文字列。title がある時だけアプリが通知を出す。
         const data: Record<string, string> = { type: event.type, ...(change ? { change } : {}), decision_id: id, version: String(version), badge: String(badge), ...(title ? { title } : {}) };

@@ -15,6 +15,8 @@ Scope: the Web app, the server's fixed text that the Web shows, and the server's
 | Page description (43) | server/src/descriptions.json | the web catalogs' sentence `AIの相談に、スマホやPCから答えます。`; `npm run test:web` checks they match |
 | Legal bodies | Poli (public/terms, privacy, support .html are not touched) | ja links to the page, others to `#en`; the commerce notice link goes to `/en/` |
 
+`devices.locale` (all 43) drives the amended-request prefix (`push.ts` Notifier), the cancel reason of a secret card closed elsewhere (`decisions.ts`) and `GET /v1/me/export`. The peer-channel `Waker` stays payload-free (`loc-key: "PC_NEW"` / `{pc: "1"}`); the native apps word it themselves.
+
 ## Data flow
 
 ```
@@ -24,7 +26,7 @@ Scope: the Web app, the server's fixed text that the Web shows, and the server's
 GET /<locale>/... -> web-static stamps lang, dir, canonical, og:locale, hreflang (43 + x-default), description, og:title, og:description (and og:image when the web root has og.png) into index.html
 POST /v1/devices {locale?} (one of the 43, else 400) -> Accounts.registerDevice (the only writer) -> devices.locale
 BellTeam secret card closed elsewhere -> decisions.ts: localized(cancel reason, devices.locale of the newest device)
-decision.updated (amended) -> push.ts: prefix[devices.locale] + ": " + title (title, subtitle and request text stay verbatim) -> APNs / FCM
+decision.updated (amended) -> push.ts: (prefix[devices.locale] ?? "修正") + ": " + title (title, subtitle and request text stay verbatim) -> APNs / FCM
 ```
 
 `GET /v1/onboarding` for a child device (`role=child`, a browser or a second phone) says to approve in the app on the parent device.
@@ -82,4 +84,4 @@ Only the stored choice survives a restart. The first render waits for the initia
 
 ## CI checks
 
-pr-check runs `npm run test:web`: registry and catalogs complete, same keys and `{name}` placeholders, no empty text, no English or kana left (allow-listed names, commands and cognates), regional pairs (es/es-419, fr/fr-CA, pt-BR/pt-PT, zh-Hans/zh-Hant) not identical, no arrow glyphs, `supportedLocale` table. Server tests cover delivery headers, hreflang, sitemap and a lazy locale.
+pr-check runs `npm run test:web`: registry and catalogs complete, same keys and `{name}` placeholders, no empty text, no English or kana left (allow-listed names, commands and cognates), regional pairs (es/es-419, fr/fr-CA, pt-BR/pt-PT, zh-Hans/zh-Hant) not identical, no arrow glyphs, `supportedLocale` table. Server tests cover delivery headers, hreflang, sitemap and a lazy locale, and that the push prefix table has all 43 entries, non-empty, without arrows and without kana or Han outside ja and the two Chinese locales.
