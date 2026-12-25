@@ -23,6 +23,7 @@ Scope: the Web app, the server's fixed text that the Web shows, and the server's
                -> API Accept-Language: L -> server requestLocale (43) -> error text, /onboarding (Cache-Control: private, no-store)
 GET /<locale>/... -> web-static stamps lang, dir, canonical, og:locale, hreflang (43 + x-default), description, og:title, og:description (and og:image when the web root has og.png) into index.html
 POST /v1/devices {locale?} (one of the 43, else 400) -> Accounts.registerDevice (the only writer) -> devices.locale
+BellTeam secret card closed elsewhere -> decisions.ts: localized(cancel reason, devices.locale of the newest device)
 decision.updated (amended) -> push.ts: prefix[devices.locale] + ": " + title (title, subtitle and request text stay verbatim) -> APNs / FCM
 ```
 
