@@ -1,4 +1,4 @@
-import { isDeviceLocale, type Locale } from "./locales.ts";
+import type { Locale } from "./locales.ts";
 import { type Db, afterCommit, all, get, run, tx } from "./db.ts";
 import { SEALED_COLUMNS, vaultOf } from "./seal.ts";
 import { ApiError } from "./errors.ts";
@@ -228,7 +228,7 @@ export class Accounts {
     run(this.db, `insert into devices (id, user_id, platform, push_key, apns_token, apns_env, fcm_token, created_at, updated_at, locale, keyhole)
       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       on conflict(user_id, push_key) do update set apns_env = excluded.apns_env, updated_at = excluded.updated_at, locale = excluded.locale, keyhole = excluded.keyhole`,
-      id, userId, input.platform, pushKey, input.apns_token ?? null, input.apns_env ?? null, input.fcm_token ?? null, now(), now(), (input.locale && isDeviceLocale(input.locale) ? input.locale : existing?.locale) ?? "ja", keyhole ?? null);
+      id, userId, input.platform, pushKey, input.apns_token ?? null, input.apns_env ?? null, input.fcm_token ?? null, now(), now(), input.locale ?? existing?.locale ?? "ja", keyhole ?? null);
     return { id };
   }
 

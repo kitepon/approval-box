@@ -15,6 +15,7 @@ import { errorMessagesEn } from "../src/error-messages-en.ts";
 import { errorMessagesKo, errorMessagesHans, errorMessagesHant } from "../src/error-messages-east-asian.ts";
 import { requestLocale } from "../src/locale.ts";
 import { LOCALES, supportedLocale } from "../src/locales.ts";
+import { UPDATED_PREFIX } from "../src/push.ts";
 import { webResponse } from "../src/web-static.ts";
 
 test("language negotiation honors quality, region and exclusions; legacy defaults to Japanese", () => {
@@ -41,16 +42,16 @@ test("HTTP error codes and structured fields stay stable across languages; devic
     assert.equal((await send("en")).status, 200);
     assert.equal(get<{locale:string}>(db,"select locale from devices")?.locale, "en");
     assert.equal((await send("fr")).status, 200);
-    assert.equal(get<{locale:string}>(db,"select locale from devices")?.locale, "en", "a language without push text keeps the stored one");
+    assert.equal(get<{locale:string}>(db,"select locale from devices")?.locale, "fr", "every one of the 43 is stored");
     const bad = await send("xx"); assert.equal(bad.status,400); assert.match((await bad.json()).error.message,/Check the request/);
   } finally { db.close(); }
 });
-test("five device locales receive localized fixed push text while request content and silent updates stay intact", async () => {
+test("devices receive localized fixed push text while request content and silent updates stay intact", async () => {
   const { db, events, accounts, userId } = await setup();
   try {
     const ja = accounts.registerDevice(userId, { platform:"ios",apns_token:"j" });
     accounts.registerDevice(userId, { platform:"ios",apns_token:"e",locale:"en" });
-    for (const locale of ["ko", "zh-Hans", "zh-Hant"] as const) accounts.registerDevice(userId,{platform:"ios",apns_token:locale,locale});
+    for (const locale of ["ko", "zh-Hans", "zh-Hant", "de"] as const) accounts.registerDevice(userId,{platform:"ios",apns_token:locale,locale});
     // A legacy re-registration must not reset the explicit English preference.
     accounts.registerDevice(userId, { platform:"ios",apns_token:"e" });
     assert.equal(get<{locale:string}>(db,"select locale from devices where id=?",ja.id)?.locale,"ja");
@@ -66,7 +67,7 @@ test("five device locales receive localized fixed push text while request conten
     await notifier.handle(userId,{id:1,type:"decision.updated",data:{decision_id:d.id,version:2,change:"amended"}});
     assert.equal(sent.find(s=>s.token==="e")!.payload.aps.alert.title,"Updated: 日本語 request $&");
     assert.equal(sent.find(s=>s.token==="j")!.payload.aps.alert.title,"修正: 日本語 request $&");
-    for(const [token,prefix] of [["ko","수정"],["zh-Hans","已修改"],["zh-Hant","已修改"]]) assert.equal(sent.find(s=>s.token===token)!.payload.aps.alert.title,`${prefix}: 日本語 request $&`);
+    for(const [token,prefix] of [["ko","수정"],["zh-Hans","已修改"],["zh-Hant","已修改"],["de","Geändert"]]) assert.equal(sent.find(s=>s.token===token)!.payload.aps.alert.title,`${prefix}: 日本語 request $&`);
     assert.equal(sent[0]!.payload.aps.alert.subtitle,"名前 / 作業");
     sent.length=0;
     await notifier.handle(userId,{id:2,type:"decision.updated",data:{decision_id:d.id,version:3,change:"answered"}});
@@ -82,7 +83,7 @@ test("schema 7 device migration preserves existing fields and defaults only the 
     accounts.registerDevice(id,{platform:"ios",apns_token:"fixture",apns_env:"sandbox"});
     db.exec("alter table devices drop column locale; pragma user_version=7");
     const before=all(db,"select * from devices");db.close();db=openDb(file);
-    assert.equal(get<{user_version:number}>(db,"pragma user_version")?.user_version, 24);
+    assert.equal(get<{user_version:number}>(db,"pragma user_version")?.user_version, 25);
     const after=all<Record<string,unknown>>(db,"select * from devices");assert.equal(after[0]!.locale,"ja");
     assert.deepEqual(after.map(({locale,...rest})=>rest),before.map(row=>({...row as object})));db.close();
   } finally { rmSync(dir,{recursive:true,force:true}); }
@@ -123,10 +124,10 @@ test("schema 8 locale constraint upgrade preserves all old device values and all
     let db=openDb(file);const accounts=new Accounts(db,new EventHub(db),"off"),id=accounts.createUser();
     accounts.registerDevice(id,{platform:"ios",apns_token:"j",apns_env:"sandbox"});accounts.registerDevice(id,{platform:"ios",apns_token:"e",apns_env:"production",locale:"en"});
     const definition=get<{sql:string}>(db,"select sql from sqlite_master where name='devices'")!.sql;
-    db.exec("alter table devices rename to prior_devices");db.exec(definition.replace(",'ko','zh-Hans','zh-Hant'",""));
+    db.exec("alter table devices rename to prior_devices");db.exec(definition.replace("default 'ja'","default 'ja' check(locale in ('ja','en'))"));
     db.exec("insert into devices select * from prior_devices; drop table prior_devices; pragma user_version=8");
     const before=all(db,"select * from devices order by id");db.close();db=openDb(file);
-    assert.equal(get<{user_version:number}>(db,"pragma user_version")?.user_version, 24);
+    assert.equal(get<{user_version:number}>(db,"pragma user_version")?.user_version, 25);
     assert.deepEqual(all(db,"select * from devices order by id"),before);
     const updated=new Accounts(db,new EventHub(db),"off");updated.registerDevice(id,{platform:"ios",apns_token:"e",locale:"zh-Hant"});
     assert.equal(get<{locale:string}>(db,"select locale from devices where apns_token='e'")?.locale,"zh-Hant");
@@ -181,4 +182,37 @@ test("Web delivery stamps the language of the address", () => {
     assert.equal(get("/terms").body.toString(),"terms");
     assert.deepEqual([get("/missing.js").status,get("/de/missing.png").status,get("/auth/google/callback").status],[404,404,200]);
   } finally {rmSync(root,{recursive:true,force:true});}
+});
+
+test("every locale has its own push prefix, in its own script", () => {
+  assert.deepEqual(Object.keys(UPDATED_PREFIX).sort(), [...LOCALES].sort());
+  for (const locale of LOCALES) {
+    const word = UPDATED_PREFIX[locale];
+    assert.ok(word && word === word.trim(), locale);
+    assert.doesNotMatch(word, /[\u2190-\u21ff]/, locale);
+    if (!["ja", "zh-Hans", "zh-Hant"].includes(locale)) assert.doesNotMatch(word, /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u, locale);
+  }
+});
+
+test("schema 24 -> 25 keeps every device row, its keyhole and the newest-device order, and then stores any of the 43", async () => {
+  const dir=mkdtempSync(join(tmpdir(),"approval-locale25-")),file=join(dir,"db.sqlite");
+  try {
+    let db=openDb(file);const accounts=new Accounts(db,new EventHub(db),"off"),id=accounts.createUser();
+    accounts.registerDevice(id,{platform:"ios",apns_token:"z",locale:"ko"},"parent-key");
+    accounts.registerDevice(id,{platform:"android",fcm_token:"a",locale:"en"});
+    const definition=get<{sql:string}>(db,"select sql from sqlite_master where name='devices'")!.sql;
+    db.exec("alter table devices rename to prior_devices");db.exec(definition.replace("default 'ja'","default 'ja' check(locale in ('ja','en','ko','zh-Hans','zh-Hant'))"));
+    db.exec("insert into devices select * from prior_devices order by rowid; drop table prior_devices; pragma user_version=24");
+    const before=all(db,"select * from devices order by rowid");db.close();db=openDb(file);
+    assert.equal(get<{user_version:number}>(db,"pragma user_version")?.user_version, 25);
+    assert.deepEqual(all(db,"select * from devices order by rowid"),before);
+    assert.equal(get<{keyhole:string}>(db,"select keyhole from devices where platform='ios'")?.keyhole,"parent-key");
+    assert.doesNotMatch(get<{sql:string}>(db,"select sql from sqlite_master where name='devices'")!.sql,/check/i);
+    const updated=new Accounts(db,new EventHub(db),"off");
+    for (const locale of LOCALES) {
+      updated.registerDevice(id,{platform:"ios",apns_token:"z",locale});
+      assert.equal(get<{locale:string}>(db,"select locale from devices where platform='ios'")?.locale,locale);
+    }
+    db.close();
+  } finally {rmSync(dir,{recursive:true,force:true});}
 });

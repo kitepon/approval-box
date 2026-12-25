@@ -1,8 +1,8 @@
-# Approval Box API（アプリ・Web版向け） v0.58
+# Approval Box API（アプリ・Web版向け） v0.59
 
 2026-12-24（オーナー裁定）: 提供は公式サーバーだけ。旧いログインと購入照合のコードを消した（入口は 410 `gone` のまま）。`setup_not_verified` と Web Push の端末登録は無くなった。
 
-v0.57（開発候補）: Web版をBellTeamの43言語へ広げる。`Accept-Language` は43言語（対応表は[architecture/web-locales.md](architecture/web-locales.md)）のエラー文と `GET /onboarding` を返し、対応が無ければ従来どおりja。`POST /devices` の `locale` は43言語を受け付け、通知の言語（ja/en/ko/zh-Hans/zh-Hant）でない値は保存しない（前の値、無ければja）。`GET /onboarding` は子の端末には親端末のアプリで承認する手順を返し、`Cache-Control: private, no-store`。DBと通知の言語は変えない。
+v0.57（開発候補）: Web版をBellTeamの43言語へ広げる。`Accept-Language` は43言語（対応表は[architecture/web-locales.md](architecture/web-locales.md)）のエラー文と `GET /onboarding` を返し、対応が無ければ従来どおりja。`POST /devices` の `locale` は43言語を受け付け、通知の言語（ja/en/ko/zh-Hans/zh-Hant）でない値は保存しない（前の値、無ければja）。`GET /onboarding` は子の端末には親端末のアプリで承認する手順を返し、`Cache-Control: private, no-store`。DBと通知の言語は変えない（通知の言語は v0.59 で43言語になった）。
 
 2026-12-16 v0.56（オーナー要望・追加のみ）: ① **全画面テキスト選択・コピー対応**: Web・Apple（iPhone/iPad/Mac）・Android・Linux の全クライアントで、申請カード（一覧・詳細・履歴の件名・背景・選択肢・回答）のテキストを選択・コピー可能にする（SwiftUI `.textSelection(.enabled)`、Compose `SelectionContainer`、Web は選択を阻害しない CSS）。② **秘密入力モード（`input_mode: "secret"`）**: 選択肢の代わりに伏せ字の秘密入力欄（表示切替つき）＋送信・キャンセルを出す独立機能を追加。コネクタ（`POST /connector/v1/decisions`）および登録クライアント `bellteam`（`POST /v1/decisions` の `input_mode: "secret"` 限定、`POST /v1/decisions/{id}/cancel`、`POST /v1/decisions/{id}/secret/take`）から利用できる。利用者が `POST /v1/decisions/{id}/answer` で `{ version, secret }` を送ると、サーバーは既存の暗号封緘で一時表 `secret_handoffs`（TTL 5分、SQLite `secure_delete = on`）にのみ保管し、申請履歴・SSE・プッシュ通知・ログ・`/me/export`・冪等キャッシュには**一切平文を残さない**。履歴には伏せ状態 `{ secret_submitted: true }` のみ記録し、作成元が `POST /v1/decisions/{id}/secret/take` を呼ぶと1回だけ取り出すと同時に消去する（2回目以降・期限切れは `410 gone`）。契約は [bellteam-client.md](bellteam-client.md) と [storage-lifecycle.md](architecture/storage-lifecycle.md) を正本とする。
 
@@ -317,7 +317,7 @@ setup: {
 
 | メソッド | パス | 内容 |
 |---|---|---|
-| POST | `/devices` | `{ platform: "ios" \| "android", apns_token?, apns_env?: "sandbox" \| "production", locale?: 43言語のいずれか（通知の言語は ja/en/ko/zh-Hans/zh-Hant）, fcm_token? }` → `{ id }` |
+| POST | `/devices` | `{ platform: "ios" \| "android", apns_token?, apns_env?: "sandbox" \| "production", locale?: 43言語のいずれか（端末ごとに保存し、通知の見出し「修正」に使う）, fcm_token? }` → `{ id }` |
 | DELETE | `/devices/{id}` | 解除（ログアウト時に呼ぶ） |
 
 ## アカウントと課金
@@ -386,6 +386,7 @@ message は利用者にそのまま見せてよい日本語の文。
 
 ## 変更履歴
 
+- v0.59 2026-12-25 `POST /devices` の `locale` は43言語のどれも保存し、直しの通知の見出しもその言語にする（v0.57 の「通知の言語でない値は保存しない」は終わり）。省略時は前の値、無ければja。形は変わらない。前の版で他の38言語を送った端末は、アプリが次に登録するまで前の値のまま。schema 25。
 - v0.58 2026-12-25 リモートMCP（`POST /mcp`）を OAuth 2.1 にした（SEC-319、「Remote MCP authorization」の節）。この版より後に作る接続トークンは `/mcp` で使えない（前からある接続は使える。`/connector/v1` は変わらない）。`GET /pairing/lookup` の `os` は常に文字列。`GET /oauth/authorize` の回数超過はJSONの429でなく `/oauth/wait#error=rate_limited` へ303。知らない `/oauth/requests/*` はJSONの404。
 - v0.52 2026-11-28 `POST /keys/admit`・`POST /keys/me` を置いた（サーバーの鍵穴は login-billing 0.28.1、データの移しなし）。Web版は子の端末（署名つきの要求、ブラウザの履歴と添付の写し、その後に stored）。CORS は無し（同じorigin）。d01: `content_removed` の知らせに `delivery`。署名つきの要求と `/keys/*` の429に `Retry-After: 60`。
 - v0.51 2026-11-28 封をした中身と、決まった申請の中身の削除（e02）: `POST /decisions/{id}/stored`、印（`content_removed`）、`change: "content_removed"`、503 `store_unavailable`。AI側（`/connector/v1`・MCP）の決まって消えた申請は `content_removed: true` と `message` を返し、`answer`・`answer_text` は無い。保存した冪等キーの応答は1日で消える。

@@ -230,11 +230,12 @@ create table if not exists devices (
   push_key text not null,
   apns_token text,
   apns_env text,
-  locale text not null default 'ja' check(locale in ('ja','en','ko','zh-Hans','zh-Hant')),
+  locale text not null default 'ja',
   fcm_token text,
   web_push_subscription text,
   created_at text not null,
   updated_at text not null,
+  keyhole text,
   unique (user_id, push_key)
 );
 `;
@@ -340,7 +341,7 @@ const MIGRATIONS: ((db: Db) => void)[] = [
   // 9: Extend the per-device locale constraint, preserving IDs, targets and preferences.
   (db) => {
     const definition = get<{ sql: string }>(db, "select sql from sqlite_master where name='devices'")?.sql ?? "";
-    if (definition.includes("'zh-Hant'")) return;
+    if (!/check\s*\(/i.test(definition) || definition.includes("'zh-Hant'")) return;
     db.exec("alter table devices rename to locale_legacy_devices");
     db.exec(DEVICES);
     db.exec(`insert into devices (id,user_id,platform,push_key,apns_token,apns_env,fcm_token,web_push_subscription,created_at,updated_at,locale)
@@ -482,6 +483,16 @@ const MIGRATIONS: ((db: Db) => void)[] = [
         expires_at text not null, used_at text, parent text, spent integer not null default 0
       );
       create index if not exists oauth_tokens_grant on oauth_tokens(grant_id);`);
+  },
+  // 25: devices.locale takes all 43 locales; POST /v1/devices is the one validation. Rows are copied in rowid order (the newest device decides some text).
+  (db) => {
+    const definition = get<{ sql: string }>(db, "select sql from sqlite_master where name='devices'")?.sql ?? "";
+    if (!/check\s*\(/i.test(definition)) return;
+    const columns = "id, user_id, platform, push_key, apns_token, apns_env, locale, fcm_token, web_push_subscription, created_at, updated_at, keyhole";
+    db.exec("alter table devices rename to locale_legacy_devices");
+    db.exec(DEVICES);
+    db.exec(`insert into devices (${columns}) select ${columns} from locale_legacy_devices order by rowid`);
+    db.exec("drop table locale_legacy_devices");
   },
 ];
 
