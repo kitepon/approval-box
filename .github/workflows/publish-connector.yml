@@ -36,8 +36,8 @@ jobs:
             exit 1
           fi
       - run: npm run typecheck -w packages/connector
-      - run: npm test -w packages/connector
       - run: npm run build -w packages/connector
+      - run: npm test -w packages/connector
       - run: npm run test:bundle -w packages/connector
       # 試し版（0.2.0-pc.1 のように - の付く版）は next に出す。latest の利用者には届かない。
       - run: |
