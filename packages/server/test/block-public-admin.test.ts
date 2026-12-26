@@ -2,13 +2,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const script = fileURLToPath(new URL("../../../tools/deploy/block-public-admin.py", import.meta.url));
-const posix = { skip: process.platform === "win32" ? "main-server（Linux）向けの配備手順" : false };
+// Dockerfile の checks 段はこのスクリプトも python3 も持たない。
+const posix = { skip: process.platform === "win32" || !existsSync(script) ? "main-server（Linux）向けの配備手順（ソース一式がある所で確かめる）" : false };
 const header = "approval-box.kitepon.dev, http://approval-box.kitepon.dev {\n";
 const admin = "\t@approvalbox_admin path /api/admin /api/admin/*\n\trespond @approvalbox_admin 404\n";
 const noncanonical = "\t@approvalbox_noncanonical vars_regexp {http.request.orig_uri} "
