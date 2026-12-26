@@ -8,14 +8,21 @@ import shutil
 from datetime import datetime, timezone
 path = Path.home() / 'license-server/Caddyfile'
 old = path.read_text()
-marker = 'approval-box.kitepon.dev {\n'
-block = '\t@approvalbox_admin path /api/admin /api/admin/*\n\trespond @approvalbox_admin 404\n'
+marker = 'approval-box.kitepon.dev, http://approval-box.kitepon.dev {\n'
+admin = '\t@approvalbox_admin path /api/admin /api/admin/*\n\trespond @approvalbox_admin 404\n'
+noncanonical = (
+    '\t@approvalbox_noncanonical vars_regexp {http.request.orig_uri} '
+    r'^[^?]*(%2[fF]|%5[cC]|\\|#|//|/(\.|%2[eE]){1,2}(/|\?|#|$))'
+    '\n\trespond @approvalbox_noncanonical 404\n'
+)
 if marker not in old or old.count(marker) != 1:
     raise SystemExit('Approval Box virtual host is not uniquely identifiable.')
-if block not in old:
+# Checked separately: the live file has a comment line between the two pairs.
+if admin not in old or noncanonical not in old:
     backup = path.with_name('Caddyfile.bak-approvalbox-diagnostics-' + datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S'))
     shutil.copy2(path, backup)
-    path.write_text(old.replace(marker, marker + block, 1))
+    anchor, keep = (admin, '') if admin in old else (marker, marker)
+    path.write_text(old.replace(anchor, keep + admin + noncanonical, 1))
     try:
         subprocess.run(['docker','exec','caddy','caddy','validate','--config','/etc/caddy/Caddyfile','--adapter','caddyfile'],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
         subprocess.run(['docker','exec','caddy','caddy','reload','--config','/etc/caddy/Caddyfile','--adapter','caddyfile'],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)

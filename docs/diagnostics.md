@@ -63,7 +63,7 @@ Official operator's deployment example (optional): this installation stores its 
 
 App code belongs to the private apps repository maintained by Bell; server changes stay in this public repository. BugHub registration and deployment belong to Fragile. Server deployment follows the existing backup/rebuild procedure and checks APNs and call-bridge startup alongside API smoke tests.
 
-The public reverse proxy also blocks `/api/admin` and `/api/admin/*` with 404 before forwarding. Stream `tools/deploy/block-public-admin.py` to `ssh main-server python3 -` to reproduce this deployment rule. It changes only the Approval Box virtual host, backs up the prior file, validates/reloads Caddy and restores the prior configuration on failure.
+The public reverse proxy also answers 404 before forwarding for `/api/admin` and `/api/admin/*`, and for any request whose raw path (before `?`) contains `%2f`, `%5c`, a backslash, `#`, `//`, or a `.` / `..` segment (also written as `%2e`), so that the app never reads a path differently from the proxy's matcher. Query strings are not restricted. Stream `tools/deploy/block-public-admin.py` to `ssh main-server python3 -` to reproduce this deployment rule. It changes only the Approval Box virtual host, backs up the prior file, validates/reloads Caddy and restores the prior configuration on failure.
 
 ## Named app operations and client code (2026-11-21)
 
