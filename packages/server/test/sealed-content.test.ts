@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { keyWindow, TeamError, type KeyWindow } from "login-billing-029/server";
 import { Accounts } from "../src/accounts.ts";
 import { Attachments } from "../src/attachments.ts";
 import { all, get, openDb, run } from "../src/db.ts";
@@ -226,6 +227,31 @@ test("migration seals plaintext rows in place, resumably, leaving no plaintext o
   assert.equal(await x.decisions.sweepContent(migratedAt + 6 * DAY), 0);
   assert.equal(await x.decisions.sweepContent(migratedAt + 7 * DAY + 1000), 1);
   assert.equal(get<{ s: string }>(x.db, "select content_state s from decisions where id = 'K-OPEN01'")!.s, "sealed");
+});
+
+test("a failing window: parallel opens share one unwrap and all get 503; the next call after it returns succeeds", async () => {
+  const db = openDb(":memory:");
+  const inner = keyWindow({ keys: { local: new Uint8Array(32).fill(7) }, current: "local" });
+  let down = false;
+  let unwraps = 0;
+  const window: KeyWindow = {
+    ...inner,
+    unwrap: async (name, blob, aad) => {
+      unwraps++;
+      if (!down) return inner.unwrap(name, blob, aad);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      throw new TeamError("window_unavailable");
+    },
+  };
+  const record = await new Vault(db, window).seal("set1", "d1|title", "secret title");
+  const cold = new Vault(db, window);
+  down = true;
+  unwraps = 0;
+  const results = await Promise.allSettled(Array.from({ length: 12 }, () => cold.open("set1", "d1|title", record)));
+  assert.equal(unwraps, 1);
+  assert.deepEqual(results.map((r) => r.status === "rejected" && [r.reason.status, r.reason.code]), Array(12).fill([503, "store_unavailable"]));
+  down = false;
+  assert.equal(await cold.open("set1", "d1|title", record), "secret title");
 });
 
 test("without a window nothing new is stored: requests are refused with 503 store_unavailable", async () => {
