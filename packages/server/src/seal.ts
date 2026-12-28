@@ -13,8 +13,8 @@ import { ApiError } from "./errors.ts";
 /** The auth module's grant for this server's data keys. */
 export const DATA_KEY_NAME = "approvalbox-data";
 const LOCAL_KEY_NAME = "local";
-/** Unwrapped data keys stay in memory this long between calls (design: at most 600 s). */
-const KEY_CACHE_SECONDS = 60;
+/** An unwrapped data key is used for at most 600 s after load; zeroed on next use / rotate / retire / delete / restart. */
+const KEY_CACHE_SECONDS = 600;
 const PREFIX = "dset:";
 /** Decided content goes once the AI has it and every device stored it, or after this at most (storage-lifecycle.md "Sealed content"). */
 export const PURGE_CAP_MS = 7 * 86400_000;
@@ -63,11 +63,14 @@ const isSealed = (value: unknown): value is Uint8Array => value instanceof Uint8
 const MAGIC = [0x6c, 0x62, 0x64, 0x31]; // "lbd1"
 export const looksSealed = (bytes: Uint8Array) => bytes.length >= 36 && MAGIC.every((b, i) => bytes[i] === b);
 
+const windowDown = (error: unknown): boolean =>
+  error instanceof TeamError && (error.code === "window_unavailable" || error.code === "window_denied" || error.code === "token_unavailable");
+
 let lastUnavailableLog = 0;
 /** The window failed (module down, key missing): 503. Anything else from the library is a broken record: logged as its code only, 500. */
 function mapped(error: unknown): never {
   if (error instanceof TeamError) {
-    if (error.code === "window_unavailable" || error.code === "window_denied" || error.code === "token_unavailable") {
+    if (windowDown(error)) {
       // one line per 10 s at most, so a 503 always leaves its reason (b02: a 503 window left no trace)
       if (Date.now() - lastUnavailableLog > 10_000) { lastUnavailableLog = Date.now(); console.error(`approval-box-server: sealed_content_unavailable ${error.code}`); }
       throw new ApiError("store_unavailable", UNAVAILABLE);
@@ -98,15 +101,16 @@ export class Vault {
     return this.sets;
   }
 
-  /** One key load per set at a time: the library loads the data key once per call on a cold cache, so N parallel opens of one set made N module unwraps (b02: ~90 a second in production). Later calls wait for the first and then hit the 60 s cache. */
+  /** One key load per set at a time: the library loads the data key once per call on a cold cache, so N parallel opens of one set made N module unwraps (b02: ~90 a second in production). Later calls wait for the first and then hit the 600 s cache; a window failure fails all of them at once. */
   private readonly loading = new Map<string, Promise<void>>();
   private async warm(sets: DataSets, set: string) {
     let p = this.loading.get(set);
     if (!p) {
-      p = sets.withDataKey(set, async () => {}).then(() => {}, () => {}).finally(() => this.loading.delete(set)); // a failure (unknown set, window down) surfaces on the real call
+      // Any other failure (unknown set: the first seal) surfaces on the real call.
+      p = sets.withDataKey(set, async () => {}).then(() => {}, (error) => { if (windowDown(error)) throw error; }).finally(() => this.loading.delete(set));
       this.loading.set(set, p);
     }
-    await p;
+    await p.catch(mapped);
   }
 
   async sealBytes(set: string, context: string, plain: Uint8Array): Promise<Uint8Array> {
@@ -415,7 +419,7 @@ export function limitWindow(window: KeyWindow, max = MODULE_PARALLEL): KeyWindow
 
 export function vaultFromEnv(db: Db, env: Record<string, string | undefined>): Vault {
   const socket = env.AUTH_MODULE_SOCKET?.trim();
-  if (socket) return new Vault(db, limitWindow(brokerWindow({ socket, name: DATA_KEY_NAME })));
+  if (socket) return new Vault(db, limitWindow(brokerWindow({ socket, name: DATA_KEY_NAME, timeoutMs: 10_000 })));
   const file = env.ABX_DATA_KEY_FILE?.trim();
   let raw = env.ABX_DATA_KEY?.trim() ?? "";
   if (file) {
