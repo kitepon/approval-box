@@ -1,17 +1,6 @@
 name: e2e-preflight
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "Dockerfile"
-      - "tools/deploy/**"
-      - "tools/e2e/**"
-      - "packages/connector/**"
-      - "packages/server/**"
-      - "packages/web/**"
-      - "package*.json"
-      - ".github/workflows/e2e-preflight.yml"
   pull_request:
     paths:
       - "Dockerfile"
