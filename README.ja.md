@@ -37,9 +37,9 @@ npx -y approval-box@latest setup
 ## 利用先と対応言語
 
 - **Web版（BellTeam共通43言語）**: [https://approval-box.kitepon.dev/](https://approval-box.kitepon.dev/) — 画面下部または設定の「言語 / Language」から切り替えられます（`/<locale>/` 形式、日本語は接頭辞なし）。法的本文は日本語・英語、申請・回答の本文は元の言語のまま保持します。
-- **iPhone・iPad・Mac（App Store・5言語UI）**: [App Store](https://apps.apple.com/jp/app/approval-box/id6818175213)（`iOS/iPadOS 0.2.12`・`macOS 0.2.11`、UIは日本語・英語・韓国語・簡体字・繁体字対応、EU-27圏は対象外）。
-- **Android（Google Play・5言語UI）**: [Google Play](https://play.google.com/store/apps/details?id=dev.kitepon.approvalbox)（`0.2.11`）。
-- **Linux（`.deb`・amd64）**: [GitHub Releases](https://github.com/kitepon/approval-box/releases/latest)（`linux-v0.2.15`、Ubuntu 24.04以降・Debian 13以降、`sudo apt install ./approval-box_<版>_amd64.deb` で導入）。
+- **iPhone・iPad・Mac（App Store・5言語UI）**: [App Store](https://apps.apple.com/jp/app/approval-box/id6818175213)（`iOS/iPadOS 0.2.13`・`macOS 0.2.11`、UIは日本語・英語・韓国語・簡体字・繁体字対応、EU-27圏は対象外）。
+- **Android（Google Play・5言語UI）**: [Google Play](https://play.google.com/store/apps/details?id=dev.kitepon.approvalbox)（`0.2.13`）。
+- **Linux（`.deb`・amd64）**: [GitHub Releases](https://github.com/kitepon/approval-box/releases/latest)（`linux-v0.2.17`、Ubuntu 24.04以降・Debian 13以降、`sudo apt install ./approval-box_<版>_amd64.deb` で導入）。
 - **料金**: **初回1か月無料お試し**付き・月額自動更新（日本：`月額300円`、米国：App Store `$1.99` / Google Play `$1.89`）。
 
 ## 仕組み
