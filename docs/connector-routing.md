@@ -163,3 +163,47 @@ When the connector runs on peer-channel (design: [peer-channel-adoption.md](arch
 - Routes, `resume` and `amend` with `route` behave exactly as above; the delivery journal (`deliveries.json`) and its reconciliation are unchanged, and a delivery report updates the local record instead of the server.
 - Request bodies, answers and delivery texts live only in `state/pc/decisions.json` (0600) and the peer-channel outbox (`state/pc/connector/connector-state.json`, 0600).
 
+## Script clients that poll (no AI in the loop)
+
+A program may file requests and read the answers itself. This is a supported entry: the stdio MCP of the installed runtime (`<profile>/bin/approval-box mcp`), started by the program, with `structuredContent` as the machine-readable result. First user: `giveaway-cards` (BellTeam). The host does not register it, so `harness-entries` does not list it.
+
+"Do not call again while waiting" in the server instructions and tool texts is for conversations, which receive the answer. A script has no conversation to receive it, so it polls `get_decision`.
+
+| Topic | Contract |
+| --- | --- |
+| Client name | `clientInfo.name` is the program's own name. `claude-code`, `codex-mcp-client`, Cursor's names and anything starting with `grok` are taken: they select that harness's delivery. Any other name uses a background channel. |
+| Identity | The script shares the connection of its home directory with every AI there. It sees, and could change, their requests too: act only on IDs it stored or on its own exact `session_label` plus `requester`. Re-pairing makes a new connection, and the old IDs then answer `not_found`. |
+| Environment | Leave out `BELLTEAM_ROOT` or `AITERM_SESSION_ID` (both are needed to name a Bot), otherwise an unread answer wakes that Bot. Keep the rest of the user's normal environment (`HOME`, `PATH`, `CODEX_HOME`): the MCP may start the delivery daemon, which inherits it and serves every conversation of that user. End only the MCP process, never the daemon. |
+| Interval | Once every 5 minutes or slower, only while a request is open or waiting to be filed. One `list_my_decisions` per run is enough: it returns `status`, `version` and `has_answer` and does not count as reading. Call `get_decision` only for stored IDs that are no longer open or not in the list. One MCP process per run: each process that files, amends or resumes leaves one small channel directory behind, which is not cleaned up. |
+| Filing | Each accepted request uses up one `check_token` (30 minutes, single use). Take it from `list_my_decisions`, or from the `confirm_required` refusal of the previous attempt. `distinct_reason` turns the same-title check off, so a script that always sends it must prevent duplicates itself. |
+| Label | `session_label` is unique for each request, not for each subject: add a round number when asking again. A decided request stays in the list for 24 hours with its label, and a script that looks the label up would take the old answer again. |
+| Time limit | The MCP sets none: a call can wait for minutes. The script limits each call and the whole run, then ends the MCP process. Closing stdin ends it normally. |
+| Filing with an unknown result | Every failure of `request_decision` except a refusal named in the error table is unknown: the request may exist. This includes `network`, `non_json_response`, `connector_error`, `internal`, a time limit and a killed process. Look for the `session_label` in `list_my_decisions` before filing again. The list holds open requests and those updated in the last 24 hours. A request whose content was removed has an empty label there. |
+| Reading | `get_decision` on an open request changes nothing. On a decided request it counts as "the AI has the result" and allows the content to be deleted, which can happen within a minute. So does a `conflict` from `amend_decision` or `cancel_decision` on a decided request, and that error does not carry the answer. `amend_decision` also answers `conflict` when the version changed, which the user's hold or unhold does. On any `conflict` call `get_decision` at once and go by its `status`: `pending` or `held` means nothing was read. Store the answer before doing anything else. |
+| Attachments | They are deleted together with the content. When `answer.attachments` is present, call `get_attachment` for each one in the same run, right after storing the answer. |
+| Finishing | Call `resume_decision` after storing the answer. `get_decision` marks the answer fetched only while `delivery` is `waiting`; after about 5 minutes without a receiver it is `unknown`, the app shows the answer as not received, and only `resume_decision` corrects that. |
+| Limits | 60 requests an hour per account, shared with every AI of the user; 20 amendments per request. Both answer `rate_limited`; the exits differ, see the error table. |
+
+| Request state | What the script sees | Next step |
+| --- | --- | --- |
+| `pending`, `held` | no answer (`held`: the user put it off) | poll, or amend / cancel |
+| `answered` | `answer.option_id`, `answer.text`, `answer.attachments`: any one of them can be the only one present | store, fetch the attachments, then `resume_decision` |
+| `answered` with `content_removed` | the answer is gone from the server (already read, or 7 days after the decision) | the script's own copy, or ask again |
+| `cancelled` | withdrawn by this connection (on peer-channel also `expired`) | stop, or ask again |
+| `not_found` | deleted by the user, past retention, or another connection | stop, or ask again. After a re-pairing the old open request may still be on the user's devices, where the script can no longer cancel it: asking again then shows two |
+
+| Error | Meaning | Exit |
+| --- | --- | --- |
+| `validation_failed` | The text breaks a rule, and the same text always will | Do not retry; report it once. Rules: title up to 120 and context up to 20000 UTF-16 units, 2 to 6 options, option labels of at least 4 characters and not a bare word such as 承認する, no internal IDs or file paths in title or labels, context not empty and not starting with code, a log line or a raw timestamp (`decision-quality.ts`) |
+| `confirm_required` | No valid `check_token` | File again with the returned one |
+| `conflict` on filing | The `check_token` was used meanwhile | List again, look for the label, then file with the new token |
+| `duplicate_suspected` | An open request of this connection, possibly another AI's, has the same title | Amend it if it is the script's own; otherwise file with `distinct_reason` |
+| `rate_limited` on filing | 60 an hour reached | Next run |
+| `rate_limited` on amending | 20 amendments reached; waiting does not clear it | Leave the request as it is, or cancel it and file again |
+| `store_unavailable`, `daemon_unreachable` | The server or the local daemon cannot take it now | Next run |
+| `subscription_expired` | The account has no active plan | Report it once; the user renews |
+| `unauthorized`, or `connector_error` on every call | Not paired, or the connection was removed | Report it once; a person pairs again |
+
+Not offered: a push to the script, a read that does not count as having the result, and access separate from the AIs on the same connection.
+
+Scope: documentation of existing behaviour. No connector, server, app or Web API change.
