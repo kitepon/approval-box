@@ -37,9 +37,9 @@ npx -y approval-box@latest setup
 ## Clients and Languages
 
 - **Web App (43 BellTeam LTR languages)**: [https://approval-box.kitepon.dev/](https://approval-box.kitepon.dev/) — choose any language under Language or open `/<locale>/` (unprefixed `/` is Japanese). Legal texts stay in Japanese and English; request and answer bodies remain in their original language.
-- **iPhone, iPad & Mac (App Store, 5 UI languages)**: [App Store](https://apps.apple.com/jp/app/approval-box/id6818175213) (`iOS/iPadOS 0.2.13`, `macOS 0.2.11`; native UI in Japanese, English, Korean, Simplified and Traditional Chinese; not available in EU-27 storefronts).
-- **Android (Google Play, 5 UI languages)**: [Google Play](https://play.google.com/store/apps/details?id=dev.kitepon.approvalbox) (`0.2.13`).
-- **Linux (`.deb`, amd64)**: [GitHub Releases](https://github.com/kitepon/approval-box/releases/latest) (`linux-v0.2.17`, Ubuntu 24.04+ / Debian 13+; install with `sudo apt install ./approval-box_<version>_amd64.deb`).
+- **iPhone, iPad & Mac (App Store)**: [App Store](https://apps.apple.com/jp/app/approval-box/id6818175213) (`iOS/iPadOS 0.2.14` with 43 UI languages; `macOS 0.2.12` with 5: Japanese, English, Korean, Simplified and Traditional Chinese; not available in EU-27 storefronts).
+- **Android (Google Play, 43 UI languages)**: [Google Play](https://play.google.com/store/apps/details?id=dev.kitepon.approvalbox) (`0.2.13`).
+- **Linux (`.deb`, amd64, 43 UI languages)**: [GitHub Releases](https://github.com/kitepon/approval-box/releases/latest) (`linux-v0.2.17`, Ubuntu 24.04+ / Debian 13+; install with `sudo apt install ./approval-box_<version>_amd64.deb`).
 - **Pricing**: Access includes a **1-month free trial**, then auto-renewing monthly subscription (`¥300/mo` in Japan; `$1.99/mo` US App Store / `$1.89/mo` US Google Play).
 
 ## Architecture
