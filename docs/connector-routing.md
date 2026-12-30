@@ -2,7 +2,7 @@
 
 Connector 0.1.13 uses these additive `/connector/v1` changes. Existing clients may omit route in amend. No app/Web API changes.
 
-Connector 0.2.0-pc.17 bundles `aiterm-steer-delivery` 0.6.1. The CLI prints Japanese for a `ja` locale (`LC_ALL`, `LC_MESSAGES`, `LANG`, else the OS locale) and English otherwise; `--help` and `--version` exit 0, and unknown arguments exit 2 before anything is asked or written.
+Connector 0.2.0-pc.18 bundles `aiterm-steer-delivery` 0.6.1. The CLI prints Japanese for a `ja` locale (`LC_ALL`, `LC_MESSAGES`, `LANG`, else the OS locale) and English otherwise; `--help` and `--version` exit 0, and unknown arguments exit 2 before anything is asked or written.
 
 - `POST /decisions/:id/amend`: optional `route: {channel_id, harness}`. Updates route atomically with a successful version-checked amendment; rejected amendments leave route unchanged.
 - `POST /decisions/:id/resume`: body `{channel_id, harness}`. Restricted to the original connection. Pending/held requests only transfer their route: no version change, history entry, event or push (the route is internal and not part of the user's view). Answered requests return the answer and mark delivery fetched. Cancelled requests are rejected. Unrelated requests remain unchanged.
