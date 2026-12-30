@@ -7,9 +7,10 @@ import { OWNER_CHECK, BELLTEAM_MCP_URL, bellteamBotId, queueWake, rememberReques
 
 const bt = (seat?: string) => ({ BELLTEAM_ROOT: "/srv/bellteam", AITERM_SESSION_ID: seat }) as NodeJS.ProcessEnv;
 
-test("BellTeamの席のBot ID: 別アカウントの接尾辞は外し、フォークの席と他の席は除く", () => {
+test("BellTeamの席のBot ID: 別アカウントと分身の接尾辞は外し、フォークの席と他の席は除く", () => {
   assert.equal(bellteamBotId(bt("bot-4366a50b")), "bot-4366a50b");
   assert.equal(bellteamBotId(bt("bot-39be7047-1st-mwc5iito")), "bot-39be7047");
+  assert.equal(bellteamBotId(bt("bot-156aa415-clone-ae3b955d089b")), "bot-156aa415");
   assert.equal(bellteamBotId(bt("bot-4366a50b-fork-0123456789ab")), null);
   assert.equal(bellteamBotId({ AITERM_SESSION_ID: "bot-4366a50b" }), null);
   assert.equal(bellteamBotId(bt("codex-main")), null);
@@ -27,6 +28,8 @@ test("申請元の控え: BellTeam以外は何も書かず、BellTeamなら一�
     assert.equal(queueWake(wakes, "K-1", "ch-plain"), false);
     rememberRequester("ch-bt", bt("bot-4366a50b"));
     assert.equal(requesterOf("ch-bt"), "bot-4366a50b");
+    rememberRequester("ch-clone", bt("bot-156aa415-clone-ae3b955d089b"));
+    assert.equal(requesterOf("ch-clone"), "bot-156aa415");
     assert.equal(queueWake(wakes, "K-1", "ch-bt"), true);
     assert.deepEqual(wakes["K-1"], { bot_id: "bot-4366a50b", state: "pending", tries: 0 });
     assert.equal(queueWake(wakes, "K-1", "ch-bt"), false);

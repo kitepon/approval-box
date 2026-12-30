@@ -9,12 +9,12 @@ export const BELLTEAM_MCP_URL = "http://127.0.0.1:4181/mcp";
 
 const BOT_ID = /^bot-[a-z0-9]+$/;
 
-/** BellTeamの席のBot ID。席名はBellTeamのseatCandidatesと同じ読み方（フォークの席と、別アカウントの接尾辞を除く）。 */
+/** BellTeamの席のBot ID。席名はBellTeamのseat-name.mjsの形。別アカウントと分身（clone）の接尾辞は外し、フォークの席は除く。 */
 export function bellteamBotId(env: NodeJS.ProcessEnv = process.env): string | null {
   if (!env.BELLTEAM_ROOT) return null;
   const seat = env.AITERM_SESSION_ID;
   if (!seat || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(seat) || seat.includes("-fork-")) return null;
-  const botId = /^(.+)-(?:1st|2nd)-[a-z0-9]+$/.exec(seat)?.[1] ?? seat;
+  const botId = /^(.+)-(?:(?:1st|2nd)-[a-z0-9]+|clone-[0-9a-f]{12})$/.exec(seat)?.[1] ?? seat;
   return BOT_ID.test(botId) ? botId : null;
 }
 
