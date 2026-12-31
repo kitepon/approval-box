@@ -864,16 +864,21 @@ export class Decisions {
 
   // ---- BellTeam carries the answer (docs/architecture/answer-delivery-once.md) ----
 
-  /** An answer BellTeam may take: from a BellTeam member, not a setup test, secret or call-bridge, not handed, not reported failed. */
-  private carryOpen(row: Stored) {
-    return row.status === "answered" && row.delivery === "waiting" && !row.handed_at && !row.carry_failed
+  /** An answer BellTeam may carry at all: from a BellTeam member, not a setup test, secret or call-bridge, and BellTeam has not failed to send it. */
+  private carryEligible(row: Stored) {
+    return row.status === "answered" && !row.carry_failed
       && row.requester_bot_id !== null && !row.test && row.input_mode !== "secret"
       && !(row.route && (JSON.parse(row.route) as Route).harness === SERVER_HARNESS);
   }
 
+  /** Nobody has it: waiting and not handed to the connector, or given up by the connector (unknown, not handed) with no AI read. */
+  private carryOpen(row: Stored) {
+    return this.carryEligible(row) && !row.handed_at && (row.delivery === "waiting" || (row.delivery === "unknown" && !row.ai_seen_at));
+  }
+
   /** The connector stays silent: BellTeam is connected and less than CARRY_MS have passed since the answer or the claim. */
   private carryHeld(row: Stored) {
-    return this.carryOpen(row) && Date.now() - Date.parse(row.carry_claimed_at ?? row.decided_at!) < CARRY_MS
+    return row.delivery === "waiting" && this.carryOpen(row) && Date.now() - Date.parse(row.carry_claimed_at ?? row.decided_at!) < CARRY_MS
       && !!get(this.db, "select 1 from sessions where user_id = ? and client = 'bellteam' and expires_at >= ?", row.user_id, now());
   }
 
@@ -882,6 +887,8 @@ export class Decisions {
     return tx(this.db, () => {
       const row = this.forUser(userId, id);
       if (state === "claim") {
+        // The connector has it and has not said yet: ask again, it may give it back.
+        if (this.carryEligible(row) && row.delivery === "waiting" && row.handed_at) throw refuse("claimed");
         if (!this.carryOpen(row)) throw refuse("not_available");
         if (row.carry_claimed_at && Date.now() - Date.parse(row.carry_claimed_at) < CARRY_MS) throw refuse("claimed");
         run(this.db, "update decisions set carry_claimed_at = ? where id = ?", now(), id);
@@ -889,15 +896,16 @@ export class Decisions {
       }
       if (!row.carry_claimed_at) throw refuse("not_available");
       // A finished delivery takes no report, and a failure after the hand-over changes nothing.
-      if (row.delivery !== "waiting" || (state === "failed" && (row.handed_at || row.carry_failed))) return { decision_id: id, delivery: row.delivery };
+      const returned = row.delivery === "unknown" && !row.handed_at && !row.carry_failed;
+      if ((row.delivery !== "waiting" && !returned) || (state === "failed" && (row.handed_at || row.carry_failed))) return { decision_id: id, delivery: row.delivery };
       if (state === "failed") run(this.db, "update decisions set carry_failed = 1 where id = ?", id);
       // Without a route no connector takes it, so the app offers the resume text. ai_seen_at stays empty either way: BellTeam's report only proves its queue saved the message.
-      if (state === "delivered" || !row.route) {
-        run(this.db, "update decisions set delivery = ?, updated_at = ?, version = version + 1 where id = ?", state === "delivered" ? "delivered" : "unknown", now(), id);
+      if (state === "delivered" || (!row.route && !returned)) {
+        run(this.db, "update decisions set delivery = ?, delivery_detail = null, updated_at = ?, version = version + 1 where id = ?", state === "delivered" ? "delivered" : "unknown", now(), id);
         this.changed(this.row(id)!, "delivery");
       }
       // Failed: the connector takes it at once. Delivered after the hand-over: the daemon withdraws a copy it has not emitted.
-      if (row.connection_id && (state === "failed" ? !!row.route : !!row.handed_at)) this.events.notifyConnection(row.connection_id);
+      if (row.connection_id && (state === "failed" ? !!row.route && !returned : !!row.handed_at)) this.events.notifyConnection(row.connection_id);
       return { decision_id: id, delivery: this.row(id)!.delivery };
     });
   }
@@ -932,7 +940,7 @@ export class Decisions {
     return all<{ id: string }>(this.db, "select id from decisions where connection_id = ? and status = 'answered' and delivery = 'waiting' and delivery_detail = 'sending'", connectionId).map((r) => r.id);
   }
 
-  async reportDelivery(conn: Connection, id: string, state: "delivered" | "unknown" | "failed", detail?: string, record: () => void = () => {}) {
+  async reportDelivery(conn: Connection, id: string, state: "delivered" | "unknown" | "failed", detail?: string, record: () => void = () => {}, released = false) {
     const peek = this.forConnection(conn, id);
     if (peek.status !== "answered" || peek.delivery !== "waiting") { record(); return { decision_id: id, delivery: peek.delivery }; }
     const sealedDetail = detail === undefined || detail === null ? null
@@ -944,7 +952,9 @@ export class Decisions {
       if (row.status !== "answered" || row.delivery !== "waiting") return { decision_id: id, delivery: row.delivery };
       // 届いたか確かめられない配送と、届けられなかった配送は、どちらも利用者には「届いたか不明」として見せる。
       const delivery = state === "delivered" ? "delivered" : "unknown";
-      run(this.db, "update decisions set delivery = ?, delivery_detail = ?, updated_at = ?, version = version + 1 where id = ?", delivery, sealedDetail, now(), row.id);
+      // Released: nobody received it and the connector will not wake anyone, so the hand-over ends and BellTeam may claim it.
+      const release = state === "failed" && released && !row.carry_failed;
+      run(this.db, "update decisions set delivery = ?, delivery_detail = ?, handed_at = iif(?, null, handed_at), updated_at = ?, version = version + 1 where id = ?", delivery, sealedDetail, release ? 1 : 0, now(), row.id);
       if (delivery === "delivered") this.seenByAi(row.id);
       if (row.test && delivery !== "delivered") {
         run(this.db, "update setup_checks set status = 'failed', failed_step = 'delivery', detail = ? where decision_id = ?", detail ?? state, row.id);

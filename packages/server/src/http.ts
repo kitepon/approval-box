@@ -506,7 +506,11 @@ export function createApp(services: Services, options: { staticHandler?: (c: Con
     const row = await decisions.create(c.get("conn"), input);
     return c.json(decisions.toAi(row, input.route?.channel_id));
   });
-  conn.get("/decisions/:id", async (c) => c.json(await decisions.aiRead(c.get("conn"), c.req.param("id"), routeChannel(c))));
+  conn.get("/decisions/:id", async (c) => c.json(
+    c.req.query("purpose") === "wake"
+      ? await decisions.aiView(c.get("conn"), c.req.param("id"), routeChannel(c))
+      : await decisions.aiRead(c.get("conn"), c.req.param("id"), routeChannel(c)),
+  ));
   conn.post("/decisions/:id/fetched", async (c) => {
     const row = decisions.forConnection(c.get("conn"), c.req.param("id"));
     decisions.markFetched(row);
@@ -552,8 +556,8 @@ export function createApp(services: Services, options: { staticHandler?: (c: Con
   });
   conn.get("/deliveries", async (c) => c.json({ items: await decisions.pendingDeliveries(c.get("conn")) }));
   conn.post("/deliveries/:id", async (c) => {
-    const input = await body(c, z.object({ state: z.enum(["delivered", "unknown", "failed"]), detail: z.string().max(1000).optional() }));
-    return c.json(await decisions.reportDelivery(c.get("conn"), c.req.param("id"), input.state, input.detail));
+    const input = await body(c, z.object({ state: z.enum(["delivered", "unknown", "failed"]), detail: z.string().max(1000).optional(), released: z.boolean().optional() }));
+    return c.json(await decisions.reportDelivery(c.get("conn"), c.req.param("id"), input.state, input.detail, undefined, input.released));
   });
   conn.get("/stream", (c) => {
     const connection = c.get("conn");

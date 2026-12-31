@@ -2,7 +2,7 @@
 
 Connector 0.1.13 uses these additive `/connector/v1` changes. Existing clients may omit route in amend. No app/Web API changes.
 
-Connector 0.2.0-pc.19 bundles `aiterm-steer-delivery` 0.6.1. The CLI prints Japanese for a `ja` locale (`LC_ALL`, `LC_MESSAGES`, `LANG`, else the OS locale) and English otherwise; `--help` and `--version` exit 0, and unknown arguments exit 2 before anything is asked or written.
+Connector 0.2.0-pc.20 bundles `aiterm-steer-delivery` 0.6.1. The CLI prints Japanese for a `ja` locale (`LC_ALL`, `LC_MESSAGES`, `LANG`, else the OS locale) and English otherwise; `--help` and `--version` exit 0, and unknown arguments exit 2 before anything is asked or written.
 
 - `POST /decisions/:id/amend`: optional `route: {channel_id, harness}`. Updates route atomically with a successful version-checked amendment; rejected amendments leave route unchanged.
 - `POST /decisions/:id/resume`: body `{channel_id, harness}`. Restricted to the original connection. Pending/held requests only transfer their route: no version change, history entry, event or push (the route is internal and not part of the user's view). Answered requests return the answer and mark delivery fetched. Cancelled requests are rejected. Unrelated requests remain unchanged.
@@ -140,17 +140,61 @@ On BellTeam each Bot runs Claude Code in a seat. Aiterm can hibernate an idle se
 
 From 0.1.34:
 
-- When `request_decision`, `amend_decision`, `resume_decision` or `setup_test` uses a channel and the MCP process runs in a BellTeam seat (`AITERM_SESSION_ID` is a seat name: a Bot ID, `<bot-id>-1st|2nd-<suffix>`, or a clone seat `<bot-id>-clone-<12 hex>` (0.2.0-pc.19); fork seats excluded), the MCP writes `state/bellteam-requesters/<channel_id>.json` with that Bot ID. The daemon is shared by all conversations of the user and never uses its own environment to choose a Bot.
-- When the daemon gives up a delivery because nobody can emit it (the channel was closed when sending, the closed mark appeared while queued, or no receiver for 5 minutes and the body was withdrawn), and the channel has such a record, it adds one entry to `state/bellteam-wakes.json` before reporting `failed`. A delivery is added once.
-- For each entry the daemon first reads the decision. If the AI already fetched it (`delivery=fetched`) or it is no longer answered, the entry is dropped. Otherwise it calls BellTeam's public MCP (`POST http://127.0.0.1:4181/mcp`, header `X-Bellteam-Seat: <bot-id>`, tool `sendmessage`, target the same Bot ID) once; if BellTeam answers `SENDMESSAGE_OWNER_CHECK_REQUIRED` (its two-step sendmessage, Tronie 2026-11-28: the first call to a target is held for an owner check), the same call is sent once more and that answer counts (0.2.0-pc.11). The message names the request by ID and subject, says the answer could not reach the stopped conversation, and asks to call `resume_decision` with that `decision_id`. It does not carry the answer: the AI gets it from Approval Box with `resume_decision` (the server returns the saved answer and marks it fetched).
-- Accepted (`running`, `steered`, `delivered`), refused by BellTeam (an MCP error such as `BOT_NOT_FOUND`), or unknown (timeout, a reply that cannot be read, a daemon stop while sending): the entry is removed and not sent again. Only a failure before BellTeam received the request (connection refused, BellTeam restarting) keeps the entry and tries again later, at most every 10 minutes, until the decision is fetched.
+- When `request_decision`, `amend_decision`, `resume_decision` or `setup_test` uses a channel and the MCP process runs in a local BellTeam container seat (`AITERM_SESSION_ID` is a seat name: a Bot ID, `<bot-id>-1st|2nd-<suffix>`, or a clone seat `<bot-id>-clone-<12 hex>` (0.2.0-pc.19); fork seats and remote-tunnel seats with `BELLTEAM_RATCHET_URL` excluded, as remote machines have no local `127.0.0.1:4181` and are woken by BellTeam's F8 answer relay; such a seat also removes a record left for its channel), the MCP writes `state/bellteam-requesters/<channel_id>.json` with that Bot ID. `requester_bot_id` is still sent on remote BellTeam seats so F8 can relay. The daemon is shared by all conversations of the user and never uses its own environment to choose a Bot.
+- When the daemon gives up a delivery because nobody can emit it (the channel was closed when sending, the closed mark appeared while queued, or no receiver for 5 minutes and the body was withdrawn), and the channel has such a record, it adds one entry to `state/bellteam-wakes.json` before reporting `failed`. A delivery is added once. A `failed` report without a wake entry carries `released: true`, so BellTeam can claim the answer ([answer-delivery-once.md](architecture/answer-delivery-once.md)).
+- For each entry the daemon first inspects the decision (`GET /decisions/<id>?purpose=wake`, which uses `aiView` and does not stamp `ai_seen_at`). If the AI already fetched it (`delivery=fetched`), it was delivered, or it is no longer answered, the entry is dropped. Otherwise it calls BellTeam's public MCP (`POST http://127.0.0.1:4181/mcp`, header `X-Bellteam-Seat: <bot-id>`, tool `sendmessage`, target the same Bot ID) once; if BellTeam answers `SENDMESSAGE_OWNER_CHECK_REQUIRED` (its two-step sendmessage, Tronie 2026-11-28: the first call to a target is held for an owner check), the same call is sent once more and that answer counts (0.2.0-pc.11). The message names the request by ID and subject, says the answer could not reach the stopped conversation, and asks to call `resume_decision` with that `decision_id`. It does not carry the answer: the AI gets it from Approval Box with `resume_decision` (the server returns the saved answer and marks it fetched).
+- Accepted (`running`, `steered`, `delivered`), refused by BellTeam (an MCP error such as `BOT_NOT_FOUND`), or unknown (timeout, a reply that cannot be read, a daemon stop while sending): the entry is removed and not sent again. Only a failure before BellTeam received the request (connection refused, BellTeam restarting) keeps the entry and tries again later, at most every 10 minutes, until the decision is fetched or `MAX_WAKE_TRIES` (150 tries, about 24 hours) is reached. At the limit the entry is dropped (`give_up`), and the app keeps showing the answer as not received.
 - BellTeam wakes a hibernated seat when it delivers a message, in the same conversation. Waking and the conversation's lifecycle are BellTeam's and Aiterm's; Approval Box only sends the message.
 
 Timing: when the seat ended with `SessionEnd`, the message is sent right after the answer; otherwise 5 minutes after the answer (the same grace as 0.1.31, which lets a restarted conversation receive the body directly). The app shows the answer as not received (`unknown`) until the AI fetches it, then `fetched`.
 
 Not covered: conversations whose MCP process started before 0.1.34 was installed write no record and are not woken (they are replaced when the seat restarts its CLI). Outside BellTeam nothing changes. The local BellTeam MCP address is fixed (`shortcut: BellTeam's local MCP address 127.0.0.1:4181, read it from BellTeam if it ever becomes configurable`).
 
-Scope: the connector MCP and daemon on Linux in BellTeam seats, all channel kinds that the daemon gives up (Claude Code and background). No server, app or Web API change.
+Scope: the connector MCP and daemon on Linux in BellTeam seats, all channel kinds that the daemon gives up (Claude Code and background). Server: `GET /connector/v1/decisions/{id}?purpose=wake` reads without counting as an AI read; a server without it ignores the query and counts the read, as before. A connector up to 0.2.0-pc.19 does not send it.
+
+A remote seat is recognised by `BELLTEAM_RATCHET_URL`. When BellTeam has no forward port for that variable, the seat writes a record as a local one does, and the entry ends at the limit above.
+
+### Wake: function
+
+```mermaid
+flowchart LR
+  file[MCP files a request] --> local{Local BellTeam seat?}
+  local -- yes --> rec[Write requester record]
+  local -- "no: remote seat or not BellTeam" --> nothing["No record (a remote seat removes an old one)"]
+  give[Daemon gives up a delivery] --> has{Record for the channel?}
+  rec -.-> has
+  has -- no --> back["Report failed, released: BellTeam may claim"]
+  has -- yes --> look["Inspect with purpose=wake"]
+  look -- still unreceived --> wake[One sendmessage to the Bot]
+```
+
+### Wake: data flow
+
+```mermaid
+flowchart LR
+  mcp[MCP process] -- "bot_id per channel" --> req[(bellteam-requesters)]
+  req --> daemon[Daemon]
+  daemon -- "entry: bot_id, tries, next_at" --> wakes[(bellteam-wakes.json)]
+  daemon -- "POST deliveries: failed, released when no wake entry" --> srv
+  daemon -- "GET decision, purpose=wake" --> srv[(Server: decisions, ai_seen_at unchanged)]
+  daemon -- "sendmessage: ID and subject, no answer" --> bt[BellTeam on 127.0.0.1:4181]
+```
+
+Owner of the state: the connector for both files, the server for `ai_seen_at`.
+
+### Wake: state
+
+| State | Event | Next state |
+|---|---|---|
+| (none) | delivery given up, record exists | Pending; the report has no `released` |
+| (none) | delivery given up, no record | (none); the report is `failed` with `released` |
+| Pending | decision fetched, delivered, not answered, or 404 | removed |
+| Pending | inspection fails otherwise | Pending, again in 60 s |
+| Pending | send starts | Sending |
+| Sending | accepted, refused or unknown | removed |
+| Sending | BellTeam did not receive it, tries < 150 | Pending, backoff up to 10 minutes |
+| Sending | BellTeam did not receive it, tries reaches 150 | removed (`give_up`) |
+| Sending | daemon restarts | removed, not sent again |
 
 ## BellTeam acceptance label (0.1.35)
 
