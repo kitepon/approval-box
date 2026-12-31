@@ -14,7 +14,7 @@ The server holds the owner of each delivery. BellTeam carries first, because it 
 
 A setup test stays with the connector: its confirmation code is only in the connector's text. Forks file without `requester_bot_id`, so their answers stay with the connector too. A server or account without BellTeam behaves as before.
 
-**Handed:** the first time `GET /connector/v1/deliveries` returns an answer, the server stores that moment in the same transaction. From then on the answer is the connector's. Elapsed time alone never proves that the connector has it: the daemon may not be running.
+**Handed:** the first time `GET /connector/v1/deliveries` returns an answer, the server stores that moment in the same transaction. From then on the answer is the connector's, until it releases it. Elapsed time alone never proves that the connector has it: the daemon may not be running.
 
 **Claimable:** eligible, not handed, no live claim, no failure reported by BellTeam, and `delivery` is `waiting`, or `unknown` with no AI read (`ai_seen_at` empty). Age does not matter. A claim lives for 60 seconds.
 
