@@ -1,6 +1,6 @@
 # One answer, one delivery (BellTeam carrier)
 
-Status: design, not built. Contract addition for the server API and the registered client `bellteam`.
+Status: design, audited 2026-12-31 (conditions included), not built. Contract addition for the server API and the registered client `bellteam`.
 
 ## Problem
 
@@ -10,25 +10,31 @@ An answer to a request filed from a BellTeam seat is delivered twice. BellTeam's
 
 The server holds the owner of each delivery. BellTeam carries first, because it reaches a seat whose asking conversation has ended. The connector carries when BellTeam does not claim in time or reports a failure.
 
-An answer is **held for BellTeam** when all of these are true:
-
-- the request has `source.requester_bot_id`, a connector route, is not a setup test and is not `input_mode: "secret"`
-- the account has an active session of the registered client `bellteam`
-- `delivery` is `waiting` and less than 60 seconds have passed since the answer, or since a claim
+**Eligible for BellTeam:** the request has `source.requester_bot_id`, is not a setup test, is not `input_mode: "secret"`, and its route is not `callbridge` (the server delivers those itself). A request without any route is eligible.
 
 A setup test stays with the connector: its confirmation code is only in the connector's text. Forks file without `requester_bot_id`, so their answers stay with the connector too. A server or account without BellTeam behaves as before.
 
+**Handed:** the first time `GET /connector/v1/deliveries` returns an answer, the server stores that moment in the same transaction. From then on the answer is the connector's. Elapsed time alone never proves that the connector has it: the daemon may not be running.
+
+**Claimable:** eligible, `delivery` is `waiting`, not handed, no live claim, no failure reported. Age does not matter. A claim lives for 60 seconds.
+
+**Held:** claimable or claimed, the account has an active session of the registered client `bellteam`, and less than 60 seconds have passed since the answer or the claim. `GET /connector/v1/deliveries` leaves out held answers. A handed answer is never held again.
+
+The 60 seconds are how long the connector stays silent. They cover the extension's 3-second tick and its stream retry of up to 30 seconds.
+
 ## Port
 
-`POST /v1/decisions/{id}/carry`, session of the registered client `bellteam` only (others: 403 `forbidden`).
+`POST /v1/decisions/{id}/carry`, session of the registered client `bellteam` only. The path must be in `CLIENT_ROUTES`; without it every claim gets 403 and duplicates stay.
 
-| Body | Success | Otherwise |
+| Body | 200 | 409 `conflict` |
 |---|---|---|
-| `{ "state": "claim" }` | 200. The answer is held for 60 seconds from now | 409 `conflict`: not held (never eligible, time passed, already claimed, fetched or delivered). BellTeam sends nothing |
-| `{ "state": "delivered" }` | 200. `delivery` becomes `delivered` if it is still `waiting`; repeating it changes nothing | 409 when there was no claim |
-| `{ "state": "failed" }` | 200. The hold ends at once and the connector gets the answer | 409 when there was no claim |
+| `{ "state": "claim" }` | The answer is BellTeam's for 60 seconds from now | `reason: "claimed"`: a live claim exists, ask again on the next tick. `reason: "not_available"`: every other case, send nothing |
+| `{ "state": "delivered" }` | `delivery` becomes `delivered` if it is still `waiting`; repeating it changes nothing | `reason: "not_available"`: there was never a claim |
+| `{ "state": "failed" }` | The hold ends and the connector is notified at once (`notifyConnection`). Without a route, `delivery` becomes `unknown`, so the app offers the resume text | `reason: "not_available"`: there was never a claim |
 
-`GET /connector/v1/deliveries` leaves out held answers. The connector's code does not change: it already asks again at least every 60 seconds, and its wake message starts only from a delivery it was given.
+403 means the server has no such port: the extension relays as before. 404 means the request is gone: it sends nothing.
+
+The connector's code does not change: it asks again at least every 60 seconds, and its wake message starts only from a delivery it was given.
 
 ## Answer delivery once: function
 
@@ -38,10 +44,13 @@ flowchart LR
   hold -- no --> conn[Connector daemon delivers]
   hold -- yes --> claim[Extension claims]
   claim -- 200 --> send[BellTeam sends one member message]
-  claim -- 409 --> none[Extension sends nothing]
+  claim -- "409 claimed" --> claim
+  claim -- "409 not_available" --> none[Extension sends nothing]
   send -- accepted --> done[delivery = delivered]
   send -- refused --> conn
-  hold -- no claim in 60 s --> conn
+  hold -- no claim in 60 s --> open{Who comes first?}
+  open -- extension --> claim
+  open -- connector --> conn
 ```
 
 ## Answer delivery once: data flow
@@ -57,43 +66,60 @@ flowchart LR
   daemon -- "delivered, unknown, failed" --> srv
 ```
 
-Owner of the state: the server. The hold is worked out from stored times when it is read; there is no timer. New stored fact: the time of the claim, and whether the hold was ended.
+Owner of the state: the server. The hold is worked out from stored times when it is read; there is no timer. New stored facts: the time of the claim, whether a failure was reported, and when the connector was handed the answer.
 
 ## Answer delivery once: state
 
 | State | Event | Next state |
 |---|---|---|
 | Held | claim | Claimed |
-| Held | 60 s pass, or the last `bellteam` session ends | Connector |
-| Held | AI fetches the answer | Fetched |
+| Held | 60 s pass, or the last `bellteam` session ends | Open |
+| Open (claimable, not held) | claim | Claimed |
+| Open | the connector asks | Handed |
+| Claimed | claim | Claimed (409 `claimed`) |
 | Claimed | delivered | Delivered |
-| Claimed | failed | Connector |
-| Claimed | 60 s pass without a report | Connector |
-| Claimed | AI fetches the answer | Fetched |
-| Connector | claim | Connector (409) |
-| Connector | late `delivered` from the claimer | Delivered; the daemon withdraws a copy that was not emitted |
-| Connector | connector reports | Delivered or Unknown, as today |
-| Delivered, Fetched, Unknown | any carry report | unchanged |
+| Claimed | failed | Released; without a route: Unknown |
+| Claimed | 60 s pass without a report | Open |
+| Released | the connector asks | Handed |
+| Released, Handed | claim | unchanged (409 `not_available`) |
+| Released, Handed | failed | unchanged |
+| Released, Handed, or Open after a lapsed claim | late delivered from the claimer | Delivered; the daemon withdraws a copy that was not emitted |
+| Handed | connector reports | Delivered or Unknown, as today |
+| Handed | `bellteam` session ends or returns | Handed |
+| Held, Open, Claimed, Released, Handed | the AI fetches the answer | Fetched |
+| Delivered, Fetched, Unknown | any report | unchanged |
 
-Restart: every state is stored on the server, so a restart of the server, the extension or the daemon continues from it. No state waits without an end: Held and Claimed both end after 60 seconds.
+Open is the state in which nobody has the answer yet. It ends when either side comes back: the extension can still claim it (its own limit is 24 hours), and the connector can still take it.
+
+Restart: every state is stored on the server or worked out from stored times, so a restart of the server, the extension or the daemon continues from it. Held and Claimed end after 60 seconds.
 
 ## Retention
 
-A `delivered` report from BellTeam counts as "the AI has the answer" only when the answer has no attachments. BellTeam's message names attachments but does not carry them, so their content must stay until the AI reads it or the normal limit passes.
+A `delivered` report from BellTeam does not count as "the AI has the answer" (`ai_seen_at` stays empty): it only proves that BellTeam's queue saved the message. The content stays until the AI reads it or the 7-day limit passes.
 
 ## Limits
 
-- If BellTeam sends the message and stops before its report is stored, the connector delivers a second copy after 60 seconds. The answer is not lost.
-- When BellTeam does not carry, the answer reaches the conversation up to about two minutes later than today.
+- A second copy is possible when BellTeam sent the message but could not store or report it: a stop between send and report, or an unknown send result that is reported as failed. The answer is not lost.
+- BellTeam's queue can accept a message and still fail to hand it to the seat. The server then says delivered. The AI gets the answer with `get_decision` or `resume_decision`.
+- When BellTeam does not carry, the answer reaches the conversation up to about two minutes later than before.
 - A second conversation of the same Bot that files with the Bot's ID gets its answer in the Bot's main seat.
+- A request that names the member but has no `requester_bot_id` is delivered by the connector only. If its conversation has ended, nobody wakes the AI, and the app shows the resume text.
 - Requests kept on the device (peer-channel mode) are outside this change.
 
 ## Order of release
 
-Server first: with an extension that does not claim, the connector delivers after 60 seconds, a duplicate as today. An extension that finds no `carry` port (403 or 404) relays as today.
+Server first: with an extension that does not claim, the connector delivers after 60 seconds, a duplicate as today. An extension that finds no `carry` port (403) relays as today.
 
 ## Acceptance
 
 1. One answer to an idle seat, one to a seat in a running turn: one message each, no second copy at the next Stop hook.
 2. Extension stopped: the connector delivers once.
 3. Setup test and secret entry from a BellTeam seat work as before.
+
+Tests before release:
+
+- both sides down for more than 60 seconds and only BellTeam returns: one message
+- no route: claim gets 200; `failed` gives `unknown`
+- the reply to a claim is lost: one message after the claim lapses
+- the `bellteam` session ends and returns after the connector was handed the answer: the queued copy is not withdrawn
+- `delivered`, with and without attachments: `get_decision` still returns the content
