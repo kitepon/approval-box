@@ -308,3 +308,21 @@ test("添付: Content-Disposition は ASCII の名前と UTF-8 の名前を両�
   assert.equal(contentDisposition("a b.png"), `attachment; filename="a b.png"; filename*=UTF-8''a%20b.png`);
   assert.equal(contentDisposition(`見"積'.pdf`), `attachment; filename="___'.pdf"; filename*=UTF-8''%E8%A6%8B%22%E7%A9%8D%27.pdf`);
 });
+
+test("添付: BellTeam の delivered の後も、AI は答えと添付を取れる（answer-delivery-once）", async () => {
+  const ctx = await setup();
+  try {
+    const { session: bellteam } = await ctx.accounts.issueSession(ctx.userId, "BellTeam", "bellteam");
+    const { token, id } = await decision(ctx);
+    ctx.db.prepare("update decisions set requester_bot_id = 'bot-1' where id = ?").run(id);
+    const png = await ctx.upload(id, PNG, "image/png", "画面.png");
+    assert.equal((await ctx.call("POST", `/v1/decisions/${id}/answer`, { token: ctx.session, body: { attachment_ids: [png.json.id], version: 1 } })).status, 200);
+    for (const state of ["claim", "delivered"]) assert.equal((await ctx.call("POST", `/v1/decisions/${id}/carry`, { token: bellteam, body: { state } })).status, 200);
+    await ctx.decisions.sweepContent();
+    const read = await ctx.call("GET", `/connector/v1/decisions/${id}`, { token });
+    assert.deepEqual(read.json.answer.attachments.map((a: { id: string }) => a.id), [png.json.id]);
+  } finally {
+    ctx.db.close();
+    ctx.cleanup();
+  }
+});

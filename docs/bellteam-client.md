@@ -41,6 +41,7 @@ Same bearer as a login session, with `sessions.client = "bellteam"`. It sees **e
 | POST | `/v1/decisions/{id}/answer`, `/hold`, `/unhold` | the user's tap, sent as the user (`version` and `Idempotency-Key` as today; `history.by = "user"`) |
 | POST | `/v1/decisions/{id}/cancel` | **v0.56**: allowed for `input_mode === "secret"` decisions created by this client, with optional `{ reason?: "submitted_externally" \| "cancelled_externally" }` so submitting or cancelling in BellTeam chat immediately dismisses the card on all Approval Box devices |
 | POST | `/v1/decisions/{id}/secret/take` | **v0.56**: atomically reads and deletes (`SELECT` + `DELETE`, SQLite `secure_delete = on`) the one-time sealed secret submitted by the user for a `secret`-mode decision created by this client -> `200 { secret }` once, `410 gone` on repeat or 5-minute TTL expiry |
+| POST | `/v1/decisions/{id}/carry` | **v0.60**: claim an answer before relaying it to the member, then report `delivered` or `failed` ([answer-delivery-once.md](architecture/answer-delivery-once.md)) |
 | GET | `/v1/decisions/{id}/attachments/{aid}` | read request images and answer attachments |
 | GET | `/v1/events` | SSE (`Last-Event-ID` as today) |
 | GET | `/v1/me` | plan, `expires_at`, `store`, `billing` (entitlement facts) |
