@@ -556,8 +556,8 @@ export function createApp(services: Services, options: { staticHandler?: (c: Con
   });
   conn.get("/deliveries", async (c) => c.json({ items: await decisions.pendingDeliveries(c.get("conn")) }));
   conn.post("/deliveries/:id", async (c) => {
-    const input = await body(c, z.object({ state: z.enum(["delivered", "unknown", "failed"]), detail: z.string().max(1000).optional() }));
-    return c.json(await decisions.reportDelivery(c.get("conn"), c.req.param("id"), input.state, input.detail));
+    const input = await body(c, z.object({ state: z.enum(["delivered", "unknown", "failed"]), detail: z.string().max(1000).optional(), released: z.boolean().optional() }));
+    return c.json(await decisions.reportDelivery(c.get("conn"), c.req.param("id"), input.state, input.detail, undefined, input.released));
   });
   conn.get("/stream", (c) => {
     const connection = c.get("conn");

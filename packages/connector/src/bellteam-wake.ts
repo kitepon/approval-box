@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { writeJsonFile } from "./config.ts";
 import { stateRoot } from "./profile.ts";
@@ -9,8 +9,8 @@ export const BELLTEAM_MCP_URL = "http://127.0.0.1:4181/mcp";
 
 const BOT_ID = /^bot-[a-z0-9]+$/;
 
-/** BellTeamが起動し直している間の接続失敗だけを送る上限（約35分）。手元に :4181 が無い端末や古い控えが永久に残らないようにする。 */
-export const MAX_WAKE_TRIES = 8;
+/** 接続の失敗を送り直す上限（約24時間）。手元に :4181 が無い端末や古い控えが永久に残らないようにする。 */
+export const MAX_WAKE_TRIES = 150;
 
 /** BellTeamの席のBot ID。席名はBellTeamのseat-name.mjsの形。別アカウントと分身（clone）の接尾辞は外し、フォークの席は除く。 */
 export function bellteamBotId(env: NodeJS.ProcessEnv = process.env): string | null {
@@ -30,9 +30,11 @@ const requesterFile = (channelId: string) => join(stateRoot(), "bellteam-request
 
 /** 答えが届かなかった時に起こす相手を、channelごとに控える。控えられなくても申請は失敗させない。 */
 export function rememberRequester(channelId: string, env: NodeJS.ProcessEnv = process.env): void {
-  if (!canWakeLocally(env)) return;
-  const botId = bellteamBotId(env)!;
-  try { writeJsonFile(requesterFile(channelId), { bot_id: botId }); }
+  const botId = bellteamBotId(env);
+  if (!botId) return;
+  try {
+    // 手元で起こせない席は、同じchannelに残った控えも消す（控えがあると、答えをサーバーへ返せない）。
+    if (!canWakeLocally(env)) return rmSync(requesterFile(channelId), { force: true }); writeJsonFile(requesterFile(channelId), { bot_id: botId }); }
   catch (error) { process.stderr.write(`approval-box: BellTeamの申請元を控えられません: ${(error as Error).message}\n`); }
 }
 

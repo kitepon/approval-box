@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MAX_WAKE_TRIES, OWNER_CHECK, BELLTEAM_MCP_URL, bellteamBotId, canWakeLocally, queueWake, rememberRequester, requesterOf, sendWake, wakeMessage, type Wakes } from "../src/bellteam-wake.ts";
+import { OWNER_CHECK, BELLTEAM_MCP_URL, bellteamBotId, canWakeLocally, queueWake, rememberRequester, requesterOf, sendWake, wakeMessage, type Wakes } from "../src/bellteam-wake.ts";
 
 const bt = (seat?: string) => ({ BELLTEAM_ROOT: "/srv/bellteam", AITERM_SESSION_ID: seat }) as NodeJS.ProcessEnv;
 
@@ -36,7 +36,9 @@ test("申請元の控え: BellTeam以外は何も書かず、BellTeamなら一�
     assert.equal(canWakeLocally(remoteEnv), false);
     rememberRequester("ch-remote", remoteEnv);
     assert.equal(requesterOf("ch-remote"), null);
-    assert.equal(MAX_WAKE_TRIES, 8);
+    rememberRequester("ch-moved", bt("bot-27aa5bf6"));
+    rememberRequester("ch-moved", remoteEnv);
+    assert.equal(requesterOf("ch-moved"), null);
     assert.equal(queueWake(wakes, "K-1", "ch-bt"), true);
     assert.deepEqual(wakes["K-1"], { bot_id: "bot-4366a50b", state: "pending", tries: 0 });
     assert.equal(queueWake(wakes, "K-1", "ch-bt"), false);

@@ -102,3 +102,30 @@ test("実デーモン: 報告先の申請が無い（404）なら控えを消し
   assert.equal(posts, 1, stderr);
   assert.match(stderr, /報告先の申請がありません（not_found）/);
 });
+
+for (const wakes of [false, true]) {
+  test(`実デーモン: 会話が終わっていて${wakes ? "自分で起こす時はreleasedを付けない" : "起こす相手が無い時はreleasedを付けて返す"}`, async t => {
+    const root = mkdtempSync(join(tmpdir(), "ab-release-"));
+    const profile = { ...PROFILE, config_root: () => root, state_root: () => join(root, "state") };
+    const channel = steer.openChannel(profile, null);
+    writeJsonFile(join(steer.channelRoot(profile), channel.channel_id, "closed.json"), { reason: "session_end", at: new Date().toISOString() });
+    if (wakes) writeJsonFile(join(root, "state", "bellteam-requesters", `${channel.channel_id}.json`), { bot_id: "bot-test" });
+    const reports: Record<string, unknown>[] = [];
+    let items = [{ decision_id: "K-END", delivery_id: randomUUID(), route: { channel_id: channel.channel_id, harness: "grok" }, text: "answer" }];
+    const server = createServer((req, res) => {
+      if (req.url?.endsWith("/stream")) { res.writeHead(200, { "content-type": "text/event-stream" }); res.write("event: deliveries\ndata: {}\n\n"); return; }
+      res.setHeader("content-type", "application/json");
+      if (req.method === "POST") { let body = ""; req.on("data", x => body += x); req.on("end", () => { reports.push(JSON.parse(body)); items = []; res.end("{}"); }); }
+      // fetched: the daemon drops the wake without sending to a real BellTeam.
+      else res.end(JSON.stringify(req.url?.includes("purpose=wake") ? { status: "answered", delivery: "fetched" } : { items }));
+    });
+    await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+    writeJsonFile(join(root, "config.json"), { server: `http://127.0.0.1:${(server.address() as { port: number }).port}`, token: "isolated-test" });
+    const child = spawn(process.execPath, ["--input-type=module", "-e", `import { runDaemon } from ${JSON.stringify(new URL("../src/daemon.ts", import.meta.url).href)}; await runDaemon();`], { env: { ...process.env, APPROVAL_BOX_HOME: root }, stdio: ["ignore", "ignore", "pipe"] });
+    let stderr = ""; child.stderr.on("data", x => stderr += x);
+    t.after(() => { child.kill("SIGKILL"); server.closeAllConnections(); server.close(); rmSync(root, { recursive: true, force: true }); });
+    await until(() => reports.length > 0, 300);
+    assert.equal(reports[0]!.state, "failed", stderr);
+    assert.equal(reports[0]!.released, wakes ? undefined : true, stderr);
+  });
+}

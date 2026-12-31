@@ -201,7 +201,7 @@ test("carry: an unclaimed or lapsed answer goes to whoever comes first, and a ha
   // The reply to a claim is lost: after the claim lapses the connector takes it, and a late failure changes nothing.
   x.later(a.id);
   assert.deepEqual(await x.deliveries(a.connectorToken), [a.id]);
-  assert.equal((await x.carry(a.id, "claim")).json.error.reason, "not_available");
+  assert.equal((await x.carry(a.id, "claim")).json.error.reason, "claimed"); // handed, not reported yet
   assert.equal((await x.carry(a.id, "failed")).status, 200);
   assert.deepEqual(await x.deliveries(a.connectorToken), [a.id]);
   // A late delivered from the claimer still counts.
@@ -266,4 +266,54 @@ test("daemon pre-wake check (?purpose=wake) reads the decision without setting a
   const aiGet = await x.call("GET", `/connector/v1/decisions/${a.id}`, { token: a.connectorToken });
   assert.equal(aiGet.status, 200);
   assert.ok(x.delivery(a.id).ai_seen_at, "direct AI read marks ai_seen_at");
+});
+
+test("carry: an answer the connector gave up returns to BellTeam once", async (t) => {
+  const x = await carrySetup(t);
+  /** Extension away for over 60 s: the connector is handed the answer and reports. */
+  const handed = async (title: string, state: string, released?: boolean) => {
+    const made = await x.answered(title);
+    x.later(made.id);
+    assert.deepEqual(await x.deliveries(made.connectorToken), [made.id]);
+    const report = async () => assert.equal((await x.call("POST", `/connector/v1/deliveries/${made.id}`, { token: made.connectorToken, body: { state, ...(released ? { released } : {}) } })).status, 200);
+    return { ...made, report };
+  };
+  const reason = async (id: string) => (await x.carry(id, "claim")).json.error.reason;
+
+  const a = await handed("A", "failed", true);
+  assert.equal(await reason(a.id), "claimed");
+  await a.report();
+  assert.equal((await x.carry(a.id, "claim")).status, 200);
+  assert.equal(await reason(a.id), "claimed");
+  assert.deepEqual(await x.deliveries(a.connectorToken), []);
+  assert.equal((await x.carry(a.id, "delivered")).json.delivery, "delivered");
+  assert.deepEqual({ ...x.delivery(a.id) }, { delivery: "delivered", ai_seen_at: null });
+  assert.equal(await reason(a.id), "not_available");
+
+  // The connector wakes the Bot itself (no released), or does not know: BellTeam gets nothing.
+  for (const [title, state, released] of [["B", "failed", false], ["C", "unknown", true]] as const) {
+    const made = await handed(title, state, released);
+    await made.report();
+    assert.equal(await reason(made.id), "not_available");
+  }
+
+  const d = await handed("D", "failed", true);
+  await d.report();
+  assert.equal((await x.carry(d.id, "claim")).status, 200);
+  assert.equal((await x.carry(d.id, "failed")).json.delivery, "unknown");
+  assert.equal(await reason(d.id), "not_available");
+
+  const e = await handed("E", "failed", true);
+  await e.report();
+  await x.call("GET", `/connector/v1/decisions/${e.id}`, { token: e.connectorToken });
+  assert.equal(await reason(e.id), "not_available");
+
+  // BellTeam failed first, then the connector gave up: BellTeam does not try again.
+  const f = await x.answered("F");
+  await x.carry(f.id, "claim");
+  await x.carry(f.id, "failed");
+  assert.deepEqual(await x.deliveries(f.connectorToken), [f.id]);
+  assert.equal(await reason(f.id), "not_available");
+  await x.call("POST", `/connector/v1/deliveries/${f.id}`, { token: f.connectorToken, body: { state: "failed", released: true } });
+  assert.equal(await reason(f.id), "not_available");
 });

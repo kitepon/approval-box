@@ -20,7 +20,7 @@ import { backgroundReceiverRunning } from "./background-receiver.ts";
 type Delivery = { decision_id: string; delivery_id: string; route: { channel_id: string; harness: string }; text: string; attachments?: AttachmentMeta[] };
 export type Entry = {
   delivery_id: string; channel_id: string; harness: string;
-  state: "sending" | "queued" | "report"; result?: "delivered" | "unknown" | "failed"; detail?: string; at: string;
+  state: "sending" | "queued" | "report"; result?: "delivered" | "unknown" | "failed"; detail?: string; released?: boolean; at: string;
   /** 受け口が居ないと初めて見た時刻。戻れば消す。 */
   orphaned_at?: string;
 };
@@ -305,7 +305,7 @@ export async function runDaemon(options: { hosted?: boolean } = {}) {
     if (!entry || reporting.has(id)) return;
     reporting.add(id);
     try {
-      await api.call("POST", `/deliveries/${encodeURIComponent(id)}`, { state: entry.result, ...(entry.detail ? { detail: entry.detail } : {}) });
+      await api.call("POST", `/deliveries/${encodeURIComponent(id)}`, { state: entry.result, ...(entry.detail ? { detail: entry.detail } : {}), ...(entry.released ? { released: true } : {}) });
       delete journal[id];
       retry.done(id);
       save();
@@ -350,6 +350,8 @@ export async function runDaemon(options: { hosted?: boolean } = {}) {
       const e = error as { outcome_unknown?: boolean; closed?: boolean; delivery_code?: string; message: string };
       Object.assign(entry, { state: "report", result: e.outcome_unknown ? "unknown" : "failed", detail: e.closed ? e.message : `${e.delivery_code ?? "send_failed"}: ${e.message}` });
       if (e.closed && queueWake(wakes, item.decision_id, item.route.channel_id)) saveWakes();
+      // 誰も受け取らず、起こしもしない時だけ、サーバーへ返す（BellTeamが届けられる）。
+      if (!e.outcome_unknown) entry.released = !wakes[item.decision_id];
     }
     save();
     log(`配送 ${item.decision_id} → ${entry.state}${entry.result ? `/${entry.result}` : ""}`);
@@ -376,7 +378,7 @@ export async function runDaemon(options: { hosted?: boolean } = {}) {
         // 遅れて起動し直した会話が二重に受け取らないよう、未取得の本文を取り下げる。取られていたら次の確認で emitted/unknown を追う。
         if (!steer.withdrawFromChannel(PROFILE, entry.channel_id, entry.delivery_id)) continue;
         if (queueWake(wakes, id, entry.channel_id)) saveWakes();
-        Object.assign(entry, { state: "report", result: "failed", detail: entry.harness === "claude" ? "申請を出したAIの会話が終わっています" : "答えを受け取る背景の受信processが動いていません" });
+        Object.assign(entry, { state: "report", result: "failed", released: !wakes[id], detail: entry.harness === "claude" ? "申請を出したAIの会話が終わっています" : "答えを受け取る背景の受信processが動いていません" });
       }
       else continue;
       save();
