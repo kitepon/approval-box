@@ -35,6 +35,8 @@ const CLIENT_ROUTES: [string, RegExp][] = [
   ["POST", /^\/decisions$/],
   ["POST", /^\/decisions\/[^/]+\/(cancel|secret\/take)$/],
   ["GET", /^\/decisions\/[^/]+\/attachments\/[^/]+$/],
+  // One delivery per answer: BellTeam claims an answer before relaying it, then reports.
+  ["POST", /^\/decisions\/[^/]+\/carry$/],
   ["GET", /^\/events$/],
   ["GET", /^\/me$/],
 ];
@@ -314,6 +316,11 @@ export function createApp(services: Services, options: { staticHandler?: (c: Con
     const view = await decisions.cancelSecretByCreator(clientCreator(c.get("userId"), c.get("clientName")), c.req.param("id"), input.reason);
     sweep();
     return c.json(view);
+  });
+  v1.post("/decisions/:id/carry", async (c) => {
+    if (c.get("clientName") !== "bellteam") throw new ApiError("forbidden", "この操作はBellTeamの接続だけに許可されています。");
+    const { state } = await body(c, z.object({ state: z.enum(["claim", "delivered", "failed"]) }));
+    return c.json(decisions.carry(c.get("userId"), c.req.param("id"), state));
   });
   v1.post("/decisions/:id/secret/take", async (c) => {
     // Never through idempotent(): a replayed reply would keep the secret.

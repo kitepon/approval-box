@@ -494,6 +494,13 @@ const MIGRATIONS: ((db: Db) => void)[] = [
     db.exec(`insert into devices (${columns}) select ${columns} from locale_legacy_devices order by rowid`);
     db.exec("drop table locale_legacy_devices");
   },
+  // 26: one delivery per answer (docs/architecture/answer-delivery-once.md): BellTeam's claim, its failure report, and when the connector was handed the answer.
+  (db) => {
+    const columns = all<{ name: string }>(db, "select name from pragma_table_info('decisions')").map((c) => c.name);
+    for (const column of ["carry_claimed_at text", "carry_failed integer not null default 0", "handed_at text"]) {
+      if (!columns.includes(column.split(" ")[0]!)) db.exec(`alter table decisions add column ${column}`);
+    }
+  },
 ];
 
 function migrate(db: Db) {

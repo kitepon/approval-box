@@ -153,3 +153,97 @@ test("requester_bot_idはBot ID形式だけ受け付ける", async (t) => {
   const bad = await ctx.call("POST", "/connector/v1/decisions", { token, body: { title: "T", context: "試験用の背景説明です。", options: [{ id: "a", label: "このまま作業を進める" }, { id: "b", label: "今回は作業を見送る" }], session_label: "w", client: "codex", requester_bot_id: "not a bot" } });
   assert.equal(bad.status, 400);
 });
+
+/** One delivery per answer (docs/architecture/answer-delivery-once.md). */
+async function carrySetup(t: { after(fn: () => void): void }, { bellteam = true } = {}) {
+  const ctx = await setup();
+  t.after(() => ctx.db.close());
+  const session = bellteam ? (await connectBellTeam(ctx)).session : undefined;
+  const answered = async (title: string, extra: Record<string, unknown> = { requester_bot_id: "bot-1", route: { channel_id: "ch", harness: "claude-code" } }) => {
+    const made = await ctx.file(ctx.userId, title, extra);
+    const res = await ctx.call("POST", `/v1/decisions/${made.id}/answer`, { token: ctx.session, body: { option_id: "a", version: 1 } });
+    assert.equal(res.status, 200);
+    return made;
+  };
+  const carry = (id: string, state: string, token = session) => ctx.call("POST", `/v1/decisions/${id}/carry`, { token, body: { state } });
+  const deliveries = async (token: string) => (await ctx.call("GET", "/connector/v1/deliveries", { token })).json.items.map((d: { decision_id: string }) => d.decision_id) as string[];
+  const delivery = (id: string) => ctx.db.prepare("select delivery, ai_seen_at from decisions where id = ?").get(id) as { delivery: string; ai_seen_at: string | null };
+  /** Moves the answer and the claim into the past. */
+  const later = (id: string) => ctx.db.prepare("update decisions set decided_at = ?, carry_claimed_at = iif(carry_claimed_at is null, null, ?) where id = ?")
+    .run(new Date(Date.now() - 61_000).toISOString(), new Date(Date.now() - 61_000).toISOString(), id);
+  return { ...ctx, bellteam: session!, answered, carry, deliveries, delivery, later };
+}
+
+test("carry: BellTeam claims and delivers, the connector gets nothing and the content stays for the AI", async (t) => {
+  const x = await carrySetup(t);
+  const a = await x.answered("A");
+  assert.deepEqual(await x.deliveries(a.connectorToken), []);
+  assert.equal((await x.carry(a.id, "delivered")).json.error.reason, "not_available"); // never claimed
+  assert.equal((await x.carry(a.id, "claim")).status, 200);
+  const second = await x.carry(a.id, "claim");
+  assert.deepEqual([second.status, second.json.error.code, second.json.error.reason], [409, "conflict", "claimed"]);
+  assert.deepEqual(await x.deliveries(a.connectorToken), []);
+  assert.equal((await x.carry(a.id, "delivered")).status, 200);
+  assert.equal((await x.carry(a.id, "delivered")).status, 200);
+  assert.deepEqual({ ...x.delivery(a.id) }, { delivery: "delivered", ai_seen_at: null });
+  assert.equal((await x.carry(a.id, "claim")).json.error.reason, "not_available");
+  const read = await x.call("GET", `/connector/v1/decisions/${a.id}`, { token: a.connectorToken });
+  assert.ok(read.json.answer);
+  assert.ok(x.delivery(a.id).ai_seen_at);
+});
+
+test("carry: an unclaimed or lapsed answer goes to whoever comes first, and a handed one is never held again", async (t) => {
+  const x = await carrySetup(t);
+  // Both sides down for more than 60 s and only BellTeam returns.
+  const a = await x.answered("A");
+  x.later(a.id);
+  assert.equal((await x.carry(a.id, "claim")).status, 200);
+  // The reply to a claim is lost: after the claim lapses the connector takes it, and a late failure changes nothing.
+  x.later(a.id);
+  assert.deepEqual(await x.deliveries(a.connectorToken), [a.id]);
+  assert.equal((await x.carry(a.id, "claim")).json.error.reason, "not_available");
+  assert.equal((await x.carry(a.id, "failed")).status, 200);
+  assert.deepEqual(await x.deliveries(a.connectorToken), [a.id]);
+  // A late delivered from the claimer still counts.
+  assert.equal((await x.carry(a.id, "delivered")).json.delivery, "delivered");
+  // The bellteam session ends and returns after the hand-over: the answer stays in the connector's list.
+  const b = await x.answered("B");
+  x.db.prepare("update sessions set expires_at = '2000-01-01' where client = 'bellteam'").run();
+  assert.deepEqual(await x.deliveries(b.connectorToken), [b.id]);
+  x.db.prepare("update sessions set expires_at = '2999-01-01' where client = 'bellteam'").run();
+  assert.deepEqual(await x.deliveries(b.connectorToken), [b.id]);
+});
+
+test("carry: a failure releases the answer at once; without a route it becomes unknown", async (t) => {
+  const x = await carrySetup(t);
+  const a = await x.answered("A");
+  await x.carry(a.id, "claim");
+  assert.equal((await x.carry(a.id, "failed")).status, 200);
+  assert.deepEqual(await x.deliveries(a.connectorToken), [a.id]);
+  assert.equal((await x.carry(a.id, "claim")).json.error.reason, "not_available");
+  const b = await x.answered("B", { requester_bot_id: "bot-1" });
+  assert.equal((await x.carry(b.id, "claim")).status, 200);
+  assert.equal((await x.carry(b.id, "failed")).json.delivery, "unknown");
+});
+
+test("carry: setup test, secret entry, a request without a member, other credentials and an account without BellTeam", async (t) => {
+  const x = await carrySetup(t);
+  const { token } = await x.accounts.createConnection(x.userId, "setup", null, []);
+  const route = { channel_id: "ch", harness: "claude-code" };
+  const setupTest = await x.call("POST", "/connector/v1/setup-test", { token, body: { client: "claude-code", session_label: "w", route } });
+  await x.call("POST", `/v1/decisions/${setupTest.json.decision_id}/answer`, { token: x.session, body: { option_id: setupTest.json.options[0].id, version: 1 } });
+  const secret = await x.call("POST", "/connector/v1/decisions", { token, body: { input_mode: "secret", title: "パスワードを入力してください", context: "デプロイで使います。", session_label: "deploy", client: "claude-code", requester_bot_id: "bot-1", route } });
+  const secretId = secret.json.decision_id ?? (await x.call("POST", "/connector/v1/decisions", { token, body: { input_mode: "secret", title: "パスワードを入力してください", context: "デプロイで使います。", session_label: "deploy", client: "claude-code", requester_bot_id: "bot-1", route, check_token: secret.json.error.check_token } })).json.decision_id;
+  assert.equal((await x.call("POST", `/v1/decisions/${secretId}/answer`, { token: x.session, body: { secret: "s3cret", version: 1 } })).status, 200);
+  assert.deepEqual((await x.deliveries(token)).sort(), [setupTest.json.decision_id, secretId].sort());
+  for (const id of [setupTest.json.decision_id, secretId]) assert.equal((await x.carry(id, "claim")).json.error.reason, "not_available");
+  const outside = await x.answered("outside", { route });
+  assert.deepEqual(await x.deliveries(outside.connectorToken), [outside.id]);
+  assert.equal((await x.carry(outside.id, "claim")).json.error.reason, "not_available");
+  assert.equal((await x.carry(outside.id, "claim", x.session)).status, 403);
+  assert.equal((await x.carry("K-0", "claim")).status, 404);
+
+  const alone = await carrySetup(t, { bellteam: false });
+  const a = await alone.answered("A");
+  assert.deepEqual(await alone.deliveries(a.connectorToken), [a.id]);
+});

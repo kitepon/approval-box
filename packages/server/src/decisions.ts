@@ -22,6 +22,8 @@ export const TOMBSTONE_MS = 30 * DAY_MS;
 /** The content columns of decisions, each sealed with context "<id>|<column>". */
 const CONTENT = ["title", "context", "options", "recommendation", "answer", "delivery_text", "cancel_reason", "distinct_reason"] as const;
 const META_SEALED = ["session_label", "requester", "requester_bot_id", "client", "delivery_detail"] as const;
+/** How long BellTeam's claim lives, and how long the connector stays silent for it. */
+const CARRY_MS = 60_000;
 type Content = Record<(typeof CONTENT)[number], string | null>;
 const REMOVED_FOR_AI = "この申請はすでに決まり、中身はサーバーから消えています（AIと端末へ届いた後か、決まってから7日で消えます）。";
 
@@ -40,6 +42,7 @@ type Row = {
   title: string; context: string; options: string; recommendation: string | null;
   urgency: string; deadline: string | null; client: string; session_label: string; requester: string | null; requester_bot_id: string | null; via: string; test: number;
   status: string; answer: string | null; delivery: string | null; delivery_id: string | null; delivery_detail: string | null; delivery_text: string | null;
+  carry_claimed_at: string | null; carry_failed: number; handed_at: string | null;
   input_mode: string; resume_phrase: string; cancel_reason: string | null; distinct_reason: string | null; amend_count: number;
   created_at: string; updated_at: string; version: number;
 };
@@ -846,13 +849,57 @@ export class Decisions {
   async pendingDeliveries(conn: Connection) {
     const rows = all<Stored>(this.db, "select * from decisions where connection_id = ? and status = 'answered' and delivery = 'waiting' and route is not null order by updated_at", conn.id)
       // サーバーが自分で届ける道（call-bridge）は、コネクタのデーモンへ渡さない。
-      .filter((row) => (JSON.parse(row.route!) as Route).harness !== SERVER_HARNESS);
-    return Promise.all(rows.map(async (stored) => {
-      const row = await this.open(stored);
+      .filter((row) => (JSON.parse(row.route!) as Route).harness !== SERVER_HARNESS && !this.carryHeld(row));
+    const opened = await Promise.all(rows.map((stored) => this.open(stored)));
+    // Opening awaits, so a claim may have arrived: check again and record the hand-over in one transaction (answer-delivery-once.md).
+    return tx(this.db, () => opened.flatMap((row) => {
+      const current = this.row(row.id);
+      if (!current || current.status !== "answered" || current.delivery !== "waiting" || this.carryHeld(current)) return [];
+      if (!current.handed_at) run(this.db, "update decisions set handed_at = ? where id = ?", now(), row.id);
       // 0.1.9からのコネクタは、配送の前に添付を端末へ保存し、その場所を文に書き足す。
       const attachments = (JSON.parse(row.answer!) as Answer).attachments;
-      return { decision_id: row.id, delivery_id: row.delivery_id!, route: JSON.parse(row.route!) as Route, text: row.delivery_text!, ...(attachments?.length ? { attachments } : {}) };
+      return [{ decision_id: row.id, delivery_id: row.delivery_id!, route: JSON.parse(row.route!) as Route, text: row.delivery_text!, ...(attachments?.length ? { attachments } : {}) }];
     }));
+  }
+
+  // ---- BellTeam carries the answer (docs/architecture/answer-delivery-once.md) ----
+
+  /** An answer BellTeam may take: from a BellTeam member, not a setup test, secret or call-bridge, not handed, not reported failed. */
+  private carryOpen(row: Stored) {
+    return row.status === "answered" && row.delivery === "waiting" && !row.handed_at && !row.carry_failed
+      && row.requester_bot_id !== null && !row.test && row.input_mode !== "secret"
+      && !(row.route && (JSON.parse(row.route) as Route).harness === SERVER_HARNESS);
+  }
+
+  /** The connector stays silent: BellTeam is connected and less than CARRY_MS have passed since the answer or the claim. */
+  private carryHeld(row: Stored) {
+    return this.carryOpen(row) && Date.now() - Date.parse(row.carry_claimed_at ?? row.decided_at!) < CARRY_MS
+      && !!get(this.db, "select 1 from sessions where user_id = ? and client = 'bellteam' and expires_at >= ?", row.user_id, now());
+  }
+
+  carry(userId: string, id: string, state: "claim" | "delivered" | "failed") {
+    const refuse = (reason: "claimed" | "not_available") => new ApiError("conflict", "申請の内容が変わっています。最新の内容を確かめてください。", { reason });
+    return tx(this.db, () => {
+      const row = this.forUser(userId, id);
+      if (state === "claim") {
+        if (!this.carryOpen(row)) throw refuse("not_available");
+        if (row.carry_claimed_at && Date.now() - Date.parse(row.carry_claimed_at) < CARRY_MS) throw refuse("claimed");
+        run(this.db, "update decisions set carry_claimed_at = ? where id = ?", now(), id);
+        return { decision_id: id, delivery: row.delivery };
+      }
+      if (!row.carry_claimed_at) throw refuse("not_available");
+      // A finished delivery takes no report, and a failure after the hand-over changes nothing.
+      if (row.delivery !== "waiting" || (state === "failed" && (row.handed_at || row.carry_failed))) return { decision_id: id, delivery: row.delivery };
+      if (state === "failed") run(this.db, "update decisions set carry_failed = 1 where id = ?", id);
+      // Without a route no connector takes it, so the app offers the resume text. ai_seen_at stays empty either way: BellTeam's report only proves its queue saved the message.
+      if (state === "delivered" || !row.route) {
+        run(this.db, "update decisions set delivery = ?, updated_at = ?, version = version + 1 where id = ?", state === "delivered" ? "delivered" : "unknown", now(), id);
+        this.changed(this.row(id)!, "delivery");
+      }
+      // Failed: the connector takes it at once. Delivered after the hand-over: the daemon withdraws a copy it has not emitted.
+      if (row.connection_id && (state === "failed" ? !!row.route : !!row.handed_at)) this.events.notifyConnection(row.connection_id);
+      return { decision_id: id, delivery: this.row(id)!.delivery };
+    });
   }
 
   /** サーバーが自分で届ける配送待ち（route.harness = callbridge）。送り始めた印（sending）が付いたものは含めない。 */

@@ -1,6 +1,6 @@
 # One answer, one delivery (BellTeam carrier)
 
-Status: design, audited 2026-12-31 (conditions included), not built. Contract addition for the server API and the registered client `bellteam`.
+Status: audited 2026-12-31 (conditions included); the server side is built (schema 26), the BellTeam extension side follows. Contract addition for the server API and the registered client `bellteam`.
 
 ## Problem
 
