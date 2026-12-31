@@ -247,3 +247,23 @@ test("carry: setup test, secret entry, a request without a member, other credent
   const a = await alone.answered("A");
   assert.deepEqual(await alone.deliveries(a.connectorToken), [a.id]);
 });
+
+test("daemon pre-wake check (?purpose=wake) reads the decision without setting ai_seen_at, while get_decision sets it", async (t) => {
+  const x = await carrySetup(t, { bellteam: false });
+  const a = await x.answered("WakeCheck");
+  const deliveries = await x.call("GET", "/connector/v1/deliveries", { token: a.connectorToken });
+  assert.equal(deliveries.json.items.length, 1);
+  const failed = await x.call("POST", `/connector/v1/deliveries/${a.id}`, { token: a.connectorToken, body: { state: "failed", detail: "申請を出したAIの会話が終わっています" } });
+  assert.equal(failed.status, 200);
+  assert.deepEqual({ ...x.delivery(a.id) }, { delivery: "unknown", ai_seen_at: null });
+
+  const wakeView = await x.call("GET", `/connector/v1/decisions/${a.id}?purpose=wake`, { token: a.connectorToken });
+  assert.equal(wakeView.status, 200);
+  assert.equal(wakeView.json.status, "answered");
+  assert.equal(wakeView.json.delivery, "unknown");
+  assert.equal(x.delivery(a.id).ai_seen_at, null, "daemon wake inspection must not mark the answer as seen by AI");
+
+  const aiGet = await x.call("GET", `/connector/v1/decisions/${a.id}`, { token: a.connectorToken });
+  assert.equal(aiGet.status, 200);
+  assert.ok(x.delivery(a.id).ai_seen_at, "direct AI read marks ai_seen_at");
+});

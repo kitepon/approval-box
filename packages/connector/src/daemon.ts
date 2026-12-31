@@ -9,7 +9,7 @@ import { admissionFile, modeFile, pcPrepared, readMode, serverOffersPeerChannel,
 import type { DaemonApi, PeerChannelRuntime } from "./pc-daemon.ts";
 import type { DaemonStatusReply } from "./local-api.ts";
 import { VERSION } from "./version.ts";
-import { type Wakes, queueWake, sendWake, wakeMessage } from "./bellteam-wake.ts";
+import { MAX_WAKE_TRIES, type Wakes, queueWake, sendWake, wakeMessage } from "./bellteam-wake.ts";
 import { type AttachmentMeta, pruneAttachments, saveAll } from "./attachments.ts";
 import { LocalApi } from "./local-api.ts";
 import { hostedSocket, readConfig, requireConfig, writeJsonFile } from "./config.ts";
@@ -389,7 +389,7 @@ export async function runDaemon(options: { hosted?: boolean } = {}) {
     for (const [id, wake] of Object.entries(wakes)) {
       if (wake.state !== "pending" || (wake.next_at && Date.parse(wake.next_at) > Date.now())) continue;
       let decision: Record<string, unknown>;
-      try { decision = await api.call<Record<string, unknown>>("GET", `/decisions/${encodeURIComponent(id)}`); }
+      try { decision = await api.call<Record<string, unknown>>("GET", `/decisions/${encodeURIComponent(id)}?purpose=wake`); }
       catch (error) {
         if (error instanceof ServerError && error.status === 404) {
           delete wakes[id];
@@ -412,11 +412,17 @@ export async function runDaemon(options: { hosted?: boolean } = {}) {
       try {
         const result = await sendWake(wake.bot_id, wakeMessage(id, String(decision.title ?? "")));
         if (result.outcome === "retry") {
-          wake.state = "pending";
           wake.tries += 1;
-          wake.next_at = new Date(Date.now() + Math.min(10 * 60_000, 30_000 * 2 ** (wake.tries - 1))).toISOString();
-          saveWakes();
-          log(`起こし知らせ ${id} → retry ${wake.bot_id} ${result.detail}`);
+          if (wake.tries >= MAX_WAKE_TRIES) {
+            delete wakes[id];
+            saveWakes();
+            log(`起こし知らせ ${id} → give_up ${wake.bot_id} ${result.detail} (${wake.tries} tries)`);
+          } else {
+            wake.state = "pending";
+            wake.next_at = new Date(Date.now() + Math.min(10 * 60_000, 30_000 * 2 ** (wake.tries - 1))).toISOString();
+            saveWakes();
+            log(`起こし知らせ ${id} → retry ${wake.bot_id} ${result.detail}`);
+          }
         } else {
           delete wakes[id];
           saveWakes();

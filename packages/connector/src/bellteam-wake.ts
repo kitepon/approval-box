@@ -9,6 +9,9 @@ export const BELLTEAM_MCP_URL = "http://127.0.0.1:4181/mcp";
 
 const BOT_ID = /^bot-[a-z0-9]+$/;
 
+/** BellTeamが起動し直している間の接続失敗だけを送る上限（約35分）。手元に :4181 が無い端末や古い控えが永久に残らないようにする。 */
+export const MAX_WAKE_TRIES = 8;
+
 /** BellTeamの席のBot ID。席名はBellTeamのseat-name.mjsの形。別アカウントと分身（clone）の接尾辞は外し、フォークの席は除く。 */
 export function bellteamBotId(env: NodeJS.ProcessEnv = process.env): string | null {
   if (!env.BELLTEAM_ROOT) return null;
@@ -18,12 +21,17 @@ export function bellteamBotId(env: NodeJS.ProcessEnv = process.env): string | nu
   return BOT_ID.test(botId) ? botId : null;
 }
 
+/** 手元の 127.0.0.1:4181 で起こせる席か。リモート端末の席（BELLTEAM_RATCHET_URL あり）には :4181 が無く、BellTeam側のF8が届ける。 */
+export function canWakeLocally(env: NodeJS.ProcessEnv = process.env): boolean {
+  return Boolean(bellteamBotId(env)) && !env.BELLTEAM_RATCHET_URL;
+}
+
 const requesterFile = (channelId: string) => join(stateRoot(), "bellteam-requesters", `${channelId}.json`);
 
 /** 答えが届かなかった時に起こす相手を、channelごとに控える。控えられなくても申請は失敗させない。 */
 export function rememberRequester(channelId: string, env: NodeJS.ProcessEnv = process.env): void {
-  const botId = bellteamBotId(env);
-  if (!botId) return;
+  if (!canWakeLocally(env)) return;
+  const botId = bellteamBotId(env)!;
   try { writeJsonFile(requesterFile(channelId), { bot_id: botId }); }
   catch (error) { process.stderr.write(`approval-box: BellTeamの申請元を控えられません: ${(error as Error).message}\n`); }
 }

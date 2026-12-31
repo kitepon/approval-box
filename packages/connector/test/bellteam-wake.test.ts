@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { OWNER_CHECK, BELLTEAM_MCP_URL, bellteamBotId, queueWake, rememberRequester, requesterOf, sendWake, wakeMessage, type Wakes } from "../src/bellteam-wake.ts";
+import { MAX_WAKE_TRIES, OWNER_CHECK, BELLTEAM_MCP_URL, bellteamBotId, canWakeLocally, queueWake, rememberRequester, requesterOf, sendWake, wakeMessage, type Wakes } from "../src/bellteam-wake.ts";
 
 const bt = (seat?: string) => ({ BELLTEAM_ROOT: "/srv/bellteam", AITERM_SESSION_ID: seat }) as NodeJS.ProcessEnv;
 
@@ -30,6 +30,13 @@ test("申請元の控え: BellTeam以外は何も書かず、BellTeamなら一�
     assert.equal(requesterOf("ch-bt"), "bot-4366a50b");
     rememberRequester("ch-clone", bt("bot-156aa415-clone-ae3b955d089b"));
     assert.equal(requesterOf("ch-clone"), "bot-156aa415");
+    const remoteEnv = { ...bt("bot-27aa5bf6-1st-fallbackde3260"), BELLTEAM_RATCHET_URL: "http://127.0.0.1:52633/api/seat-mcp/ratchet" };
+    assert.equal(bellteamBotId(remoteEnv), "bot-27aa5bf6");
+    assert.equal(canWakeLocally(bt("bot-4366a50b")), true);
+    assert.equal(canWakeLocally(remoteEnv), false);
+    rememberRequester("ch-remote", remoteEnv);
+    assert.equal(requesterOf("ch-remote"), null);
+    assert.equal(MAX_WAKE_TRIES, 8);
     assert.equal(queueWake(wakes, "K-1", "ch-bt"), true);
     assert.deepEqual(wakes["K-1"], { bot_id: "bot-4366a50b", state: "pending", tries: 0 });
     assert.equal(queueWake(wakes, "K-1", "ch-bt"), false);

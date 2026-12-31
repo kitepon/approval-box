@@ -506,7 +506,11 @@ export function createApp(services: Services, options: { staticHandler?: (c: Con
     const row = await decisions.create(c.get("conn"), input);
     return c.json(decisions.toAi(row, input.route?.channel_id));
   });
-  conn.get("/decisions/:id", async (c) => c.json(await decisions.aiRead(c.get("conn"), c.req.param("id"), routeChannel(c))));
+  conn.get("/decisions/:id", async (c) => c.json(
+    c.req.query("purpose") === "wake"
+      ? await decisions.aiView(c.get("conn"), c.req.param("id"), routeChannel(c))
+      : await decisions.aiRead(c.get("conn"), c.req.param("id"), routeChannel(c)),
+  ));
   conn.post("/decisions/:id/fetched", async (c) => {
     const row = decisions.forConnection(c.get("conn"), c.req.param("id"));
     decisions.markFetched(row);
