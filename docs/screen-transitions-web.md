@@ -43,6 +43,20 @@ When signed out, every URL shows S1 at the same URL; after signing in you stay o
 - Every `/v1` request (API calls, uploads with their bytes, the event stream) carries `Login-Billing-Key` signed for that request (api.ts `send`); no `Authorization`, no cookie. The API is the same origin, so there is no CORS.
 - At start (boot): no kept key -> S1; a kept key -> `keys/me`: admitted -> the app, not admitted -> S1.
 
+### Sign-in functions and data
+
+```mermaid
+flowchart LR
+  login[login.tsx Login] -->|startRequest| lib[BrowserDevice, login-billing]
+  lib -->|same tab| provider[Google / Apple]
+  provider -->|fragment: id_token or error| lib
+  lib -->|finishRequest: QR| login
+  lib -->|finishRequest: sign_in_cancelled, no message| login
+  lib -->|finishRequest: other error, red message| login
+  phone[Parent phone] -->|reads QR, keys/admit| server[server keys routes]
+  login -->|keys/me every 3 s| server
+```
+
 ## 4. States
 
 "Shell" = menu (signed in) as in section 1.
@@ -51,11 +65,11 @@ When signed out, every URL shows S1 at the same URL; after signing in you stay o
 
 **boot** `-` main.tsx. An empty page until the kept key is read and `keys/me` answers. Shots: [390](screenshots/web/boot-390.png) [1280](screenshots/web/boot-1280.png)
 
-**S1 `ログイン`** login.tsx `Login`. In order: the app icon (`public/icon.svg`, the canonical indigo open-inbox mark shared with the store apps); `Approval Box`; `AIの相談に、スマホやPCから答えます。`; `Google か Apple でログインすると QR が出ます。同じアカウントの iPhone・iPad・Mac・Android の Approval Box アプリでその QR を読むと、このブラウザが使えるようになります。`; the buttons `Googleでログイン` and `Appleでサインイン` (each only when `/auth/config` has its client id; nothing starts until one is pressed); disclosure `はじめての方へ` with three steps (start and subscribe in a store app without sign-in, which makes it the parent device; `PCでコマンドを実行して、AIとつなぎます。` + `npx -y approval-box@latest setup` + `コマンドをコピー`; add this browser from the parent device). At 299px and narrower (200% zoom) the four menu tabs wrap to two rows; links `利用規約` `プライバシーポリシー` `サポート` (outside ja each label ends with `(EN)` and the link has `hreflang="en"`, because the legal bodies are Japanese and English only), then `kitepon.dev` `GitHub` (external, new tab); the language picker. Shots: `login` [390](screenshots/web/login-390.png) [1280](screenshots/web/login-1280.png); disclosure open `login-first-time` [390](screenshots/web/login-first-time-390.png) [1280](screenshots/web/login-first-time-1280.png); a sign-in that failed (red `ログインできませんでした。`) `login-apple-error` [390](screenshots/web/login-apple-error-390.png) [1280](screenshots/web/login-apple-error-1280.png); no client id configured (no buttons, red `ログインできませんでした。`; the server logs the missing settings) `login-none` [390](screenshots/web/login-none-390.png) [1280](screenshots/web/login-none-1280.png). Coming back from the provider with Back shows S1 with nothing.
+**S1 `ログイン`** login.tsx `Login`. In order: the app icon (`public/icon.svg`, the canonical indigo open-inbox mark shared with the store apps); `Approval Box`; `AIの相談に、スマホやPCから答えます。`; `Google か Apple でログインすると QR が出ます。同じアカウントの iPhone・iPad・Mac・Android の Approval Box アプリでその QR を読むと、このブラウザが使えるようになります。`; the buttons `Googleでログイン` and `Appleでサインイン` (each only when `/auth/config` has its client id; nothing starts until one is pressed); disclosure `はじめての方へ` with three steps (start and subscribe in a store app without sign-in, which makes it the parent device; `PCでコマンドを実行して、AIとつなぎます。` + `npx -y approval-box@latest setup` + `コマンドをコピー`; add this browser from the parent device). At 299px and narrower (200% zoom) the four menu tabs wrap to two rows; links `利用規約` `プライバシーポリシー` `サポート` (outside ja each label ends with `(EN)` and the link has `hreflang="en"`, because the legal bodies are Japanese and English only), then `kitepon.dev` `GitHub` (external, new tab); the language picker. Shots: `login` [390](screenshots/web/login-390.png) [1280](screenshots/web/login-1280.png); disclosure open `login-first-time` [390](screenshots/web/login-first-time-390.png) [1280](screenshots/web/login-first-time-1280.png); a sign-in that failed (red `ログインできませんでした。`) `login-apple-error` [390](screenshots/web/login-apple-error-390.png) [1280](screenshots/web/login-apple-error-1280.png); no client id configured (no buttons, red `ログインできませんでした。`; the server logs the missing settings) `login-none` [390](screenshots/web/login-none-390.png) [1280](screenshots/web/login-none-1280.png). Coming back from the provider with Back, or after cancelling there (`sign_in_cancelled`), shows S1 with nothing.
 
 **S1b** banner on S1, only after a signed-in browser got a 401 (a first visit shows no banner): `ログインが切れました。もう一度ログインしてください。` (the key was removed from the phone, or the browser lost it: `not_signed_in`). `login-banner` [390](screenshots/web/login-banner-390.png) [1280](screenshots/web/login-banner-1280.png). A clock that is off (`time_off`) is not a sign-out: the call fails with `この端末の時計がずれています。時計を合わせてから、もう一度試してください。` (and at boot S1 shows that text).
 
-**S2 `スマホの承認を待っています`** login.tsx. `同じアカウントの iPhone・iPad・Mac・Android の Approval Box アプリでこの QR を読んでください`; the QR (accessible name `QRコード`, 320 px at most, so it fits a phone-width screen without scrolling); `HH:MMまで有効` (10 minutes, the browser's consent in the QR); the QR's own text (the `lbw1` link) with `コードをコピー` beside it, so a parent without a camera can paste it (login-billing 1.70 §11.12); button `やめる` (-> S1). After 10 minutes: S1 with the red `QRの期限が切れました。もう一度ログインしてください。`. Shots: `login-qr` [390](screenshots/web/login-qr-390.png) [1280](screenshots/web/login-qr-1280.png)
+**S2 `スマホの承認を待っています`** login.tsx. `同じアカウントの iPhone・iPad・Mac・Android の Approval Box アプリでこの QR を読んでください`; `購入に使う、カメラのあるスマートフォンで読むのがお勧めです。`; the QR (accessible name `QRコード`, 320 px at most, so it fits a phone-width screen without scrolling); `HH:MMまで有効` (10 minutes, the browser's consent in the QR); the QR's own text (the `lbw1` link) with `コードをコピー` beside it, so a parent without a camera can paste it (login-billing 1.70 §11.12); button `やめる` (-> S1). After 10 minutes: S1 with the red `QRの期限が切れました。もう一度ログインしてください。`. Shots: `login-qr` [390](screenshots/web/login-qr-390.png) [1280](screenshots/web/login-qr-1280.png)
 
 ### Signed in
 
@@ -106,7 +120,7 @@ All rows were checked by `tools/screens/capture-web.ts` or `packages/web/test/br
 | boot | no kept key, or `keys/me` 401 `not_signed_in` | S1 (no banner) | main.tsx |
 | boot | `keys/me` fails otherwise (`time_off`, network) | S1 with that reason (code only) | main.tsx |
 | S1 | `Googleでログイン` / `Appleでサインイン` -> the provider's page in the same tab -> back to the app, `finishRequest` | S2 | login.tsx `start` |
-| S1 | the person comes back without signing in | S1, nothing shown | login.tsx |
+| S1 | the person cancels at the provider, or comes back without signing in | S1, nothing shown | login.tsx |
 | S1 | the sign-in fails | S1 with the red message | login.tsx |
 | S1 | `はじめての方へ` | opens in place | login.tsx |
 | S1 | a link | `/terms.html` `/privacy.html` `/support.html`, `https://kitepon.dev/`, `https://github.com/kitepon/approval-box` (new tab) | login.tsx |
@@ -187,7 +201,7 @@ stateDiagram-v2
   boot --> S3: kept key admitted (keys/me)
   boot --> S1: no key / not admitted
   S1 --> S2: Google / Apple sign-in in the same tab, QR made
-  S1 --> S1: not finished / failed
+  S1 --> S1: cancelled or not finished (nothing shown) / failed (red message)
   S2 --> S3: a phone of the account admits it (keys/me)
   S2 --> S1: やめる / 10 minutes
 
