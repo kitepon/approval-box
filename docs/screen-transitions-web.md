@@ -43,18 +43,26 @@ When signed out, every URL shows S1 at the same URL; after signing in you stay o
 - Every `/v1` request (API calls, uploads with their bytes, the event stream) carries `Login-Billing-Key` signed for that request (api.ts `send`); no `Authorization`, no cookie. The API is the same origin, so there is no CORS.
 - At start (boot): no kept key -> S1; a kept key -> `keys/me`: admitted -> the app, not admitted -> S1.
 
-### Sign-in functions and data
+### Sign-in functions
 
 ```mermaid
 flowchart LR
-  login[login.tsx Login] -->|startRequest| lib[BrowserDevice, login-billing]
-  lib -->|same tab| provider[Google / Apple]
-  provider -->|fragment: id_token or error| lib
-  lib -->|finishRequest: QR| login
-  lib -->|finishRequest: sign_in_cancelled, no message| login
-  lib -->|finishRequest: other error, red message| login
-  phone[Parent phone] -->|reads QR, keys/admit| server[server keys routes]
-  login -->|keys/me every 3 s| server
+  login[login.tsx Login] -->|startRequest, finishRequest| lib[BrowserDevice, login-billing]
+  login -->|keys/me| server[server keys routes]
+  phone[Parent phone] -->|keys/admit| server
+  lib -->|same-tab redirect| provider[Google / Apple]
+```
+
+### Sign-in data flow
+
+```mermaid
+flowchart LR
+  provider[Google / Apple] -->|fragment: id_token or error| lib[finishRequest]
+  lib -->|QR carrying the id_token| login[S2]
+  lib -->|sign_in_cancelled| quiet[S1, no message]
+  lib -->|other error| red[S1, red message]
+  login -->|read by the parent phone| phone[Parent phone] -->|keys/admit| server[server]
+  server -->|keys/me entry and role| app[signed in]
 ```
 
 ## 4. States
