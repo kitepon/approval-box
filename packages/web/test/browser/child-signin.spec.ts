@@ -30,6 +30,7 @@ test("S2: Google in the same tab, then a QR that fits the screen (320 px) with p
   await expect(qr).toBeVisible();
   expect((await qr.boundingBox())!.width).toBeGreaterThanOrEqual(300); // .browser-qr is capped at 320 px so it fits without scrolling (PR #165)
   await expect(page.getByText("Scan this QR code with the Approval Box app on an iPhone, iPad, Mac, or Android device of the same account", { exact: true })).toBeVisible();
+  await expect(page.getByText("We recommend a smartphone with a camera, the one you use for purchases.")).toBeVisible();
   // login-billing 1.70 §11.12: the QR's own text sits beside it with a copy button
   await expect(page.locator(".copyline code")).toHaveText(/^https:\/\/.+#lbw1:|lbw1:/);
   await expect(page.getByRole("button", { name: "Copy code" })).toBeVisible();
@@ -47,6 +48,21 @@ test("S2: Google in the same tab, then a QR that fits the screen (320 px) with p
   await page.reload();
   await expect(page.getByRole("heading", { name: "Inbox" })).toBeVisible();
 });
+
+for (const [error, shown] of [["access_denied", 0], ["user_cancelled_authorize", 0], ["server_error", 1]] as const) {
+  test(`S1: back from the provider with ${error}: ${shown ? "a failure says so" : "a cancel shows nothing"}`, async ({ page }) => {
+    await stubServer(page);
+    await page.context().route("https://accounts.google.com/**", (route) => {
+      const q = new URL(route.request().url()).searchParams;
+      return route.fulfill({ status: 302, headers: { location: `${q.get("redirect_uri")}#error=${error}&state=${q.get("state")}` } });
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Sign in with Google" }).click();
+    await page.waitForURL((url) => url.pathname === "/" && !url.hash);
+    await expect(page.getByRole("button", { name: "Sign in with Google" })).toBeEnabled();
+    await expect(page.getByRole("alert")).toHaveCount(shown);
+  });
+}
 
 test("S2: cancel returns to S1", async ({ page }) => {
   await stubServer(page);

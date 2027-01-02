@@ -50,6 +50,7 @@ export const en = {
   "PCでコマンドを実行して、AIとつなぎます。": "Run a command on your computer to connect your AI.",
   "コマンドをコピー": "Copy command",
   "コードをコピー": "Copy code",
+  "購入に使う、カメラのあるスマートフォンで読むのがお勧めです。": "We recommend a smartphone with a camera, the one you use for purchases.",
   "プライバシーポリシー": "Privacy Policy",
   "サポート": "Support",
   "この端末のログインは、承認したスマホから止められました。もう一度ログインしてください。": "This device was signed out from the phone that approved it. Please sign in again.",

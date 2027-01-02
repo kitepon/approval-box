@@ -40,7 +40,7 @@ export function Login({ reason, onLogin }: { reason: string | null; onLogin: (wh
     browserDevice().finishRequest().then((request) => {
       if (location.pathname.startsWith("/auth/")) goBack(); // the callback address is only the way back
       if (request) setQr({ svg: request.svg, text: request.qr, until: Date.now() + QR_MS });
-    }, () => { goBack(); setError(t("ログインできませんでした。")); });
+    }, (e: { code?: string }) => { goBack(); if (e.code !== "sign_in_cancelled") setError(t("ログインできませんでした。")); }); // a cancel is the person's own choice
   }, []);
 
   useEffect(() => {
@@ -76,6 +76,7 @@ export function Login({ reason, onLogin }: { reason: string | null; onLogin: (wh
       <div class="library-login">
         <h2>{t("スマホの承認を待っています")}</h2>
         <p>{t("同じアカウントの iPhone・iPad・Mac・Android の Approval Box アプリでこの QR を読んでください")}</p>
+        <p class="muted">{t("購入に使う、カメラのあるスマートフォンで読むのがお勧めです。")}</p>
         <div class="browser-qr" role="img" aria-label={t("QRコード")} dangerouslySetInnerHTML={{ __html: qr.svg }} />
         <CopyLine text={qr.text} label={t("コードをコピー")} />{/* login-billing 1.70 §11.12: the QR's own text, for a phone without a camera */}
         <p class="muted">{t("{time}まで有効", { time: untilText(qr.until) })}</p>
